@@ -130,4 +130,16 @@ class ConversationTrackerTest {
         val w = ConversationTracker()
         assertEquals(Turn.Dismissed, w.onHeard("Hey Operator, stop talking", 0, 1_000))
     }
+
+    @Test
+    fun `a name the phone heard but the transcript mangled is still an address`() {
+        fun heard(line: String, named: Boolean = true) = ConversationTracker().onHeard(line, 0, 1_000, named)
+        assertEquals(Turn.Question("what's the weather?"), heard("Hey operate her, what's the weather?"))
+        assertEquals(Turn.Question("what time is it"), heard("Opera Tor, what time is it"))
+        assertEquals(Turn.Attention, heard("Hey operate her."))
+        assertEquals(Turn.Ambient, heard("Hey operate her, what's the weather?", named = false))
+        // What the phone is known to mistake for the name.
+        listOf("We went to the opera tonight.", "He is a proper actor, honestly.", "The operation went fine, thanks.",
+            "Operation was fine.", "Cooperate with her and it will be over sooner.").forEach { assertEquals(Turn.Ambient, heard(it), it) }
+    }
 }

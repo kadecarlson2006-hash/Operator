@@ -21,6 +21,12 @@ class SpeechSegmenter(
     private val preRollFrames: Int = 4,
     private val minSpeechMillis: Long = 350,
     private val maxSegmentMillis: Long = 20_000,
+    /**
+     * Asked before a sound is thrown away as the room. Bluetooth headsets lift the gaps between
+     * syllables, which can make a long sentence look like steady noise, and losing a question is
+     * worse than sending a hum.
+     */
+    private val spares: (PcmClip) -> Boolean = { false },
 ) {
     init {
         require(sampleRateHz > 0) { "sampleRateHz must be > 0" }
@@ -33,6 +39,9 @@ class SpeechSegmenter(
     private val preRoll = ArrayDeque<ShortArray>()
     private var current: MutableList<ShortArray>? = null
     private var speechFrames = 0
+
+    /** Decided once for each utterance: it is wanted, however steady it sounds. */
+    private var spared = false
 
     /** Level of each loud frame in the utterance, to tell speech from something merely loud. */
     private val loudLevels = mutableListOf<Float>()
@@ -75,13 +84,13 @@ class SpeechSegmenter(
             }
             // Checked while it is still going, because a noise that does not stop never ends the
             // segment: it would be uploaded twenty seconds at a time for as long as it lasted.
-            if (loudLevels.size >= roomFrames && loudLevels.size % roomFrames == 0 && isSteady(loudLevels)) {
+            if (loudLevels.size >= roomFrames && loudLevels.size % roomFrames == 0 && isSteady(loudLevels) && !spare(segment)) {
                 detector.learnRoom(loudLevels.average().toFloat())
                 discardedAsNoise++
                 discard()
                 return null
             }
-            if (levels.size % unbrokenFrames == 0 && neverDips(levels.takeLast(unbrokenFrames))) {
+            if (levels.size % unbrokenFrames == 0 && neverDips(levels.takeLast(unbrokenFrames)) && !spare(segment)) {
                 detector.learnRoom(levels.takeLast(unbrokenFrames).average().toFloat())
                 discardedAsNoise++
                 discard()
@@ -118,6 +127,7 @@ class SpeechSegmenter(
     private fun discard() {
         current = null
         speechFrames = 0
+        spared = false
         loudLevels.clear()
         levels.clear()
     }
@@ -130,7 +140,7 @@ class SpeechSegmenter(
     private fun finish(): PcmClip? {
         val segment = current ?: return null
         val speechMillis = speechFrames * frameMillis
-        val steady = isSteady(loudLevels)
+        val steady = speechMillis >= minSpeechMillis && isSteady(loudLevels) && !spare(segment)
         discard()
         // Too short to be speech either way: a click, a knock, a chair. Discard it, do not upload it.
         if (speechMillis < minSpeechMillis) return null
@@ -139,8 +149,16 @@ class SpeechSegmenter(
             discardedAsNoise++
             return null
         }
-        val total = segment.sumOf { it.size }
-        val samples = ShortArray(total)
+        return clipOf(segment)
+    }
+
+    private fun spare(segment: List<ShortArray>): Boolean {
+        if (!spared) spared = spares(clipOf(segment))
+        return spared
+    }
+
+    private fun clipOf(segment: List<ShortArray>): PcmClip {
+        val samples = ShortArray(segment.sumOf { it.size })
         var offset = 0
         for (f in segment) {
             f.copyInto(samples, offset)

@@ -154,13 +154,14 @@ class OperatorContainer(app: Application) {
     fun useAddress(typed: String): Boolean = locator.use(typed).also { if (it) lookAgain(afterChange = true) }
 
     /**
-     * START: everything needed to put the phone away. The first time it chooses what the glasses are
-     * for, an Operator that listens and may speak up; after that, whatever the user last chose.
+     * START: everything needed to put the phone away. Operator answers to its name and nothing said
+     * around it leaves the phone. Letting it speak up unasked sends the room, so that is only ever on
+     * because the user turned it on.
      */
     fun prepareToStart() {
         stateManager.unmute()
-        if (settings.mode == null || !stateManager.current.isProcessing) stateManager.activate()
-        ambient.setEnabled(settings.volunteers ?: true)
+        if (!stateManager.current.isProcessing) stateManager.standby()
+        ambient.setEnabled(settings.volunteers ?: false)
         lookAgain()
     }
 
@@ -205,7 +206,7 @@ class OperatorContainer(app: Application) {
 
     /** Milestone 8: open microphone, gated by voice-activity detection before anything is sent. */
     private val continuousMicrophone = ContinuousMicrophone(app, audioRouteMonitor, communicationLink)
-    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, ignoring = { cues.sounding }, admits = nameGate::admits, admitOn = Dispatchers.Default, onFailed = ::onNotHeard)
+    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, ignoring = { cues.sounding }, admits = nameGate::admit, admitOn = Dispatchers.Default, onFailed = ::onNotHeard, spares = nameGate::spares, reselect = { audioSelection() })
 
     /**
      * Milestone 10 decides *who holds the microphone*; Milestone 11's TranscriptionService keeps

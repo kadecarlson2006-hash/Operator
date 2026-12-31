@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicLong
 
 enum class SpeechPhase { IDLE, CONNECTING, PLAYING, ERROR }
@@ -55,11 +56,17 @@ class SpeechController(
         _state.value = SpeechState(phase = SpeechPhase.CONNECTING, text = spoken)
         job = scope.launch {
             try {
-                val stream = backend.openSpeech(spoken)
-                val result = player.play(stream, selectionSupplier()) {
-                    updateIfCurrent(requestId) {
-                        it.copy(phase = SpeechPhase.PLAYING, firstAudioMillis = clock() - startedAt)
+                val stream = withTimeoutOrNull(FIRST_AUDIO_MILLIS) { backend.openSpeech(spoken) }
+                    ?: throw BackendException("The voice took too long to start.")
+                // Closed here as well as by the player, which can fail before it takes charge of it.
+                val result = try {
+                    player.play(stream, selectionSupplier()) {
+                        updateIfCurrent(requestId) {
+                            it.copy(phase = SpeechPhase.PLAYING, firstAudioMillis = clock() - startedAt)
+                        }
                     }
+                } finally {
+                    stream.close()
                 }
                 complete(requestId, startedAt, result)
             } catch (e: CancellationException) {
@@ -79,6 +86,8 @@ class SpeechController(
         generation.incrementAndGet()
         job = null
         if (running == null) {
+            // Already stopping: the first press frees the microphone when the player has let go.
+            if (_state.value.busy) return
             _state.value = SpeechState(cancelled = true)
             return
         }
@@ -104,6 +113,11 @@ class SpeechController(
                 error = null,
             )
         }
+    }
+
+    private companion object {
+        /** The microphone is closed meanwhile, so give up well before an ordinary request would. */
+        const val FIRST_AUDIO_MILLIS = 8_000L
     }
 
     private inline fun updateIfCurrent(requestId: Long, transform: (SpeechState) -> SpeechState) {

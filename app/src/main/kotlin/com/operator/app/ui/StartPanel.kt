@@ -49,7 +49,14 @@ internal fun readiness(state: OperatorUiState): String = when {
     state.operator.muted -> "Muted."
     state.listen.error != null -> state.listen.error
     state.connection.reach == Reach.LOOKING -> "Looking for your computer."
-    else -> "Say \"Hey Operator\"" + (state.listen.route?.let { ". Listening through $it." } ?: ".")
+    else -> "Say \"Hey Operator\"" + (state.listen.route?.let { ". Listening through $it. " } ?: ". ") + whatIsSent(state)
+}
+
+/** Which of the two is happening to what is said nearby. */
+internal fun whatIsSent(state: OperatorUiState): String = when {
+    state.ambient.enabled -> "Active Operator is on, so what is said around you is sent to be transcribed."
+    state.namesSpottedOnPhone -> "Nothing you say leaves the phone until it hears \"Operator\"."
+    else -> "This phone cannot listen for the name itself, so what is said around you is sent to be transcribed."
 }
 
 @Composable

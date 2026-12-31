@@ -112,11 +112,11 @@ class AndroidStreamingSpeechPlayer(
             if (preferredInfo != null && !track.setPreferredDevice(preferredInfo)) note += " (setPreferredDevice rejected)"
             track.play()
             val buffer = ByteArray(STREAM_BUFFER_BYTES)
+            val samples = WholeSamples(stream)
             while (true) {
                 ensureActive()
-                val read = stream.read(buffer)
+                val read = samples.read(buffer)
                 if (read == -1) break
-                if (read == 0) continue
                 var offset = 0
                 while (offset < read) {
                     ensureActive()

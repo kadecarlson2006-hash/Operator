@@ -50,10 +50,23 @@ class ConversationTracker(
     /** True while a line without the name could still be meant for Operator. */
     fun attentive(nowMillis: Long): Boolean = nowMillis <= attentionUntil || nowMillis <= followUpUntil
 
+    /** @param named the phone heard the name in the sound itself; see [mangledAddress]. */
     @Synchronized
-    fun onHeard(line: String, startedAtMillis: Long, endedAtMillis: Long = startedAtMillis): Turn {
+    fun onHeard(line: String, startedAtMillis: Long, endedAtMillis: Long = startedAtMillis, named: Boolean = false): Turn {
         val text = line.trim()
         if (text.isEmpty()) return Turn.Ambient
+
+        if (named && !WakeWord.isAddressed(text, name)) {
+            when (val request = mangledAddress(text)) {
+                null -> Unit
+                "" -> {
+                    attentionUntil = endedAtMillis + attentionMillis
+                    openQuestion = null
+                    return Turn.Attention
+                }
+                else -> return question(request, endedAtMillis)
+            }
+        }
 
         if (WakeWord.isBareAddress(text, name)) {
             attentionUntil = endedAtMillis + attentionMillis
@@ -139,6 +152,28 @@ class ConversationTracker(
         private val JOINING = setOf("in", "on", "at", "for", "of", "to", "from", "with", "about", "near", "by", "or", "and")
         private val HANGING = JOINING + setOf("the", "a", "an", "my", "is", "are", "between", "than", "if", "that")
         private const val FRAGMENT_WORDS = 3
+
+        private val GREETINGS = setOf("hey", "hi", "hello", "ok", "okay", "yo")
+        private const val MANGLED_WORDS = 4
+
+        /**
+         * What was asked, when the phone heard the name but the transcript wrote something else:
+         * "Hey operate her, what's the weather". Empty when it was the name alone, null when this
+         * does not look like an address. The phone also mistakes a few near-soundalikes ("the
+         * opera tonight") for the name, so its word alone is not enough: the line must open with a
+         * greeting, or something spelled like the name and a pause, and then ask.
+         */
+        internal fun mangledAddress(text: String): String? {
+            val found = WORD.findAll(text.lowercase().replace('’', '\'')).toList()
+            val greeted = found.firstOrNull()?.value in GREETINGS
+            if (!greeted && found.firstOrNull()?.value?.startsWith("op") != true) return null
+            val asks = found.drop(1).take(MANGLED_WORDS).firstOrNull { it.value in REQUEST_OPENERS }
+            if (asks != null) {
+                val paused = text.substring(0, asks.range.first).any { it in ",.!?" }
+                return if (greeted || paused) text.substring(asks.range.first) else null
+            }
+            return if (greeted && found.size in 2..MANGLED_WORDS) "" else null
+        }
 
         private val WORD = Regex("[\\p{L}\\p{N}']+")
         private fun words(text: String) = WORD.findAll(text.lowercase()).map { it.value }.toList()

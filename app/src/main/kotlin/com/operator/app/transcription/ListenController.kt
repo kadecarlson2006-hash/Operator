@@ -11,6 +11,7 @@ import com.operator.core.audio.SpeechSegmenter
 import com.operator.core.audio.VoiceActivityDetector
 import com.operator.core.transcription.RollingTranscript
 import com.operator.core.transcription.Speaker
+import com.operator.core.wake.Admission
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -62,6 +63,10 @@ data class ListenState(
     val dropped: Int = 0,
     /** Sounds this session judged to be the room, not a voice. */
     val discardedAsNoise: Int = 0,
+    /** Sent, but never came back as words. */
+    val failed: Int = 0,
+    /** Times the phone itself heard the name. */
+    val nameHeard: Int = 0,
     /** Things said that were not for Operator, and so were never sent. */
     val keptOnPhone: Int = 0,
     val route: String? = null,
@@ -101,10 +106,14 @@ class ListenController(
     /** True while the phone is making a sound of its own that the microphone should not take in. */
     private val ignoring: () -> Boolean = { false },
     /** Whether an utterance may leave the phone: the clip, and when it was spoken from and to. */
-    private val admits: (PcmClip, Long, Long) -> Boolean = { _, _, _ -> true },
+    private val admits: (PcmClip, Long, Long) -> Admission = { _, _, _ -> Admission.SEND },
     private val admitOn: CoroutineContext = EmptyCoroutineContext,
     /** Something said was sent and never came back as words. */
     private val onFailed: (BackendException) -> Unit = {},
+    /** Whether a sound about to be discarded as noise is wanted after all: the clip, and the time now. */
+    private val spares: (PcmClip, Long) -> Boolean = { _, _ -> false },
+    /** Where to listen now, asked again after a failure: Android renumbers a headset that reconnects. */
+    private val reselect: (RouteSelection) -> RouteSelection = { it },
 ) : ListeningSession {
     private val _state = MutableStateFlow(ListenState())
     val state: StateFlow<ListenState> = _state.asStateFlow()
@@ -131,6 +140,8 @@ class ListenController(
         val startedAtMillis: Long get() = endedAtMillis - clip.samples.size * 1_000L / clip.sampleRateHz
     }
 
+    private class Sent(val utterance: Utterance, val named: Boolean, val result: Deferred<Result<TranscribeResponse>>)
+
     override val listening: Boolean get() = listenJob?.isActive == true
 
     override fun start(selection: RouteSelection) {
@@ -141,7 +152,10 @@ class ListenController(
         }
         val session = Capture()
         capture = session
-        val channel = Channel<Utterance>(capacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST) { countDropped() }
+        val channel = Channel<Utterance>(capacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST) {
+            // Thrown away by a STOP is not lost to a slow network.
+            if (!session.discarded) countDropped()
+        }
         queue = channel
         _state.update { it.copy(status = ListenStatus.CALIBRATING, listening = true, error = null) }
 
@@ -154,21 +168,23 @@ class ListenController(
             // order, because the rolling window appends as lines arrive and the decision stage
             // reads the last line as the latest thing said.
             val permits = Semaphore(MAX_UPLOADS_IN_FLIGHT)
-            val inOrder = Channel<Pair<Utterance, Deferred<Result<TranscribeResponse>>>>(capacity = MAX_UPLOADS_IN_FLIGHT)
+            val inOrder = Channel<Sent>(capacity = MAX_UPLOADS_IN_FLIGHT)
             launch {
                 earlier.joinAll()
-                for ((utterance, result) in inOrder) deliver(utterance, result.await())
+                for (sent in inOrder) deliver(sent.utterance, sent.named, sent.result.await())
             }
             for (utterance in channel) {
                 // One at a time and before anything is queued: whether this one may go can depend
                 // on the name having been in the one before it.
                 val admitted = withContext(admitOn) { admits(utterance.clip, utterance.startedAtMillis, utterance.endedAtMillis) }
-                if (!admitted) {
+                if (!admitted.sent) {
                     _state.update { it.copy(keptOnPhone = it.keptOnPhone + 1) }
                     continue
                 }
+                val named = admitted == Admission.SEND_NAMED
+                if (named) _state.update { it.copy(nameHeard = it.nameHeard + 1) }
                 permits.acquire()
-                inOrder.send(utterance to async { try { upload(utterance) } finally { permits.release() } })
+                inOrder.send(Sent(utterance, named, async { try { upload(utterance) } finally { permits.release() } }))
             }
             inOrder.close()
         }
@@ -193,6 +209,7 @@ class ListenController(
                 preRollFrames = PRE_ROLL_FRAMES,
                 minSpeechMillis = MIN_SPEECH_MILLIS,
                 maxSegmentMillis = MAX_SEGMENT_MILLIS,
+                spares = { spares(it, clock()) },
             )
             try {
                 listenWithRetry(selection) { frame ->
@@ -240,26 +257,37 @@ class ListenController(
      */
     private suspend fun listenWithRetry(selection: RouteSelection, onFrame: suspend (ShortArray) -> Unit) {
         var failures = 0
+        var worked = false
+        var current = selection
         while (true) {
             try {
-                microphone.listen(selection).collect { frame ->
+                microphone.listen(current).collect { frame ->
                     failures = 0
+                    worked = true
                     onFrame(frame)
                 }
                 return
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (failures == RETRY_DELAYS_MILLIS.size) throw e
+                // One that never opened is a real fault to report. One that did is a headset out of
+                // reach, and the session is still wanted when it comes back.
+                if (failures == RETRY_DELAYS_MILLIS.size && !worked) throw e
                 Log.w(TAG, "Microphone lost, trying again", e)
                 _state.update { it.copy(status = ListenStatus.RECONNECTING, error = e.message ?: e::class.simpleName) }
-                delay(RETRY_DELAYS_MILLIS[failures++])
+                delay(RETRY_DELAYS_MILLIS.getOrElse(failures++) { RETRY_SLOWLY_MILLIS })
+                current = reselect(current)
             }
         }
     }
 
     /** One opening of the microphone. Its own object because the next can begin before this one has wound up. */
-    private class Capture { var keepTail = false }
+    private class Capture {
+        var keepTail = false
+
+        @Volatile
+        var discarded = false
+    }
     private var capture: Capture? = null
 
     override fun pause() {
@@ -283,6 +311,7 @@ class ListenController(
     /** Stops immediately. In-flight audio is discarded rather than uploaded after the fact. */
     override fun stop() {
         capture?.keepTail = false
+        capture?.discarded = true
         // Every one, including those still delivering from before a pause: nothing said before a
         // mute may arrive after it.
         uploadJobs.toList().forEach { it.cancel() }
@@ -323,7 +352,7 @@ class ListenController(
     }
 
     /** The delivery half: strictly one at a time, in the order the utterances were spoken. */
-    private fun deliver(utterance: Utterance, result: Result<TranscribeResponse>) {
+    private fun deliver(utterance: Utterance, named: Boolean, result: Result<TranscribeResponse>) {
         try {
             val response = result.getOrThrow()
             val line = TranscriptLine(
@@ -335,7 +364,7 @@ class ListenController(
             )
             // Joins the rolling window (Milestone 11). Speaker is UNKNOWN: the provider returns
             // text, not diarisation. Empty results are not turns and are not added.
-            if (!line.empty) transcript.add(response.text, Speaker.UNKNOWN, utterance.endedAtMillis, utterance.startedAtMillis)
+            if (!line.empty) transcript.add(response.text, Speaker.UNKNOWN, utterance.endedAtMillis, utterance.startedAtMillis, named)
             _state.update {
                 it.copy(
                     transcripts = (it.transcripts + line).takeLast(maxTranscripts),
@@ -351,6 +380,7 @@ class ListenController(
             onFailed(e)
             _state.update {
                 it.copy(
+                    failed = it.failed + 1,
                     status = if (it.listening) ListenStatus.LISTENING else ListenStatus.IDLE,
                     error = e.message,
                 )
@@ -403,6 +433,7 @@ class ListenController(
         const val SETTLE_FRAMES = 5
         const val ROOM_REMEMBERED_MILLIS = 60_000L
         val RETRY_DELAYS_MILLIS = longArrayOf(500, 1_000, 2_000, 4_000)
+        const val RETRY_SLOWLY_MILLIS = 15_000L
         const val MAX_SEGMENT_MILLIS = 20_000L
 
         /** Uploads allowed at once. Bounded because each holds an utterance's audio in memory. */

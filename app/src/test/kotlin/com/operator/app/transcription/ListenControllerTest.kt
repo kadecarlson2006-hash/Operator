@@ -9,11 +9,13 @@ import com.operator.core.audio.AudioRoute
 import com.operator.core.audio.RouteSelection
 import com.operator.core.transcription.RollingTranscript
 import com.operator.core.transcription.Speaker
+import com.operator.core.wake.Admission
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -495,7 +497,7 @@ class ListenControllerTest {
     fun `what is not for Operator is never uploaded`() = runTest {
         val mic = FakeMic()
         val backend = FakeBackend()
-        val controller = ListenController(mic, backend, this, admits = { _, _, _ -> false })
+        val controller = ListenController(mic, backend, this, admits = { _, _, _ -> Admission.KEEP })
         controller.start(RouteSelection.Default)
         mic.speakOnce()
         advanceUntilIdle()
@@ -515,5 +517,69 @@ class ListenControllerTest {
         advanceUntilIdle()
         assertTrue(failures.single().unreachable)
         controller.stop()
+    }
+
+    @Test
+    fun `the name heard by the phone travels with the words`() = runTest {
+        val mic = FakeMic()
+        val window = RollingTranscript()
+        val controller = ListenController(mic, FakeBackend(), this, window, admits = { _, _, _ -> Admission.SEND_NAMED })
+        controller.start(RouteSelection.Default)
+        mic.speakOnce()
+        advanceUntilIdle()
+        assertTrue(window.entries().single().named)
+        assertEquals(1, controller.state.value.nameHeard)
+        controller.stop()
+    }
+
+    @Test
+    fun `a headset out of reach for a long time is still picked up, wherever it is by then`() = runTest {
+        val mic = FakeMic()
+        val renumbered = RouteSelection.Default.copy()
+        var attempts = 0
+        val source = object : MicrophoneSource {
+            override val actualRoute: AudioRoute? = null
+            override fun listen(selection: RouteSelection): Flow<ShortArray> = when (++attempts) {
+                1 -> flow { emit(ShortArray(FRAME)); throw IllegalStateException("link lost") }
+                in 2..9 -> flow { throw IllegalStateException("still gone") }
+                else -> { mic.lastSelection = selection; mic.listen(selection) }
+            }
+        }
+        val controller = ListenController(source, FakeBackend(), this, reselect = { renumbered })
+        controller.start(RouteSelection.Default)
+        advanceTimeBy(20_000)
+        assertEquals(ListenStatus.RECONNECTING, controller.state.value.status)
+        advanceTimeBy(120_000)
+        runCurrent()
+        assertEquals(10, attempts)
+        assertTrue(controller.listening)
+        assertTrue(mic.lastSelection === renumbered)
+        controller.stop()
+        mic.frames.close()
+    }
+
+    @Test
+    fun `a line that never comes back is counted and does not hold up the next`() = runTest {
+        val mic = FakeMic()
+        val answers = ArrayDeque(listOf(kotlinx.coroutines.CompletableDeferred<TranscribeResponse>(), null))
+        val fake = FakeBackend(text = "second")
+        val backend = object : OperatorBackend by fake {
+            override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?): TranscribeResponse =
+                answers.removeFirst()?.await() ?: fake.transcribe(pcm, sampleRateHz, channels, sessionId)
+        }
+        val window = RollingTranscript()
+        val controller = ListenController(mic, backend, this, window)
+        controller.start(RouteSelection.Default)
+        mic.speakOnce()
+        mic.speakOnce()
+        advanceTimeBy(ListenController.UPLOAD_TIMEOUT_MILLIS - 1)
+        assertTrue(window.entries().isEmpty())
+        advanceTimeBy(2)
+        runCurrent()
+        assertEquals(listOf("second"), window.entries().map { it.text })
+        assertEquals(1, controller.state.value.failed)
+        controller.stop()
+        advanceUntilIdle()
+        assertEquals("a stop is not a slow network", 0, controller.state.value.dropped)
     }
 }

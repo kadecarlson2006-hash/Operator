@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import com.operator.core.model.OperatorMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,7 +37,11 @@ class StartTest {
         app.onNodeWithTag("start").performClick()
         app.waitUntil(15_000) { container.glassesAudio.session.value }
         app.onNodeWithTag("start").assertTextContains("STOP")
-        assertEquals(OperatorMode.ACTIVE, container.stateManager.current.mode)
+        assertEquals(OperatorMode.STANDBY, container.stateManager.current.mode)
+        assertFalse("speaking up unasked, which sends the room, is never on by itself", container.ambient.enabled)
+        app.onNodeWithTag("readiness").assertTextContains("Nothing you say leaves the phone", substring = true)
+        container.stateManager.activate()
+        app.waitForIdle()
 
         app.onNodeWithTag("start").performClick()
         app.waitUntil(15_000) { !container.glassesAudio.session.value }

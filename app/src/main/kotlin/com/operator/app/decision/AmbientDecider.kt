@@ -106,7 +106,7 @@ class AmbientDecider(
         // Nothing to react to if the last thing said was Operator's own.
         if (line.speaker == Speaker.OPERATOR || !audioAllowed()) return
 
-        when (val turn = conversation.onHeard(line.text, line.startedAtMillis, line.atMillis)) {
+        when (val turn = conversation.onHeard(line.text, line.startedAtMillis, line.atMillis, line.named)) {
             Turn.Ambient -> if (enabled) settle()
             is Turn.Question -> {
                 onAddressed(turn)

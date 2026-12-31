@@ -5,7 +5,11 @@ import com.operator.app.audio.StreamingSpeechPlayer
 import com.operator.core.audio.RouteSelection
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -87,5 +91,53 @@ class SpeechControllerTest {
         gate.complete(Unit)
         advanceUntilIdle()
         assertEquals("Second", controller.state.value.text)
+    }
+
+    @Test
+    fun `stopping twice still waits for the player to let go`() = runTest {
+        val letGo = CompletableDeferred<Unit>()
+        val slowToStop = object : StreamingSpeechPlayer {
+            override suspend fun play(stream: SpeechAudioStream, selection: RouteSelection, onPlaybackStarted: () -> Unit): SpeechPlaybackResult =
+                try { awaitCancellation() } finally { withContext(NonCancellable) { letGo.await() } }
+        }
+        val controller = SpeechController(FakeBackend(), slowToStop, this, { RouteSelection.Default })
+        controller.speak("First")
+        runCurrent()
+        controller.cancel()
+        controller.cancel()
+        runCurrent()
+        assertTrue("the microphone must stay closed while the voice still holds the link", controller.state.value.busy)
+        assertFalse(controller.speak("Second"))
+        letGo.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(controller.state.value.busy)
+    }
+
+    @Test
+    fun `a player that fails before it starts does not leave the stream open`() = runTest {
+        var closed = false
+        val backend = object : OperatorSpeechBackend {
+            override val speechConfigured = true
+            override suspend fun openSpeech(text: String) = object : SpeechAudioStream by BytesStream() {
+                override fun close() { closed = true }
+            }
+        }
+        val broken = object : StreamingSpeechPlayer {
+            override suspend fun play(stream: SpeechAudioStream, selection: RouteSelection, onPlaybackStarted: () -> Unit): SpeechPlaybackResult =
+                throw IllegalStateException("no output")
+        }
+        val controller = SpeechController(backend, broken, this, { RouteSelection.Default })
+        controller.speak("Hello")
+        advanceUntilIdle()
+        assertTrue(closed)
+        assertEquals(SpeechPhase.ERROR, controller.state.value.phase)
+    }
+
+    @Test
+    fun `a voice that never starts gives the microphone back in seconds`() = runTest {
+        val controller = SpeechController(FakeBackend(CompletableDeferred()), FakePlayer(), this, { RouteSelection.Default })
+        controller.speak("Hello")
+        advanceTimeBy(9_000)
+        assertEquals(SpeechPhase.ERROR, controller.state.value.phase)
     }
 }

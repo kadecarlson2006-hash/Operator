@@ -181,4 +181,21 @@ class SpeechSegmenterTest {
     fun `a long sentence with gaps between syllables is kept`() {
         assertTrue(uploads { if (it % 10 < 7) 0.1f + 0.06f * (it % 10) else 0.02f } > 0)
     }
+
+    @Test
+    fun `a long sentence that sounds steady is kept when it is wanted, and only then`() {
+        fun clips(wanted: Boolean): List<PcmClip> {
+            var asked = 0
+            val s = SpeechSegmenter(RATE, FRAME, VoiceActivityDetector(onsetFrames = 2, hangoverFrames = 4, calibrationFrames = 2),
+                minSpeechMillis = 100, maxSegmentMillis = 20_000, spares = { asked++; wanted })
+            s.settle()
+            // Eight seconds whose gaps stay at 60% of the syllables, as a headset's gain control leaves them.
+            val spoken = (0 until 8_000 / (FRAME * 1_000 / RATE)).mapNotNull { s.accept(steadyTone(if (it % 10 < 6) 0.4f else 0.24f)) }
+            val clips = spoken + (0 until 8).mapNotNull { s.accept(silence()) }
+            assertTrue(asked in 1..3, "decided once for the utterance, not every frame: $asked")
+            return clips
+        }
+        assertTrue(clips(wanted = true).single().durationMillis >= 8_000)
+        assertTrue(clips(wanted = false).isEmpty())
+    }
 }

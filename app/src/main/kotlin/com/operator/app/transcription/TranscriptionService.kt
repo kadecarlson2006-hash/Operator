@@ -21,9 +21,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -103,8 +103,15 @@ class TranscriptionService : Service() {
         if (watching?.isActive == true) return
         watching = scope.launch {
             launch {
-                container.stateManager.state.map { it.muted || !it.isProcessing }.distinctUntilChanged().collect { silenced ->
-                    getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification(silenced))
+                combine(container.stateManager.state, container.listen.state) { operator, listen ->
+                    when {
+                        !operator.isProcessing -> Shown.OFF
+                        operator.muted -> Shown.MUTED
+                        listen.status == ListenStatus.RECONNECTING || listen.status == ListenStatus.ERROR -> Shown.NO_MICROPHONE
+                        else -> Shown.LISTENING
+                    }
+                }.distinctUntilChanged().collect { shown ->
+                    getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification(shown))
                 }
             }
             container.glassesAudio.session.first { !it }
@@ -143,7 +150,7 @@ class TranscriptionService : Service() {
     private fun startInForeground() {
         createChannel()
         getSystemService(NotificationManager::class.java)?.cancel(RESUME_NOTIFICATION_ID)
-        val notification = buildNotification(silenced = false)
+        val notification = buildNotification(Shown.LISTENING)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } else {
@@ -176,18 +183,25 @@ class TranscriptionService : Service() {
         PendingIntent.FLAG_IMMUTABLE,
     )
 
-    private fun buildNotification(silenced: Boolean): Notification {
+    private enum class Shown(val title: String, val text: String) {
+        LISTENING("Operator is listening", "Speech is transcribed and kept in memory only."),
+        MUTED("Operator is muted", "The microphone is closed."),
+        OFF("Operator is off", "The microphone is closed."),
+        NO_MICROPHONE("Operator can't hear", "The microphone is not available. Trying again."),
+    }
+
+    private fun buildNotification(shown: Shown): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_listening)
-            .setContentTitle(if (silenced) "Operator is muted" else "Operator is listening")
+            .setContentTitle(shown.title)
             // Deliberately no transcript text: the notification is visible on a lock screen.
-            .setContentText(if (silenced) "The microphone is closed." else "Speech is transcribed and kept in memory only.")
+            .setContentText(shown.text)
             .setOngoing(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openApp())
-            .apply { if (silenced) addAction(0, "UNMUTE", command(2, ACTION_UNMUTE)) }
+            .apply { if (shown == Shown.MUTED) addAction(0, "UNMUTE", command(2, ACTION_UNMUTE)) }
             .addAction(0, "STOP", command(1, ACTION_STOP))
             .build()
     }

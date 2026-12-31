@@ -391,11 +391,7 @@ private fun ListenPanel(state: OperatorUiState, actions: OperatorActions) {
             Spacer(Modifier.height(8.dp))
         }
         Text(
-            when {
-                state.ambient.enabled -> "Active Operator is on, so what is said around you is sent to be transcribed."
-                state.namesSpottedOnPhone -> "Nothing you say leaves the phone until it hears \"Operator\"."
-                else -> "This phone cannot listen for the name itself, so what is said around you is sent to be transcribed."
-            },
+            whatIsSent(state),
             style = MaterialTheme.typography.bodySmall,
             color = OperatorColors.CreamDim,
         )
@@ -412,6 +408,8 @@ private fun ListenPanel(state: OperatorUiState, actions: OperatorActions) {
         )
         listen.route?.let { KeyValueRow("ACTUAL INPUT", it) }
         KeyValueRow("UTTERANCES", listen.utterances.toString())
+        if (listen.nameHeard > 0) KeyValueRow("NAME HEARD BY PHONE", listen.nameHeard.toString())
+        if (listen.failed > 0) KeyValueRow("NOT WRITTEN DOWN", listen.failed.toString(), valueColor = OperatorColors.Alert)
         if (listen.keptOnPhone > 0) KeyValueRow("KEPT ON PHONE", listen.keptOnPhone.toString())
         if (listen.discardedAsNoise > 0) KeyValueRow("IGNORED AS NOISE", listen.discardedAsNoise.toString())
         if (listen.dropped > 0) KeyValueRow("LOST, NETWORK TOO SLOW", listen.dropped.toString(), valueColor = OperatorColors.Alert)
@@ -640,8 +638,8 @@ private fun DecisionPanel(state: OperatorUiState, actions: OperatorActions) {
         Spacer(Modifier.height(12.dp))
         Text("ACTIVE OPERATOR · MILESTONE 13", style = MaterialTheme.typography.labelSmall, color = OperatorColors.AmberDim)
         Text(
-            "Lets Operator decide on its own, after a lull in the conversation. Off by default: " +
-                "the thresholds it relies on are estimates, not measurements.",
+            "Lets Operator speak up without being asked. To do that it has to hear the room, so everything " +
+                "said near you is sent to be transcribed. Off, it only answers to its name.",
             style = MaterialTheme.typography.bodySmall,
             color = OperatorColors.CreamDim,
             modifier = Modifier.padding(top = 4.dp),

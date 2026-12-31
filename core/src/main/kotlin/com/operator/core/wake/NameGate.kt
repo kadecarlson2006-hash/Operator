@@ -7,6 +7,16 @@ fun interface NameSpotter {
     fun hears(clip: PcmClip): Boolean
 }
 
+/** What becomes of an utterance. */
+enum class Admission(val sent: Boolean) {
+    /** Not for Operator. It stays on the phone. */
+    KEEP(false),
+    SEND(true),
+
+    /** Sent, and the phone heard the name in it, whatever the transcript makes of the name. */
+    SEND_NAMED(true),
+}
+
 /**
  * Decides which utterances may leave the phone (ADR-056).
  *
@@ -26,17 +36,23 @@ class NameGate(
     private val attentive: (Long) -> Boolean,
     private val attentionMillis: Long = 8_000,
 ) {
-    private var openUntil = Long.MIN_VALUE
+    @Volatile private var openUntil = Long.MIN_VALUE
 
     /** True when speech stays on the phone unless it is meant for Operator. */
     val guarding: Boolean get() = spotter != null && !hearsEverything()
 
-    fun admits(clip: PcmClip, startedAtMillis: Long, endedAtMillis: Long): Boolean {
-        if (spotter == null || hearsEverything()) return true
-        if (spotter.hears(clip)) {
+    /** Whether the next thing said is expected to be for Operator. */
+    fun expecting(atMillis: Long): Boolean = atMillis <= openUntil || attentive(atMillis)
+
+    fun admit(clip: PcmClip, startedAtMillis: Long, endedAtMillis: Long): Admission = when {
+        spotter?.hears(clip) == true -> {
             openUntil = endedAtMillis + attentionMillis
-            return true
+            Admission.SEND_NAMED
         }
-        return startedAtMillis <= openUntil || attentive(startedAtMillis)
+        spotter == null || hearsEverything() || expecting(startedAtMillis) -> Admission.SEND
+        else -> Admission.KEEP
     }
+
+    /** Whether a sound about to be thrown away as noise should be kept after all. */
+    fun spares(clip: PcmClip, atMillis: Long): Boolean = expecting(atMillis) || spotter?.hears(clip) == true
 }
