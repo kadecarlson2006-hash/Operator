@@ -91,4 +91,47 @@ class WakeWordTest {
         assertTrue(WakeWord.isAddressed("Jarvis, what time is it", name = "jarvis"))
         assertFalse(WakeWord.isAddressed("Operator, what time is it", name = "jarvis"))
     }
+
+    @Test
+    fun `a greeting before the name is stripped with it`() {
+        // "Hey Operator, what's the weather" used to reach web search whole, greeting included.
+        assertEquals("what's the weather in Salina", WakeWord.stripAddress("Hey Operator, what's the weather in Salina"))
+        assertEquals("what time is it", WakeWord.stripAddress("Someone: OK so, operator, what time is it"))
+        assertEquals("who won", WakeWord.stripAddress("Um, hey Operator. Who won").replaceFirstChar { it.lowercase() })
+    }
+
+    @Test
+    fun `an operator is not Operator`() {
+        assertFalse(WakeWord.isAddressed("the operator called back"))
+        assertFalse(WakeWord.isAddressed("an operator told me that"))
+        assertFalse(WakeWord.isAddressed("operators are standing by"))
+        assertFalse(WakeWord.isAddressed("are you the operator?"))
+    }
+
+    @Test
+    fun `the name can open a later sentence in the same breath`() {
+        val line = "That's wild. Hey Operator, what time is it?"
+        assertTrue(WakeWord.isAddressed(line))
+        assertEquals("what time is it?", WakeWord.stripAddress(line))
+    }
+
+    @Test
+    fun `the name can close the question`() {
+        assertTrue(WakeWord.isAddressed("What time is it, Operator?"))
+        assertEquals("What time is it?", WakeWord.stripAddress("What time is it, Operator?"))
+    }
+
+    @Test
+    fun `a colon inside the request does not hide the address`() {
+        assertEquals("remind me: call the vet", WakeWord.stripAddress("Operator, remind me: call the vet"))
+        assertEquals("what time is it", WakeWord.stripAddress("Operator: what time is it"))
+    }
+
+    @Test
+    fun `a bare name is recognised as getting attention`() {
+        assertTrue(WakeWord.isBareAddress("Hey Operator."))
+        assertTrue(WakeWord.isBareAddress("Operator?"))
+        assertFalse(WakeWord.isBareAddress("Operator, what time is it"))
+        assertFalse(WakeWord.isBareAddress("hey there"))
+    }
 }

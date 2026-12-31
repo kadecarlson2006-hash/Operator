@@ -10,8 +10,8 @@ import com.operator.core.decision.DecisionTrigger
  * floors, silence when unsure - and Operator said nothing. Being addressed by name is the most
  * natural way to ask something aloud, and it was the one route in that nothing listened for.
  *
- * Matching is deliberately loose on the edges and strict about position. The name must open the
- * line, because "the switchboard operator called" is not somebody addressing Operator, while
+ * Matching is deliberately loose on the edges and strict about position. The name must open a
+ * sentence, because "the switchboard operator called" is not somebody addressing Operator, while
  * "operator, what time is it" plainly is. Transcription will also mangle it - "operator" arrives
  * as "Operator," or "operater" or "opperator" - so near-misses of the same shape are accepted.
  * The cost of a false positive is Operator answering something nobody asked; the cost of a false
@@ -22,39 +22,85 @@ object WakeWord {
     const val DEFAULT_NAME = "operator"
 
     /**
-     * How much of the line to search. A name used later is being talked about, not talked to.
-     *
-     * Two, not three: "the switchboard operator called" puts the name third, and three words was
-     * enough to read that as somebody addressing Operator. Two still catches the natural openers,
-     * "Hey Operator" and "OK operator".
+     * Words that may stand between the start of a sentence and the name: "Hey Operator", "OK so
+     * Operator". Anything else in front means the name is being talked about - "the operator
+     * called", "an operator told me" - which counting words could not tell apart.
      */
-    private const val LEADING_WORDS = 2
+    private val OPENERS = setOf(
+        "hey", "hi", "hello", "yo", "ok", "okay", "alright", "right", "excuse", "me", "please",
+        "um", "uh", "er", "ah", "oh", "so", "and", "but", "now", "well", "actually", "thanks",
+    )
+    private const val MAX_OPENERS = 3
+
+    /** Words within one edit of the name that are nonetheless different, ordinary words. */
+    private val NOT_THE_NAME = setOf("operators", "operator's")
 
     /**
-     * True when [line] opens by addressing Operator.
-     *
-     * The speaker prefix the rolling transcript adds ("Someone: ...") is stripped first, so this
-     * works on a transcript line as well as on raw text.
+     * The label the rolling transcript puts before a line: one word and a colon. Not just any text
+     * before ": ", which threw away the address in "Operator, remind me: call the vet".
      */
-    fun isAddressed(line: String, name: String = DEFAULT_NAME): Boolean {
-        val body = line.substringAfter(": ", line).trim()
-        if (body.isEmpty()) return false
+    private val SPEAKER_PREFIX = Regex("^\\s*(\\p{L}+):\\s+")
 
-        val words = body.split(Regex("[^\\p{L}\\p{N}']+")).filter { it.isNotEmpty() }
-        return words.take(LEADING_WORDS).any { matches(it, name) }
+    private val WORD = Regex("[\\p{L}\\p{N}']+")
+    private val SENTENCE_BREAK = Regex("(?<=[.!?…])\\s+")
+
+    /** True when [line] addresses Operator, at the start of any sentence or as a closing ", Operator?". */
+    fun isAddressed(line: String, name: String = DEFAULT_NAME): Boolean = locate(line, name) != null
+
+    /**
+     * Removes the address so the request reads as a question rather than a greeting. What was said
+     * before the address belongs to whoever was being spoken to then, so it is dropped too: "That's
+     * wild. Hey Operator, what time is it" asks only what time it is.
+     *
+     * A bare "Hey Operator." is returned as it stands; see [isBareAddress].
+     */
+    fun stripAddress(line: String, name: String = DEFAULT_NAME): String {
+        val found = locate(line, name) ?: return withoutPrefix(line, name)
+        return found.request.ifBlank { withoutPrefix(line, name) }
     }
 
-    /** Removes the address so the request reads as a question rather than a greeting. */
-    fun stripAddress(line: String, name: String = DEFAULT_NAME): String {
-        val body = line.substringAfter(": ", line).trim()
-        val first = Regex("^\\W*(\\p{L}[\\p{L}']*)").find(body) ?: return body
-        if (!matches(first.groupValues[1], name)) return body
-        // Whatever follows the name, minus the punctuation that separated them.
-        // Trim whatever separated the name from the request - a comma, a dash, a pause rendered
-        // as an ellipsis - rather than a fixed list of the punctuation thought of at the time.
-        return body.substring(first.range.last + 1)
-            .trimStart { !it.isLetterOrDigit() }
-            .ifBlank { body }
+    /** True when the name was said and nothing was asked: "Hey Operator." is getting its attention. */
+    fun isBareAddress(line: String, name: String = DEFAULT_NAME): Boolean =
+        locate(line, name)?.request?.isBlank() == true
+
+    private class Address(val request: String)
+
+    private fun withoutPrefix(line: String, name: String): String {
+        val label = SPEAKER_PREFIX.find(line) ?: return line.trim()
+        // "Operator: what time is it" is the name with odd punctuation, not a label.
+        if (matches(label.groupValues[1], name)) return line.trim()
+        return line.substring(label.range.last + 1).trim()
+    }
+
+    private fun locate(line: String, name: String): Address? {
+        val body = withoutPrefix(line, name)
+        if (body.isEmpty()) return null
+        val sentences = body.split(SENTENCE_BREAK)
+
+        // The last address wins: someone who says the name twice is repeating themselves.
+        for (i in sentences.indices.reversed()) {
+            val end = openingAddressEnd(sentences[i], name) ?: continue
+            val rest = sentences[i].substring(end).trimStart { !it.isLetterOrDigit() }
+            return Address((listOf(rest) + sentences.drop(i + 1)).filter { it.isNotBlank() }.joinToString(" "))
+        }
+
+        // "What time is it, Operator?" Only after a comma: "are you the operator?" is not an address.
+        val last = sentences.last()
+        val closing = WORD.findAll(last).lastOrNull() ?: return null
+        if (!matches(closing.value, name)) return null
+        val before = last.substring(0, closing.range.first).trimEnd()
+        if (!before.endsWith(",")) return null
+        val asked = before.trimEnd(',', ' ')
+        return if (asked.isBlank()) null else Address(asked + last.substring(closing.range.last + 1).trim())
+    }
+
+    /** Index just past the name when the sentence opens with it, allowing [OPENERS] in front. */
+    private fun openingAddressEnd(sentence: String, name: String): Int? {
+        WORD.findAll(sentence).take(MAX_OPENERS + 1).forEach { word ->
+            if (matches(word.value, name)) return word.range.last + 1
+            if (word.value.lowercase() !in OPENERS) return null
+        }
+        return null
     }
 
     /** The trigger a line deserves: addressing Operator by name is asking it directly. */
@@ -71,6 +117,7 @@ object WakeWord {
     private fun matches(word: String, name: String): Boolean {
         val w = word.lowercase().trim { !it.isLetterOrDigit() }
         if (w == name) return true
+        if (w in NOT_THE_NAME) return false
         if (kotlin.math.abs(w.length - name.length) > 1) return false
         return editDistanceAtMostOne(w, name)
     }

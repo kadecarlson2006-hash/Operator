@@ -77,7 +77,7 @@ class ListenControllerTest {
             wit: String?,
             recentComments: List<String>,
             muted: Boolean,
-            sessionId: String?,
+            sessionId: String?, question: String?
         ) = throw UnsupportedOperationException("this fake does not decide")
 
         override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?): TranscribeResponse {
@@ -299,7 +299,7 @@ class ListenControllerTest {
             override val configured = true
             override suspend fun ask(prompt: String, tier: String?, sessionId: String?, mode: String?, wit: String?, transcript: List<String>): AskResponse =
                 throw UnsupportedOperationException()
-            override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?) =
+            override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?) =
                 throw UnsupportedOperationException()
             override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?): TranscribeResponse {
                 val n = ++calls
@@ -385,5 +385,22 @@ class ListenControllerTest {
             ((hi shl 8) or lo).toShort()
         }
         assertTrue(samples.contentEquals(decoded))
+    }
+
+    @Test
+    fun `a click is not speech, however long the pause kept after it`() = runTest {
+        // Every buzz of the phone was uploaded: the 700 ms kept after a sound counted as speech.
+        val mic = FakeMic()
+        val backend = FakeBackend()
+        val controller = ListenController(mic, backend, this)
+        controller.start(RouteSelection.Default)
+        mic.speakOnce(speechFrames = 4)
+        advanceUntilIdle()
+        assertEquals(0, backend.uploads.size)
+        mic.speakOnce(speechFrames = 13) // 260 ms: a short "yes"
+        advanceUntilIdle()
+        assertEquals(1, backend.uploads.size)
+        controller.stop()
+        mic.frames.close()
     }
 }

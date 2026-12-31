@@ -9,7 +9,9 @@ package com.operator.core.audio
  * one that opened the gate — survives, and nothing older than that ring is remembered.
  *
  * @param preRollFrames frames kept before the gate opens so utterances are not clipped.
- * @param minSpeechMillis utterances shorter than this are discarded as coughs, clicks, or knocks.
+ * @param minSpeechMillis utterances with less *sound* than this are discarded as coughs, clicks, or
+ *   knocks. The quiet the hangover keeps is not counted: at 700 ms it carried a 40 ms click past
+ *   any reasonable minimum, which is how every buzz of the phone came to be uploaded.
  * @param maxSegmentMillis hard cap; a long monologue is cut here rather than buffered forever.
  */
 class SpeechSegmenter(
@@ -52,10 +54,11 @@ class SpeechSegmenter(
                 started.addAll(preRoll)
                 preRoll.clear()
                 current = started
-                speechFrames = 0
+                // The onset frames before the gate opened were loud too, and sit in the pre-roll.
+                speechFrames = (detector.speechRun - 1).coerceAtLeast(0)
             }
             segment.add(frame)
-            speechFrames++
+            if (detector.lastFrameLoud) speechFrames++
             if (segment.size >= maxFrames) return finish()
             return null
         }

@@ -246,7 +246,7 @@ fun Application.operatorModule(deps: BackendDependencies) {
         healthRoutes(deps.health)
         memoryRoutes(deps.memory, deps.config.demoSeedEnabled, deps.embeddings)
         aiRoutes(deps.ai, deps.modelRouter, deps.prompts, deps.usage, deps.config.promptVersion, deps.retrieval, deps.writeEngine, deps.webSearch)
-        decisionRoutes(deps.decisionEngine, deps.usage)
+        decisionRoutes(deps.decisionEngine, deps.usage, deps.writeEngine)
         feedbackRoutes(deps.feedback, deps.conversationPolicy, deps::noteFeedback)
         visionRoutes(deps.vision, deps.usage)
         transcriptionRoutes(deps.transcription, deps.usage)

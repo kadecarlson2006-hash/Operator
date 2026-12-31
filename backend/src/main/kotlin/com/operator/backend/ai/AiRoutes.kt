@@ -180,19 +180,21 @@ fun Route.aiRoutes(
         val systemPrompt = prompts.load(promptVersion)
         if (systemPrompt == null) log.warn("Prompt version {} unavailable; sending without a system prompt", promptVersion)
 
-        (provider as? OpenRouterProvider)?.fallbacks = decision.fallbacks
         // Live search on the answer path only. A model answers "who wears 95 for the Rams" from a
         // snapshot of its training data and has no idea how stale that is; search is the only
         // thing that fixes it (ADR-052). Deliberately not applied to /decide, which runs on every
         // lull - searching there would multiply both the latency and the bill.
         // Only when the question plausibly needs current information. Searching the web to say
         // hello cost four times the price and twenty seconds, for a greeting (ADR-052).
-        (provider as? OpenRouterProvider)?.webSearch =
-            webSearch?.takeIf { NeedsCurrentInformation.judge(request.prompt) }
+        val options = OpenRouterCall(
+            fallbacks = decision.fallbacks,
+            webSearch = webSearch?.takeIf { NeedsCurrentInformation.judge(request.prompt) },
+        )
 
         val startedAt = System.nanoTime()
         val result = try {
-            provider.generate(
+            provider.generateWith(
+                options,
                 AIRequest(
                     modelId = decision.modelId,
                     systemPrompt = listOfNotNull(
@@ -255,6 +257,10 @@ fun Route.aiRoutes(
 
     get("/usage") { call.respond(usage.report()) }
 }
+
+/** Uses [options] when the provider understands them; a test fake simply ignores them. */
+internal suspend fun AIProvider.generateWith(options: OpenRouterCall, request: AIRequest) =
+    if (this is OpenRouterProvider) generate(request, options) else generate(request)
 
 /**
  * Caps on the transcript a client may attach. The phone already bounds its own window

@@ -1,5 +1,10 @@
 package com.operator.app.decision
 
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.delay
+import com.operator.app.audio.SilentCues
+import com.operator.app.audio.Cues
 import com.operator.app.backend.AskResponse
 import com.operator.app.backend.BackendException
 import com.operator.app.backend.DecideResponse
@@ -45,7 +50,7 @@ class DecisionControllerTest {
             wit: String?,
             recentComments: List<String>,
             muted: Boolean,
-            sessionId: String?,
+            sessionId: String?, question: String?
         ): DecideResponse {
             calls++
             lastTrigger = trigger
@@ -235,5 +240,144 @@ class DecisionControllerTest {
             shouldSpeak = false, category = "NO_RESPONSE", reasonCode = "NOTHING_WORTH_SAYING",
             modelCalled = true, model = "v/decide", latencyMillis = 30,
         )
+    }
+
+    // --- Direct questions ---
+
+    /** Answers each question by name after a delay, so overlaps can be arranged. */
+    private class SlowBackend(private val delayMillis: Long = 1_000, private val reply: (String?) -> DecideResponse) : OperatorBackend {
+        override val configured = true
+        val asked = mutableListOf<String?>()
+        val finished = mutableListOf<String?>()
+        override suspend fun ask(prompt: String, tier: String?, sessionId: String?, mode: String?, wit: String?, transcript: List<String>): AskResponse =
+            throw UnsupportedOperationException()
+        override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?): TranscribeResponse =
+            throw UnsupportedOperationException()
+        override suspend fun decide(
+            trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>,
+            muted: Boolean, sessionId: String?, question: String?,
+        ): DecideResponse {
+            asked += question
+            delay(delayMillis)
+            finished += question
+            return reply(question)
+        }
+    }
+
+    private fun answering(text: (String?) -> String = { "answer to $it" }) = SlowBackend { speaks.copy(response = text(it)) }
+
+    private fun asker(
+        backend: OperatorBackend,
+        scope: kotlinx.coroutines.CoroutineScope,
+        spoken: MutableList<String>,
+        cues: Cues = SilentCues,
+        awaitSpeechFree: suspend () -> Unit = {},
+    ) = DecisionController(
+        backend, RollingTranscript(), scope, speak = { spoken += it; true },
+        stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },
+        awaitSpeechFree = awaitSpeechFree, cues = cues,
+    )
+
+    @Test
+    fun `a second question waits its turn instead of vanishing`() = runTest {
+        val spoken = mutableListOf<String>()
+        val c = asker(answering(), this, spoken)
+        assertTrue(c.ask("first"))
+        advanceTimeBy(200)
+        assertTrue(c.ask("second"))
+        advanceUntilIdle()
+        assertEquals(listOf("answer to first", "answer to second"), spoken)
+        assertFalse(c.state.value.inFlight)
+    }
+
+    @Test
+    fun `a question takes over from a comment nobody asked for`() = runTest {
+        val spoken = mutableListOf<String>()
+        val backend = answering()
+        val c = asker(backend, this, spoken)
+        c.request("AMBIENT")
+        advanceTimeBy(200)
+        assertTrue(c.ask("what time is it"))
+        runCurrent()
+        assertTrue("the replaced decision must not clear the new one's progress", c.state.value.inFlight)
+        advanceUntilIdle()
+        assertEquals(listOf("answer to what time is it"), spoken)
+        assertEquals("the comment was abandoned", listOf<String?>("what time is it"), backend.finished)
+    }
+
+    @Test
+    fun `finishing a question replaces the half already sent`() = runTest {
+        val spoken = mutableListOf<String>()
+        val c = asker(answering(), this, spoken)
+        c.ask("what's the weather")
+        advanceTimeBy(500)
+        c.ask("what's the weather in Kansas City", replaces = true)
+        advanceUntilIdle()
+        assertEquals(listOf("answer to what's the weather in Kansas City"), spoken)
+    }
+
+    @Test
+    fun `never mind drops the answer and what was queued`() = runTest {
+        val spoken = mutableListOf<String>()
+        val c = asker(answering(), this, spoken)
+        c.ask("first")
+        advanceTimeBy(100)
+        c.ask("second")
+        c.cancelQuestion()
+        advanceUntilIdle()
+        assertTrue(spoken.isEmpty())
+        assertFalse(c.state.value.inFlight)
+        c.ask("third")
+        advanceUntilIdle()
+        assertEquals(listOf("answer to third"), spoken)
+    }
+
+    @Test
+    fun `a direct question is never met with silence`() = runTest {
+        val spoken = mutableListOf<String>()
+        val c = asker(SlowBackend { silent }, this, spoken)
+        c.ask("who was the third man on the moon's cousin")
+        advanceUntilIdle()
+        assertEquals(1, spoken.size)
+
+        // Muting is the exception: an apology is exactly what was silenced.
+        val quiet = mutableListOf<String>()
+        asker(SlowBackend { silent.copy(reasonCode = "MUTED") }, this, quiet).ask("anything")
+        advanceUntilIdle()
+        assertTrue(quiet.isEmpty())
+    }
+
+    @Test
+    fun `ambient silence stays silent`() = runTest {
+        val spoken = mutableListOf<String>()
+        asker(SlowBackend { silent }, this, spoken).request("AMBIENT")
+        advanceUntilIdle()
+        assertTrue(spoken.isEmpty())
+    }
+
+    @Test
+    fun `an unreachable backend is heard as well as shown`() = runTest {
+        var failures = 0
+        val cues = object : Cues { override fun attention() = Unit; override fun working() = Unit; override fun failed() { failures++ } }
+        val c = asker(FakeBackend(failure = BackendException("no route to host")), this, mutableListOf(), cues)
+        c.ask("what time is it")
+        advanceUntilIdle()
+        assertEquals(1, failures)
+        c.request("AMBIENT")
+        advanceUntilIdle()
+        assertEquals("nobody asked, so nobody is told", 1, failures)
+    }
+
+    @Test
+    fun `an answer waits for Operator to finish speaking`() = runTest {
+        val spoken = mutableListOf<String>()
+        val free = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val c = asker(answering(), this, spoken, awaitSpeechFree = { free.await() })
+        c.ask("what time is it")
+        advanceTimeBy(5_000)
+        assertTrue(spoken.isEmpty())
+        free.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, spoken.size)
     }
 }

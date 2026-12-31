@@ -114,12 +114,9 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
         // the foreground service, and it is not "behind the user's back" because the ongoing
         // notification says Operator is listening and stops it in one tap.
         //
-        // Speaking does not get that treatment: it has no notification, so a reply must not carry
-        // on out of sight. The loopback test still stops too.
-        onPauseOrDispose {
-            viewModel.stopAudio()
-            viewModel.stopSpeaking()
-        }
+        // Speaking outside a listening session has no notification, so it must not carry on out of
+        // sight. The loopback test stops too.
+        onPauseOrDispose { viewModel.onScreenLeft() }
     }
 
     val actions = remember(viewModel, activity, notificationLauncher) {

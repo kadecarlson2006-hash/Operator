@@ -1,5 +1,7 @@
 package com.operator.app.decision
 
+import kotlinx.coroutines.test.runCurrent
+import com.operator.core.conversation.Turn
 import com.operator.core.transcription.RollingTranscript
 import com.operator.core.transcription.Speaker
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -195,5 +197,117 @@ class AmbientDeciderTest {
         assertEquals(1, r.calls)
 
         d.setEnabled(false)
+    }
+
+    // --- Being spoken to ---
+
+    private class Asked {
+        val questions = mutableListOf<Turn.Question>()
+        val turns = mutableListOf<Turn>()
+        val ambient = mutableListOf<String>()
+    }
+
+    private fun attentive(t: RollingTranscript, scope: kotlinx.coroutines.CoroutineScope, a: Asked, audioAllowed: () -> Boolean = { true }) =
+        AmbientDecider(
+            t, scope,
+            decide = { a.ambient += it; true },
+            audioAllowed = audioAllowed,
+            ask = { a.questions += it; true },
+            onAddressed = { a.turns += it },
+        ).also { it.attend() }
+
+    @Test
+    fun `a question goes at once, without waiting for a lull`() = runTest {
+        val t = RollingTranscript()
+        val a = Asked()
+        val d = attentive(t, this, a)
+        t.add("Hey Operator, what's the weather")
+        runCurrent()
+        assertEquals("no virtual time may pass", 0L, testScheduler.currentTime)
+        assertEquals(listOf("what's the weather"), a.questions.map { it.text })
+        d.attend(false)
+    }
+
+    @Test
+    fun `it answers to its name even when it may not volunteer`() = runTest {
+        val t = RollingTranscript()
+        val a = Asked()
+        val d = attentive(t, this, a)
+        assertFalse(d.enabled)
+        t.add("the deadline moved to Thursday")
+        advanceUntilIdle()
+        t.add("Operator, when is it")
+        advanceUntilIdle()
+        assertTrue("room talk is left alone", a.ambient.isEmpty())
+        assertEquals(1, a.questions.size)
+        d.attend(false)
+    }
+
+    @Test
+    fun `the name, then a pause, then the question`() = runTest {
+        val t = RollingTranscript()
+        val a = Asked()
+        val d = attentive(t, this, a)
+        val now = System.currentTimeMillis()
+        t.add("Hey Operator.", atMillis = now, startedAtMillis = now - 800)
+        runCurrent()
+        assertEquals(listOf<Turn>(Turn.Attention), a.turns)
+        t.add("who do the Chiefs play next", atMillis = now + 4_000, startedAtMillis = now + 2_000)
+        runCurrent()
+        assertEquals(listOf("who do the Chiefs play next"), a.questions.map { it.text })
+        d.attend(false)
+    }
+
+    @Test
+    fun `lines that arrive together are each heard`() = runTest {
+        // The window is a StateFlow, which only ever shows its latest value: reading just the last
+        // line lost the question whenever somebody else's line landed with it.
+        val t = RollingTranscript()
+        val a = Asked()
+        val d = attentive(t, this, a)
+        runCurrent()
+        t.add("Operator, what time is it")
+        t.add("pass the salt", atMillis = System.currentTimeMillis() + 9_000)
+        advanceUntilIdle()
+        assertEquals(listOf("what time is it"), a.questions.map { it.text })
+        d.attend(false)
+    }
+
+    @Test
+    fun `what was said before it was listening is not acted on`() = runTest {
+        val t = RollingTranscript()
+        val a = Asked()
+        t.add("Operator, what time is it")
+        val d = attentive(t, this, a)
+        advanceUntilIdle()
+        assertTrue(a.questions.isEmpty())
+        d.attend(false)
+    }
+
+    @Test
+    fun `muted, its name means nothing`() = runTest {
+        val t = RollingTranscript()
+        val a = Asked()
+        val d = attentive(t, this, a, audioAllowed = { false })
+        t.add("Operator, what time is it")
+        advanceUntilIdle()
+        assertTrue(a.questions.isEmpty() && a.turns.isEmpty())
+        d.attend(false)
+    }
+
+    @Test
+    fun `being asked cancels the comment it was about to consider`() = runTest {
+        val t = RollingTranscript()
+        val a = Asked()
+        val d = attentive(t, this, a)
+        d.setEnabled(true)
+        t.add("the deadline moved to Thursday")
+        advanceTimeBy(1_000)
+        t.add("Operator, when is it")
+        advanceUntilIdle()
+        assertTrue(a.ambient.isEmpty())
+        assertEquals(1, a.questions.size)
+        d.setEnabled(false)
+        d.attend(false)
     }
 }

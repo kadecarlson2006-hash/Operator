@@ -30,6 +30,10 @@ data class TranscriptEntry(
     val text: String,
     val atMillis: Long,
     val speaker: Speaker = Speaker.UNKNOWN,
+    /** When the speaker began. Transcripts arrive seconds after the words, and timing is judged on the words. */
+    val startedAtMillis: Long = atMillis,
+    /** Increases with every line, so a reader of the window can tell which lines it has not seen. */
+    val seq: Long = 0,
 ) {
     override fun toString(): String = "TranscriptEntry($speaker, ${text.length} chars, at=$atMillis)"
 }
@@ -57,6 +61,10 @@ class RollingTranscript(
 
     private val lock = ReentrantLock()
     private val entries = ArrayDeque<TranscriptEntry>()
+    private var lastSeq = 0L
+
+    /** The [TranscriptEntry.seq] of the newest line ever added, whether or not it is still held. */
+    val latestSeq: Long get() = lock.withLock { lastSeq }
 
     private val _state = MutableStateFlow<List<TranscriptEntry>>(emptyList())
 
@@ -64,10 +72,10 @@ class RollingTranscript(
     val state: StateFlow<List<TranscriptEntry>> = _state.asStateFlow()
 
     /** Adds a heard line. Blank text is ignored: an empty transcript is not a turn. */
-    fun add(text: String, speaker: Speaker = Speaker.UNKNOWN, atMillis: Long = clock()) {
+    fun add(text: String, speaker: Speaker = Speaker.UNKNOWN, atMillis: Long = clock(), startedAtMillis: Long = atMillis) {
         if (text.isBlank()) return
         lock.withLock {
-            entries.addLast(TranscriptEntry(text.trim(), atMillis, speaker))
+            entries.addLast(TranscriptEntry(text.trim(), atMillis, speaker, startedAtMillis, ++lastSeq))
             prune()
             publish()
         }

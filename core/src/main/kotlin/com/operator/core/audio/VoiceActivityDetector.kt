@@ -58,6 +58,10 @@ class VoiceActivityDetector(
     var speaking: Boolean = false
         private set
 
+    /** True when the most recent frame was itself loud, rather than kept open by the hangover. */
+    var lastFrameLoud: Boolean = false
+        private set
+
     /** Level of the most recent frame, for the UI meter. */
     var lastRms: Float = 0f
         private set
@@ -76,9 +80,11 @@ class VoiceActivityDetector(
             // only a handful of frames to reach the true level of the room.
             calibrationSum += rms
             noiseFloor = maxOf(minimumRms, calibrationSum / framesSeen)
+            lastFrameLoud = false
             return false
         }
         val loud = rms >= minimumRms && rms >= noiseFloor * activationFactor
+        lastFrameLoud = loud
         if (loud) {
             consecutiveSpeech++
             consecutiveSilence = 0
@@ -93,6 +99,9 @@ class VoiceActivityDetector(
         return speaking
     }
 
+    /** Consecutive loud frames up to and including the latest. */
+    val speechRun: Int get() = consecutiveSpeech
+
     /** Frames of trailing silence seen since the last speech frame. */
     val silenceRun: Int get() = consecutiveSilence
 
@@ -106,6 +115,7 @@ class VoiceActivityDetector(
         framesSeen = 0
         calibrationSum = 0f
         speaking = false
+        lastFrameLoud = false
         lastRms = 0f
     }
 

@@ -17,6 +17,7 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -490,5 +491,53 @@ class InvitedSearchTest {
         val sent = mutableListOf<String>()
         fallbackEngine(sent, emptyList()).decide(spoken("Someone: operator say hello"))
         assertTrue(fallbacksIn(sent.single()).isEmpty())
+    }
+
+    @Test
+    fun `the question asked is searched even when someone spoke after it`(): Unit = runBlocking {
+        val sent = mutableListOf<String>()
+        engineWith(sent).decide(
+            DecisionRequest(
+                trigger = DecisionTrigger.DIRECT_ADDRESS,
+                recentTranscript = "Someone: operator what's the weather in Salina today\nSomeone: pass the salt",
+                mode = OperatorMode.ACTIVE,
+                question = "what's the weather in Salina today",
+            ),
+        )
+        assertTrue(searchedIn(sent.last()))
+        kotlin.test.assertEquals("what's the weather in Salina today", userMessage(sent.last()))
+    }
+
+    @Test
+    fun `overlapping questions do not take each other's search setting`(): Unit = runBlocking {
+        // Search used to be a switch on the shared provider: the second question flipped it off
+        // while the first was still on its way to being sent.
+        val sent = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val engine = engineWith(sent)
+        kotlinx.coroutines.coroutineScope {
+            repeat(20) { i ->
+                launch(kotlinx.coroutines.Dispatchers.Default) {
+                    engine.decide(spoken(if (i % 2 == 0) "Someone: operator what's the weather in Salina today" else "Someone: operator say hello"))
+                }
+            }
+        }
+        kotlin.test.assertEquals(20, sent.size)
+        sent.forEach { kotlin.test.assertEquals(userMessage(it).contains("weather"), searchedIn(it), "search must follow the question") }
+    }
+
+    @Test
+    fun `a follow-up is searched when what it continues was`(): Unit = runBlocking {
+        val sent = mutableListOf<String>()
+        fun ask(first: String) = DecisionRequest(
+            trigger = DecisionTrigger.DIRECT_ADDRESS, mode = OperatorMode.ACTIVE, question = "what about tomorrow",
+            recentTranscript = "Someone: $first\nOperator: Here you go.\nSomeone: what about tomorrow",
+        )
+        engineWith(sent).decide(ask("operator what's the weather in Salina today"))
+        assertTrue(searchedIn(sent.last()))
+        assertTrue(userMessage(sent.first()).contains("Salina"), "the query is written knowing which place was meant")
+
+        sent.clear()
+        engineWith(sent).decide(ask("operator tell me a joke"))
+        assertFalse(searchedIn(sent.single()), "a joke's follow-up needs no search")
     }
 }

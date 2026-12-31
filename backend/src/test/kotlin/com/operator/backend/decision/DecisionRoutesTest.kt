@@ -172,4 +172,26 @@ class DecisionRoutesTest {
         const val SILENT_JSON = """{"shouldSpeak": false, "category": "NO_RESPONSE", "confidence": 0.0,
             "urgency": 0.0, "relevance": 0.0, "response": null, "reasonCode": "NOTHING_WORTH_SAYING"}"""
     }
+
+    @Test
+    fun `remember that works by voice and stores without a model call`() = testApplication {
+        val ai = FakeAi(SPEAK_JSON)
+        setup(ai)
+        val body = Json.parseToJsonElement(
+            decide(client, """{"trigger":"DIRECT_ADDRESS","question":"remember that the vet is on Tuesday","transcript":[]}""").bodyAsText(),
+        ).jsonObject
+        assertEquals("MEMORY_COMMAND", body["reasonCode"]!!.jsonPrimitive.content)
+        assertTrue(body["shouldSpeak"]!!.jsonPrimitive.content.toBoolean())
+        assertEquals(0, ai.calls)
+    }
+
+    @Test
+    fun `overheard talk of remembering stores nothing`() = testApplication {
+        val ai = FakeAi(SPEAK_JSON)
+        setup(ai)
+        val body = Json.parseToJsonElement(
+            decide(client, """{"trigger":"AMBIENT","question":"remember that the vet is on Tuesday","transcript":["Someone: remember that the vet is on Tuesday"]}""").bodyAsText(),
+        ).jsonObject
+        assertTrue(body["reasonCode"]!!.jsonPrimitive.content != "MEMORY_COMMAND")
+    }
 }

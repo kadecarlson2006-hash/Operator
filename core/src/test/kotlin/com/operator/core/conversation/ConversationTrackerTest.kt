@@ -1,0 +1,99 @@
+package com.operator.core.conversation
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class ConversationTrackerTest {
+
+    private val tracker = ConversationTracker()
+
+    @Test
+    fun `asked in one breath`() {
+        assertEquals(
+            Turn.Question("what's the weather in Salina today"),
+            tracker.onHeard("Hey Operator, what's the weather in Salina today", 0, 2_000),
+        )
+    }
+
+    @Test
+    fun `the name, a pause, then the question`() {
+        // The failure this exists for: two utterances, and the second has no name in it.
+        assertEquals(Turn.Attention, tracker.onHeard("Hey Operator.", 0, 800))
+        assertEquals(Turn.Question("who do the Chiefs play next"), tracker.onHeard("who do the Chiefs play next", 3_000, 5_000))
+    }
+
+    @Test
+    fun `after the bare name anything counts, but not forever`() {
+        tracker.onHeard("Operator", 0, 500)
+        assertEquals(Turn.Ambient, tracker.onHeard("pass the salt", 20_000))
+        tracker.onHeard("Operator", 30_000, 30_500)
+        assertEquals(Turn.Question("the capital of France"), tracker.onHeard("the capital of France", 32_000))
+    }
+
+    @Test
+    fun `the name buys one question, not every line that follows`() {
+        tracker.onHeard("Operator", 0, 500)
+        tracker.onHeard("what time is it", 1_000, 2_000)
+        assertEquals(Turn.Ambient, tracker.onHeard("anyway I told her no", 6_000))
+    }
+
+    @Test
+    fun `a follow-up needs no name`() {
+        tracker.onHeard("Operator, what's the weather in Salina", 0, 2_000)
+        tracker.onOperatorFinished(9_000)
+        assertEquals(Turn.Question("what about tomorrow"), tracker.onHeard("what about tomorrow", 11_000, 12_000))
+        tracker.onOperatorFinished(18_000)
+        assertEquals(Turn.Question("And Kansas City?"), tracker.onHeard("And Kansas City?", 20_000))
+    }
+
+    @Test
+    fun `the room going back to talking is not a follow-up`() {
+        tracker.onOperatorFinished(0)
+        assertEquals(Turn.Ambient, tracker.onHeard("see, I told you it would rain", 2_000))
+        assertEquals(Turn.Ambient, tracker.onHeard("what about dinner", 30_000), "the window has closed")
+    }
+
+    @Test
+    fun `a pause inside a question is the same question`() {
+        assertEquals(Turn.Question("what's the weather"), tracker.onHeard("Operator, what's the weather", 0, 1_500))
+        assertEquals(
+            Turn.Question("what's the weather in Kansas City tomorrow", continues = true),
+            tracker.onHeard("in Kansas City tomorrow", 2_400, 3_500),
+        )
+        assertEquals(Turn.Ambient, tracker.onHeard("did you feed the dog", 9_000), "long after, it is someone else's sentence")
+    }
+
+    @Test
+    fun `once the answer starts the question is closed`() {
+        tracker.onHeard("Operator, what's the weather", 0, 1_500)
+        tracker.onAnswering()
+        assertEquals(Turn.Ambient, tracker.onHeard("in here it's freezing", 2_000))
+    }
+
+    @Test
+    fun `never mind means never mind`() {
+        tracker.onHeard("Operator", 0, 500)
+        assertEquals(Turn.Dismissed, tracker.onHeard("Never mind.", 1_500))
+        assertEquals(Turn.Ambient, tracker.onHeard("what time is dinner", 3_000), "and the window is closed")
+        assertEquals(Turn.Dismissed, tracker.onHeard("Operator, stop.", 10_000))
+        tracker.onOperatorFinished(20_000)
+        assertEquals(Turn.Dismissed, tracker.onHeard("Thanks!", 21_000))
+    }
+
+    @Test
+    fun `spoken in time counts however late the transcript is judged`() {
+        tracker.onHeard("Operator", 0, 500)
+        assertTrue(tracker.attentive(8_000))
+        assertEquals(Turn.Question("what time is it"), tracker.onHeard("what time is it", 8_400, 12_000))
+        assertFalse(tracker.attentive(13_000))
+    }
+
+    @Test
+    fun `ordinary talk is ambient`() {
+        assertEquals(Turn.Ambient, tracker.onHeard("what time is dinner?", 0))
+        assertEquals(Turn.Ambient, tracker.onHeard("the operator called back", 1_000))
+        assertEquals(Turn.Ambient, tracker.onHeard("  ", 2_000))
+    }
+}

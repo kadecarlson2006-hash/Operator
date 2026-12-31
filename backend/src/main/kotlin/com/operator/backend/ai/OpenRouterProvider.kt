@@ -25,6 +25,16 @@ import java.io.Closeable
 class AIProviderException(message: String, val status: Int? = null, val retryable: Boolean = false) : RuntimeException(message)
 
 /**
+ * What one call asks of OpenRouter beyond the prompt. Passed with the call rather than set on the
+ * provider: the provider is shared, and two overlapping questions - which is what interrupting one
+ * to ask another produces - would otherwise swap each other's web search on and off.
+ */
+data class OpenRouterCall(
+    val fallbacks: List<String> = emptyList(),
+    val webSearch: WebSearchOptions? = null,
+)
+
+/**
  * OpenRouter implementation of [AIProvider] (ADR-001). Wire format documented and verified in
  * [OpenRouterApi]. The API key never leaves the backend and is never logged.
  */
@@ -46,17 +56,20 @@ class OpenRouterProvider(
         install(ContentNegotiation) { json(json) }
     }
 
-    override suspend fun generate(request: AIRequest): AIResponse {
+    override suspend fun generate(request: AIRequest): AIResponse =
+        generate(request, OpenRouterCall(fallbacks, webSearch))
+
+    suspend fun generate(request: AIRequest, call: OpenRouterCall): AIResponse {
         val body = ChatCompletionRequest(
             model = request.modelId,
             messages = buildList {
                 if (request.systemPrompt.isNotBlank()) add(ChatMessage(ChatMessage.SYSTEM, request.systemPrompt))
                 add(ChatMessage(ChatMessage.USER, request.userContent))
             },
-            models = fallbacks.takeIf { it.isNotEmpty() },
+            models = call.fallbacks.takeIf { it.isNotEmpty() },
             maxTokens = request.maxOutputTokens,
             temperature = temperature,
-            plugins = webSearch?.let { listOf(it) },
+            plugins = call.webSearch?.let { listOf(it) },
             provider = providerPreferences,
             reasoning = request.reasoningEffort?.let { ReasoningOptions(effort = it) },
         )
@@ -69,6 +82,10 @@ class OpenRouterProvider(
                 contentType(ContentType.Application.Json)
                 setBody(body)
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // The phone hung up or a cap elapsed: stop, rather than report a failure and try the
+            // fallback model for a question nobody is waiting on.
+            throw e
         } catch (e: Exception) {
             throw AIProviderException("OpenRouter request failed: ${e.message ?: e::class.simpleName}", retryable = true)
         }
@@ -114,7 +131,7 @@ class OpenRouterProvider(
     @Volatile var lastProvider: String? = null
         private set
 
-    /** Fallback model IDs sent as OpenRouter's `models` array. Set per request by the caller. */
+    /** Default fallback model IDs for calls that do not pass an [OpenRouterCall]. */
     @Volatile var fallbacks: List<String> = emptyList()
 
     /**

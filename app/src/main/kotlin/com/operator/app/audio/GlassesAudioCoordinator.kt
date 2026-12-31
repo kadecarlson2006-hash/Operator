@@ -26,6 +26,9 @@ class GlassesAudioCoordinator(
     private var resumeGeneration = 0L
     private var resumeJob: Job? = null
 
+    /** Listening, or paused only because Operator is speaking and about to resume. */
+    val inSession: Boolean get() = listening.listening || resumeJob?.isActive == true
+
     @Synchronized
     fun startListening(): Boolean {
         cancelResume()

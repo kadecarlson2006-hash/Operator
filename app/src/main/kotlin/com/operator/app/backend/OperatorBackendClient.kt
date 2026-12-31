@@ -111,6 +111,7 @@ private data class DecideRequest(
     val recentComments: List<String> = emptyList(),
     val muted: Boolean = false,
     val sessionId: String? = null,
+    val question: String? = null,
 )
 
 /** Milestone 14: what the user thought of something Operator said. */
@@ -168,6 +169,8 @@ interface OperatorBackend {
         recentComments: List<String> = emptyList(),
         muted: Boolean = false,
         sessionId: String? = null,
+        /** What was asked, name removed. Null lets the backend take the last line heard. */
+        question: String? = null,
     ): DecideResponse
 
     /**
@@ -332,13 +335,14 @@ class OperatorBackendClient(private val baseUrl: String?) : OperatorBackend, Ope
         recentComments: List<String>,
         muted: Boolean,
         sessionId: String?,
+        question: String?,
     ): DecideResponse {
         val base = baseUrl?.trimEnd('/')
             ?: throw BackendException("No backend URL configured. Set OPERATOR_BACKEND_URL in local.properties.")
         val response = try {
             client.post("$base/decide") {
                 contentType(ContentType.Application.Json)
-                setBody(DecideRequest(trigger, transcript, mode, wit, recentComments, muted, sessionId))
+                setBody(DecideRequest(trigger, transcript, mode, wit, recentComments, muted, sessionId, question))
             }
         } catch (e: CancellationException) {
             throw e

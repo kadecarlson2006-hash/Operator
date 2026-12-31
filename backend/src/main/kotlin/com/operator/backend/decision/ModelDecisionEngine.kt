@@ -2,11 +2,13 @@ package com.operator.backend.decision
 
 import com.operator.backend.ai.AIProviderException
 import com.operator.backend.ai.ContextAssembler
+import com.operator.backend.ai.FollowUp
 import com.operator.backend.ai.NeedsCurrentInformation
-import com.operator.backend.ai.OpenRouterProvider
+import com.operator.backend.ai.OpenRouterCall
 import com.operator.backend.ai.WebSearchOptions
 import com.operator.backend.ai.PromptLibrary
 import com.operator.backend.ai.QueryNeedsRewrite
+import com.operator.backend.ai.generateWith
 import com.operator.backend.memory.MemoryRetrievalEngine
 import com.operator.backend.memory.RetrievalTrigger
 import com.operator.core.ai.AIProvider
@@ -83,12 +85,29 @@ class ModelDecisionEngine(
     var lastOutcome: DecisionOutcome = DecisionOutcome()
         private set
 
-    override suspend fun decide(request: DecisionRequest): ResponseDecision {
+    /** A decision together with how it was reached. */
+    data class Result(val decision: ResponseDecision, val outcome: DecisionOutcome)
+
+    override suspend fun decide(request: DecisionRequest): ResponseDecision = decideWithOutcome(request).decision
+
+    /**
+     * Returns the outcome with the decision it belongs to. [lastOutcome] alone was read by the
+     * route after the call, so two overlapping questions could report each other's.
+     */
+    suspend fun decideWithOutcome(request: DecisionRequest): Result {
+        val result = run(request)
+        lastOutcome = result.outcome
+        return result
+    }
+
+    private suspend fun run(request: DecisionRequest): Result {
         val startedAt = clock()
 
         policy.gate(request)?.let { reason ->
-            lastOutcome = DecisionOutcome(gatedLocally = true, modelCalled = false, reasonCode = reason)
-            return ResponseDecision.silence(reason)
+            return Result(
+                ResponseDecision.silence(reason),
+                DecisionOutcome(gatedLocally = true, modelCalled = false, reasonCode = reason),
+            )
         }
 
         val modelId = config.decisionModelId?.takeIf { it.isNotBlank() }
@@ -99,7 +118,7 @@ class ModelDecisionEngine(
         // was rate-limited upstream on 3 of 8 calls in ten minutes, and each time a direct
         // question would have gone unanswered. Configured rather than defaulted to the fast model,
         // which leaked its reasoning into the reply when tried as a decision model.
-        (provider as? OpenRouterProvider)?.fallbacks = config.decisionFallbackModelIds.filter { it != modelId }
+        val fallbacks = config.decisionFallbackModelIds.filter { it != modelId }
 
         // Recorded before the call, not after: a call that fails still cost a round trip, and a
         // provider that is timing out is exactly when an unbudgeted retry loop would hurt most.
@@ -122,21 +141,27 @@ class ModelDecisionEngine(
         // for a question that did not need it - seconds of wait and four times the cost, spent
         // looking up something nobody asked.
         val invited = request.trigger != DecisionTrigger.AMBIENT
-        val searched = invited && webSearch != null &&
-            NeedsCurrentInformation.judge(question(request.recentTranscript).orEmpty())
-        // Before search is switched on, so the rewrite itself never searches. Only when it can
+        val asked = question(request)
+        // The exchange a follow-up continues: "what about tomorrow" is about the weather only
+        // because the line before it was.
+        val continued = asked?.takeIf { invited && FollowUp.leansOnContext(it) }?.let { earlierLines(request, it) }
+        val searched = invited && webSearch != null && (
+            NeedsCurrentInformation.judge(asked.orEmpty()) ||
+                continued?.lines()?.any { NeedsCurrentInformation.judge(it) } == true
+            )
+        // Only when it can
         // help: a plain question is already a good query, and the rewrite is a whole round trip
         // spent before the search can start (see QueryNeedsRewrite).
         val rewriteStartedAt = clock()
         val searchQuery = if (searched && config.searchQueryRewrite) {
-            question(request.recentTranscript)
-                ?.takeIf { QueryNeedsRewrite.judge(it) }
-                ?.let { rewriteForSearch(it, modelId) }
+            asked
+                ?.takeIf { continued != null || QueryNeedsRewrite.judge(it) }
+                ?.let { rewriteForSearch(it, modelId, fallbacks, continued) }
         } else {
             null
         }
         val rewriteMillis = clock() - rewriteStartedAt
-        (provider as? OpenRouterProvider)?.webSearch = if (searched) webSearch else null
+        val search = if (searched) webSearch else null
 
         val retrievalStartedAt = clock()
         // Skipped when live search is about to run. A question about today's weather or this
@@ -149,7 +174,13 @@ class ModelDecisionEngine(
         // better bet there, since the memory would have to have been stored deliberately.
         val retrieved = retrieval?.takeUnless { searched }?.let {
             runCatching {
-                it.retrieve(request.recentTranscript, mode = request.mode, trigger = RetrievalTrigger.AMBIENT)
+                // A question looks up what it asks about, and may be answered from private memories;
+                // a moment nobody asked about looks at the conversation, and may not (ADR-026).
+                if (invited && asked != null) {
+                    it.retrieve(asked, mode = request.mode, trigger = RetrievalTrigger.DIRECT_REQUEST)
+                } else {
+                    it.retrieve(request.recentTranscript, mode = request.mode, trigger = RetrievalTrigger.AMBIENT)
+                }
             }.getOrElse { e ->
                 log.warn("Memory retrieval failed during decision, continuing without it: {}", e.message)
                 null
@@ -163,7 +194,7 @@ class ModelDecisionEngine(
                 mode = request.mode,
                 wit = request.wit,
                 retrieval = retrieved,
-                trigger = RetrievalTrigger.AMBIENT,
+                trigger = if (invited) RetrievalTrigger.DIRECT_REQUEST else RetrievalTrigger.AMBIENT,
                 rollingTranscript = request.recentTranscript.ifBlank { null },
                 recentOperatorComments = request.recentComments,
                 unwantedComments = unwantedComments(),
@@ -177,7 +208,7 @@ class ModelDecisionEngine(
                 } else {
                     // When the query was rewritten the model must still answer what was said, so
                     // that goes here; the user message is then the query, for the search to use.
-                    val said = searchQuery?.let { question(request.recentTranscript) }
+                    val said = searchQuery?.let { asked }
                     it + "\n\n" + framingFor(request, question = said, inSystemPrompt = true)
                 }
             }
@@ -195,27 +226,25 @@ class ModelDecisionEngine(
         )
         val answer = try {
             try {
-                provider.generate(ask(modelId))
+                provider.generateWith(OpenRouterCall(fallbacks, search), ask(modelId))
             } catch (e: AIProviderException) {
                 // OpenRouter's own fallback only covers a request that fails outright. Live, Azure
                 // also failed mid-answer - a 200 whose one choice had finish_reason "error" - on 1
                 // of 8 searched questions, and nothing tried again. Ask the fallback directly, once.
                 val fallback = config.decisionFallbackModelIds.firstOrNull { it != modelId } ?: throw e
                 log.warn("Decision model failed after {} ms, asking {}: {}", clock() - modelStartedAt, fallback, e.message)
-                (provider as? OpenRouterProvider)?.fallbacks = emptyList()
-                provider.generate(ask(fallback))
+                provider.generateWith(OpenRouterCall(webSearch = search), ask(fallback))
             }
         } catch (e: AIProviderException) {
             log.warn("Decision model unavailable, staying silent (searched={}, after {} ms): {}", searched, clock() - modelStartedAt, e.message)
             // Report what was attempted even though it failed. Leaving these at zero made a failed
             // search indistinguishable from a question the gate never searched for, which is the
             // one distinction a live test of search has to be able to see.
-            lastOutcome = DecisionOutcome(
+            return Result(ResponseDecision.silence("MODEL_UNAVAILABLE"), DecisionOutcome(
                 modelCalled = true, modelId = modelId, reasonCode = "MODEL_UNAVAILABLE", latencyMillis = clock() - startedAt,
                 searched = searched, retrievalMillis = retrievalMillis, modelMillis = clock() - modelStartedAt,
                 rewriteMillis = rewriteMillis,
-            )
-            return ResponseDecision.silence("MODEL_UNAVAILABLE")
+            ))
         }
         val raw = answer.text
         // Which model actually answered: the fallback when the decision model was unavailable.
@@ -225,18 +254,17 @@ class ModelDecisionEngine(
         val parsed = (parse(raw) ?: proseAnswer(raw, request))
             ?.let { d -> d.copy(response = d.response?.let(SpeakableText::clean)) }
         if (parsed == null) {
-            lastOutcome = DecisionOutcome(
+            return Result(ResponseDecision.silence("UNREADABLE_DECISION"), DecisionOutcome(
                 modelCalled = true, modelId = answeredBy, reasonCode = "UNREADABLE_DECISION", latencyMillis = clock() - startedAt,
                 searched = searched, retrievalMillis = retrievalMillis, modelMillis = clock() - modelStartedAt,
                 rewriteMillis = rewriteMillis,
-            )
-            return ResponseDecision.silence("UNREADABLE_DECISION")
+            ))
         }
 
         val reviewed = policy.review(parsed, request)
         if (reviewed.shouldSpeak) policy.recordSpoken(clock())
 
-        lastOutcome = DecisionOutcome(
+        val outcome = DecisionOutcome(
             modelCalled = true,
             modelId = answeredBy,
             reasonCode = reviewed.reasonCode,
@@ -251,9 +279,9 @@ class ModelDecisionEngine(
         // why an answer was slow.
         log.info(
             "Decided in {} ms: rewrite {} ms, memory {} ms, model {} ms (searched={}, rewritten={})",
-            lastOutcome.latencyMillis, rewriteMillis, retrievalMillis, lastOutcome.modelMillis, searched, searchQuery != null,
+            outcome.latencyMillis, rewriteMillis, retrievalMillis, outcome.modelMillis, searched, searchQuery != null,
         )
-        return reviewed
+        return Result(reviewed, outcome)
     }
 
     /**
@@ -269,19 +297,20 @@ class ModelDecisionEngine(
      * words as spoken: a worse search is better than none. The query is not logged - it is
      * transcript, and transcript logging is minimal by default.
      */
-    private suspend fun rewriteForSearch(asked: String, modelId: String): String? {
-        (provider as? OpenRouterProvider)?.webSearch = null
+    private suspend fun rewriteForSearch(asked: String, modelId: String, fallbacks: List<String>, continued: String?): String? {
         val startedAt = clock()
         // Capped: past this the rewrite has cost more than it can save, and the words as spoken
         // are searched instead of waiting for it. Too tight a cap is worse than none - it pays
         // the wait and still searches the shorthand (see searchRewriteTimeoutMillis).
         val raw = try {
             kotlinx.coroutines.withTimeoutOrNull(config.searchRewriteTimeoutMillis) {
-                provider.generate(
+                // No search here: this writes the query the searched call will use.
+                provider.generateWith(
+                    OpenRouterCall(fallbacks),
                     AIRequest(
                         modelId = modelId,
                         systemPrompt = SEARCH_QUERY_PROMPT.replace("{today}", today()),
-                        userContent = asked,
+                        userContent = if (continued == null) asked else "Earlier:\n$continued\n\nSaid now:\n$asked",
                         maxOutputTokens = SEARCH_QUERY_MAX_TOKENS,
                         reasoningEffort = "minimal",
                     ),
@@ -323,7 +352,7 @@ class ModelDecisionEngine(
      * of the system prompt; it just no longer reaches the search engine.
      */
     private fun userContentFor(request: DecisionRequest, searched: Boolean, searchQuery: String? = null): String {
-        val asked = question(request.recentTranscript)
+        val asked = question(request)
         if (searched && asked != null) return searchQuery ?: asked
         return framingFor(request, question = asked)
     }
@@ -371,12 +400,18 @@ class ModelDecisionEngine(
     }
 
     /**
-     * What was actually asked: the most recent line of the window, without its speaker prefix and
-     * without the wake word. One definition, used both to decide whether to search and as the user
+     * What was actually asked: what the phone says was asked, or else the most recent line of the
+     * window without its speaker prefix; either way without the wake word. One definition, used both to decide whether to search and as the user
      * message - so the gate can never switch search on for text the search will not see.
      */
-    private fun question(transcript: String): String? =
-        latestLine(transcript)?.let { WakeWord.stripAddress(it) }?.takeIf { it.isNotBlank() }
+    private fun question(request: DecisionRequest): String? =
+        (request.question?.takeIf { it.isNotBlank() } ?: latestLine(request.recentTranscript))?.let { WakeWord.stripAddress(it) }?.takeIf { it.isNotBlank() }
+
+    /** The last few lines before the question, or null when there are none. */
+    private fun earlierLines(request: DecisionRequest, asked: String): String? =
+        request.recentTranscript.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            .dropLastWhile { WakeWord.stripAddress(it) == asked }
+            .takeLast(FOLLOW_UP_LINES).joinToString("\n").ifBlank { null }
 
     /** The most recent line of the rolling window, speaker prefix and all. */
     private fun latestLine(transcript: String): String? =
@@ -458,6 +493,7 @@ class ModelDecisionEngine(
         private const val MAX_OUTPUT_TOKENS = 1_500
 
         private const val SEARCH_QUERY_MAX_TOKENS = 300
+        private const val FOLLOW_UP_LINES = 4
         private const val SEARCH_QUERY_MAX_CHARS = 200
         private val SEARCH_QUERY_PROMPT = """
             Turn what someone said into one web search query that would find the answer, or the news
@@ -469,6 +505,9 @@ class ModelDecisionEngine(
               season or year - which also says what an abbreviation most likely means right now.
             - For current conditions - weather, scores, prices - keep "today", "tonight" or "now" and
               add no date: a dated weather query finds history pages instead of the forecast.
+            - When earlier conversation is given, search for what was said now, taking from earlier only
+              the subject or place it leaves out: "what about tomorrow" after Salina's weather is
+              "Salina Kansas weather tomorrow".
             Reply with the query only, on one line, under fifteen words. No quotes, no explanation.
         """.trimIndent()
     }

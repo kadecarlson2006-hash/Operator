@@ -127,6 +127,7 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
                     // And it means forgetting what was already heard: leaving the window populated
                     // would keep feeding prompts the conversation the user just muted.
                     container.transcript.clear()
+                    container.abandonConversation()
                     // And it means Operator stops deciding on its own, not merely stops speaking.
                     container.ambient.setEnabled(false)
                 }
@@ -225,6 +226,16 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
         }
     }
     fun stopSpeaking() = container.glassesAudio.stopSpeaking()
+
+    /**
+     * Leaving the screen ends a reply only when nothing else shows Operator is running. During a
+     * listening session the notification does, and the screen going dark is the normal case with
+     * the phone in a pocket: stopping there cut answers off mid-sentence.
+     */
+    fun onScreenLeft() {
+        container.loopback.cancel()
+        if (!container.glassesAudio.inSession) stopSpeaking()
+    }
 
     // --- Listening (Milestones 8, 10 and 11) ---
     /**

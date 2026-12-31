@@ -1,0 +1,146 @@
+package com.operator.core.conversation
+
+import com.operator.core.wake.WakeWord
+
+/** What a heard line means for the conversation with Operator. */
+sealed interface Turn {
+    /** The user asked something. [text] has the name removed. */
+    data class Question(
+        val text: String,
+        /** True when this completes a question already sent, and replaces it. */
+        val continues: Boolean = false,
+    ) : Turn
+
+    /** The name was said and nothing asked yet. The next line is the question. */
+    data object Attention : Turn
+
+    /** "Never mind." Closes the conversation; nothing should be said. */
+    data object Dismissed : Turn
+
+    /** Talk in the room, not addressed to Operator. */
+    data object Ambient : Turn
+}
+
+/**
+ * Follows a spoken exchange with Operator across utterances.
+ *
+ * Judging each line alone made the name a password to be repeated in every breath: "Hey Operator"
+ * followed by a pause arrived as two utterances, and the question - with no name in it - was judged
+ * as room chatter and met with silence. This remembers that Operator was just spoken to.
+ *
+ * It holds no text beyond the question in progress, and only for [continuationMillis].
+ *
+ * Times are when an utterance was *spoken*, not when its transcript arrived: transcription takes a
+ * second or more, and a question asked in time must not expire while it is being written down.
+ */
+class ConversationTracker(
+    /** How long after the bare name anything said is taken as the question. */
+    private val attentionMillis: Long = 8_000,
+    /** How long after Operator finishes speaking a reply needs no name. */
+    private val followUpMillis: Long = 8_000,
+    /** A pause no longer than this inside a question is the same question. */
+    private val continuationMillis: Long = 1_500,
+    private val name: String = WakeWord.DEFAULT_NAME,
+) {
+    private var attentionUntil = Long.MIN_VALUE
+    private var followUpUntil = Long.MIN_VALUE
+    private var openQuestion: String? = null
+    private var openQuestionEndedAt = Long.MIN_VALUE
+
+    /** True while a line without the name could still be meant for Operator. */
+    fun attentive(nowMillis: Long): Boolean = nowMillis <= attentionUntil || nowMillis <= followUpUntil
+
+    @Synchronized
+    fun onHeard(line: String, startedAtMillis: Long, endedAtMillis: Long = startedAtMillis): Turn {
+        val text = line.trim()
+        if (text.isEmpty()) return Turn.Ambient
+
+        if (WakeWord.isBareAddress(text, name)) {
+            attentionUntil = endedAtMillis + attentionMillis
+            openQuestion = null
+            return Turn.Attention
+        }
+        if (WakeWord.isAddressed(text, name)) return question(WakeWord.stripAddress(text, name), endedAtMillis)
+
+        // Right after the name, anything at all is the question: they just asked for the floor.
+        if (startedAtMillis <= attentionUntil) return question(text, endedAtMillis)
+
+        val open = openQuestion
+        if (open != null && startedAtMillis - openQuestionEndedAt <= continuationMillis) {
+            if (isDismissal(text)) return dismiss()
+            openQuestion = "$open $text"
+            openQuestionEndedAt = endedAtMillis
+            return Turn.Question("$open $text", continues = true)
+        }
+
+        // After an answer the room may simply be talking again, so here a line has to sound like
+        // it is meant for Operator. Being wrong costs an answer nobody asked for.
+        if (startedAtMillis <= followUpUntil) {
+            if (isDismissal(text)) return dismiss()
+            if (soundsLikeARequest(text)) return question(text, endedAtMillis)
+        }
+        return Turn.Ambient
+    }
+
+    /** Operator has finished speaking: a reply may now skip the name. */
+    @Synchronized
+    fun onOperatorFinished(atMillis: Long) {
+        attentionUntil = Long.MIN_VALUE
+        openQuestion = null
+        followUpUntil = atMillis + followUpMillis
+    }
+
+    /** An answer is about to be spoken, so the question it answers can no longer be added to. */
+    @Synchronized
+    fun onAnswering() { openQuestion = null }
+
+    @Synchronized
+    fun reset() {
+        attentionUntil = Long.MIN_VALUE
+        followUpUntil = Long.MIN_VALUE
+        openQuestion = null
+    }
+
+    private fun question(text: String, endedAtMillis: Long): Turn {
+        if (isDismissal(text)) return dismiss()
+        attentionUntil = Long.MIN_VALUE
+        followUpUntil = Long.MIN_VALUE
+        openQuestion = text
+        openQuestionEndedAt = endedAtMillis
+        return Turn.Question(text)
+    }
+
+    private fun dismiss(): Turn {
+        reset()
+        return Turn.Dismissed
+    }
+
+    companion object {
+        private val DISMISSALS = setOf(
+            "never mind", "nevermind", "stop", "cancel", "forget it", "that's all", "thats all",
+            "thank you", "thanks", "no thanks", "nothing", "be quiet", "quiet", "shut up", "go away",
+        )
+
+        private val REQUEST_OPENERS = setOf(
+            "what", "what's", "whats", "who", "who's", "whos", "when", "when's", "where", "where's",
+            "why", "how", "how's", "which", "whose", "is", "are", "was", "were", "do", "does", "did",
+            "can", "could", "will", "would", "should", "has", "have",
+            "tell", "remind", "remember", "show", "give", "find", "look", "check", "explain", "repeat",
+            "say", "set", "add", "play", "call", "search",
+        )
+
+        /** Spoken before the real first word: "and tomorrow?", "okay, what about Kansas City". */
+        private val CONNECTIVES = setOf("and", "but", "so", "ok", "okay", "oh", "well", "then", "also", "um", "uh", "yeah")
+
+        fun isDismissal(text: String): Boolean =
+            text.lowercase().replace('’', '\'').trim { !it.isLetterOrDigit() } in DISMISSALS
+
+        /** A question mark, or a first real word that asks or instructs. */
+        fun soundsLikeARequest(text: String): Boolean {
+            if (text.trimEnd().endsWith("?")) return true
+            val first = Regex("[\\p{L}\\p{N}']+").findAll(text.lowercase().replace('’', '\''))
+                .map { it.value }.firstOrNull { it !in CONNECTIVES } ?: return false
+            return first in REQUEST_OPENERS
+        }
+    }
+}

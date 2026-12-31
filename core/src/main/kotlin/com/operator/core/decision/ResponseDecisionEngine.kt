@@ -25,6 +25,11 @@ data class DecisionRequest(
     val recentComments: List<String> = emptyList(),
     /** Set when the user has muted; nothing may be said regardless of anything else. */
     val muted: Boolean = false,
+    /**
+     * What was asked, when the phone knows. The transcript's last line is only a guess at it:
+     * someone else may have spoken since, and a question split by a pause spans two lines.
+     */
+    val question: String? = null,
 )
 
 enum class DecisionTrigger { AMBIENT, DIRECT_ADDRESS, COMMENT_NOW }

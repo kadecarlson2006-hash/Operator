@@ -320,4 +320,20 @@ class ConversationPolicyTest {
         assertEquals("LOW_CONFIDENCE", reviewed.reasonCode)
         assertTrue(reviewed.reasonCode!!.none { it.isLowerCase() }, "reason codes are labels, not prose")
     }
+
+    @Test
+    fun `a long answer to a question is shortened, not withheld`() {
+        val (p, _) = policy()
+        val asked = DecisionRequest(DecisionTrigger.DIRECT_ADDRESS, "tell me about it")
+        val reviewed = p.review(speaking("It rose 0.5% today. Two things. Three things. Four things."), asked)
+        assertTrue(reviewed.shouldSpeak)
+        assertEquals("It rose 0.5% today. Two things. Three things.", reviewed.response)
+    }
+
+    @Test
+    fun `asking again gets the answer again`() {
+        val (p, _) = policy()
+        val asked = DecisionRequest(DecisionTrigger.DIRECT_ADDRESS, "what did you say", recentComments = listOf("The deadline moved to Thursday."))
+        assertTrue(p.review(speaking(), asked).shouldSpeak)
+    }
 }

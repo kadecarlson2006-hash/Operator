@@ -2,9 +2,11 @@ package com.operator.backend.decision
 
 import com.operator.backend.ai.MAX_TRANSCRIPT_LINES
 import com.operator.backend.ai.MAX_TRANSCRIPT_LINE_CHARS
+import com.operator.backend.memory.MemoryWriteEngine
 import com.operator.backend.usage.UsageTracker
 import com.operator.core.decision.DecisionRequest
 import com.operator.core.decision.DecisionTrigger
+import com.operator.core.decision.ResponseCategory
 import com.operator.core.decision.ResponseDecisionEngine
 import com.operator.core.model.OperatorMode
 import com.operator.core.model.WitLevel
@@ -27,6 +29,8 @@ data class DecideRequest(
     val recentComments: List<String> = emptyList(),
     val muted: Boolean = false,
     val sessionId: String? = null,
+    /** What was asked, name removed, when the trigger is an address. Null falls back to the last line. */
+    val question: String? = null,
 )
 
 @Serializable
@@ -66,7 +70,12 @@ data class DecideResponse(
  * This does not speak. Turning a decision into audio is the caller's job, which keeps the
  * judgement testable on its own and lets the phone decide how to deliver it.
  */
-fun Route.decisionRoutes(engine: ResponseDecisionEngine, usage: UsageTracker) {
+fun Route.decisionRoutes(
+    engine: ResponseDecisionEngine,
+    usage: UsageTracker,
+    /** Lets "Operator, remember that..." work by voice. Null leaves it to the model, which cannot store. */
+    writeEngine: MemoryWriteEngine? = null,
+) {
     post("/decide") {
         val body = call.receive<DecideRequest>()
 
@@ -97,22 +106,44 @@ fun Route.decisionRoutes(engine: ResponseDecisionEngine, usage: UsageTracker) {
             .takeLast(MAX_TRANSCRIPT_LINES)
             .map { it.take(MAX_TRANSCRIPT_LINE_CHARS) }
 
-        val decision = try {
-            engine.decide(
-                DecisionRequest(
-                    trigger = trigger,
-                    recentTranscript = transcript.joinToString("\n"),
-                    mode = mode,
-                    wit = wit,
-                    recentComments = body.recentComments.map { it.take(MAX_TRANSCRIPT_LINE_CHARS) },
-                    muted = body.muted,
-                ),
-            )
+        val question = body.question?.trim()?.take(MAX_TRANSCRIPT_LINE_CHARS)?.takeIf { it.isNotEmpty() }
+
+        // The same rule as the answer route (ADR-024): an explicit "remember that" is stored as
+        // said, with no model call. Spoken requests arrive here, so without this the one way people
+        // naturally ask for something to be remembered got a promise from a model that stored nothing.
+        if (question != null && trigger == DecisionTrigger.DIRECT_ADDRESS && !body.muted && mode != OperatorMode.OFF) {
+            val command = writeEngine?.detect(question)
+            if (writeEngine != null && command != null) {
+                val spoken = try {
+                    writeEngine.write(command, mode = mode, sourceReference = body.sessionId?.let { "session:$it" }).confirmation
+                } catch (e: IllegalArgumentException) {
+                    "I can't store that in this mode."
+                }
+                return@post call.respond(
+                    DecideResponse(
+                        shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = "MEMORY_COMMAND",
+                        response = spoken, confidence = 1f, relevance = 1f,
+                    ),
+                )
+            }
+        }
+
+        val request = DecisionRequest(
+            trigger = trigger,
+            recentTranscript = transcript.joinToString("\n"),
+            mode = mode,
+            wit = wit,
+            recentComments = body.recentComments.map { it.take(MAX_TRANSCRIPT_LINE_CHARS) },
+            muted = body.muted,
+            question = question,
+        )
+        val (decision, outcome) = try {
+            if (engine is ModelDecisionEngine) engine.decideWithOutcome(request)
+            else ModelDecisionEngine.Result(engine.decide(request), DecisionOutcome())
         } catch (e: DecisionModelNotConfiguredException) {
             return@post call.respond(HttpStatusCode.ServiceUnavailable, mapOf("error" to e.message))
         }
 
-        val outcome = (engine as? ModelDecisionEngine)?.lastOutcome ?: DecisionOutcome()
         if (outcome.modelCalled) {
             usage.record(
                 kind = "decision",

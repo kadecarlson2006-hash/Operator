@@ -95,7 +95,10 @@ class ListenController(
      */
     private var queue: Channel<Utterance>? = null
 
-    private class Utterance(val clip: PcmClip, val endedAtMillis: Long)
+    private class Utterance(val clip: PcmClip, val endedAtMillis: Long) {
+        /** When the first word was spoken: the clip runs up to the moment the segment closed. */
+        val startedAtMillis: Long get() = endedAtMillis - clip.samples.size * 1_000L / clip.sampleRateHz
+    }
 
     override val listening: Boolean get() = listenJob?.isActive == true
 
@@ -228,7 +231,7 @@ class ListenController(
             )
             // Joins the rolling window (Milestone 11). Speaker is UNKNOWN: the provider returns
             // text, not diarisation. Empty results are not turns and are not added.
-            if (!line.empty) transcript.add(response.text, Speaker.UNKNOWN, utterance.endedAtMillis)
+            if (!line.empty) transcript.add(response.text, Speaker.UNKNOWN, utterance.endedAtMillis, utterance.startedAtMillis)
             _state.update {
                 it.copy(
                     transcripts = (it.transcripts + line).takeLast(maxTranscripts),
@@ -259,7 +262,12 @@ class ListenController(
         const val TAG = "ListenController"
         const val SAMPLE_RATE_HZ = 16_000
         const val FRAME_SAMPLES = 320 // 20 ms
-        const val MIN_SPEECH_MILLIS = 350L
+
+        /**
+         * Sound, not counting pauses. "Yes" and "stop" run about 250 ms; a knock or the
+         * attention chime does not reach this.
+         */
+        const val MIN_SPEECH_MILLIS = 180L
 
         /**
          * A second of room before the gate may open, in frames of [FRAME_SAMPLES] at

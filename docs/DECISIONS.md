@@ -743,3 +743,22 @@ forcing it, and `.env.example` says why.
 prefer the quickest endpoint for a model. Latency is the recurring finding in every live
 measurement, and this is the cheapest thing that addresses it. A request carrying `sort` alone
 makes no privacy claim, and a test pins that so the two are never conflated.
+
+## ADR-054: A conversation, not a password
+
+**Status:** Accepted (2026-12-31). Extends ADR-051.
+
+Each heard line used to be judged alone, so the name had to be in the same breath as the question.
+`ConversationTracker` now remembers that Operator was just spoken to: after the bare name, the next
+line within 8 s is the question; after a reply, a follow-up within 8 s needs no name if it sounds
+like a request; a pause under 1.5 s inside a question joins the halves. Timing uses when words were
+spoken, not when their transcript arrived.
+
+Answering to its name is now separate from volunteering. Active Operator still gates unprompted
+comments and is still off by default; being addressed works whenever listening is on, goes at once
+without the 2.5 s lull, takes over from an ambient decision, and queues behind another question.
+
+A direct question is never met with silence. ADR-009's silence is for a room that asked nothing; to
+someone who asked, it looks broken. Mute and OFF remain silent.
+
+The windows and the 1.5 s joining pause are estimates, not measurements.

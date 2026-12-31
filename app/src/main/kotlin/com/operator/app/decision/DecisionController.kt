@@ -1,15 +1,19 @@
 package com.operator.app.decision
 
 import android.util.Log
+import com.operator.app.audio.Cues
+import com.operator.app.audio.SilentCues
 import com.operator.app.backend.BackendException
 import com.operator.app.backend.DecideResponse
 import com.operator.app.backend.OperatorBackend
 import com.operator.core.model.OperatorMode
 import com.operator.core.model.WitLevel
+import com.operator.core.decision.DecisionTrigger
 import com.operator.core.transcription.RollingTranscript
 import com.operator.core.transcription.Speaker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -65,24 +69,64 @@ class DecisionController(
     private val speak: (String) -> Boolean,
     private val stateSupplier: () -> Triple<OperatorMode, WitLevel, Boolean>,
     private val sessionId: String? = null,
+    /** Waits for whatever Operator is already saying, so an answer is not refused for being second. */
+    private val awaitSpeechFree: suspend () -> Unit = {},
+    private val cues: Cues = SilentCues,
 ) {
     private val _state = MutableStateFlow(DecisionState())
     val state: StateFlow<DecisionState> = _state.asStateFlow()
 
     private var job: Job? = null
+    private var answeringQuestion = false
+
+    /** Asked while another question was being answered. One, the newest: older ones have gone stale. */
+    private var pending: String? = null
 
     /** Returns false when a decision is already in flight or the backend is not configured. */
     fun request(trigger: String): Boolean {
         if (job?.isActive == true) return false
+        return start(trigger, question = null)
+    }
+
+    /**
+     * Asks something the user put to Operator directly.
+     *
+     * Never dropped for bad timing. It takes over from an ambient decision, which nobody is waiting
+     * for, and waits its turn behind another question. [replaces] is for a question that turned
+     * out not to be finished: the half already sent is abandoned.
+     */
+    fun ask(question: String, replaces: Boolean = false): Boolean {
+        if (job?.isActive == true) {
+            if (answeringQuestion && !replaces) {
+                pending = question
+                return true
+            }
+            // Cleared first: the cancelled job must not start what was queued behind it.
+            pending = null
+            job?.cancel()
+        }
+        return start(DecisionTrigger.DIRECT_ADDRESS.name, question)
+    }
+
+    /** "Never mind." Drops the question in flight and anything queued behind it. */
+    fun cancelQuestion() {
+        pending = null
+        if (answeringQuestion) job?.cancel()
+    }
+
+    private fun start(trigger: String, question: String?): Boolean {
         if (!backend.configured) {
             _state.update { it.copy(error = "No backend URL configured. Set OPERATOR_BACKEND_URL in local.properties.") }
+            if (question != null) cues.failed()
             return false
         }
         val (mode, wit, muted) = stateSupplier()
         val window = transcript.entries()
+        answeringQuestion = question != null
 
         _state.update { it.copy(inFlight = true, error = null) }
-        job = scope.launch {
+        lateinit var started: Job
+        started = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val decision = backend.decide(
                     trigger = trigger,
@@ -93,20 +137,46 @@ class DecisionController(
                     recentComments = window.filter { it.speaker == Speaker.OPERATOR }.map { it.text },
                     muted = muted,
                     sessionId = sessionId,
+                    question = question,
                 )
-                apply(decision, trigger)
+                if (question != null) awaitSpeechFree()
+                apply(if (question != null) decision.orAdmission() else decision, trigger)
             } catch (e: CancellationException) {
-                _state.update { it.copy(inFlight = false) }
+                // Only if nothing has taken over: the decision that replaced this one is in flight.
+                if (job === started) _state.update { it.copy(inFlight = false) }
                 throw e
             } catch (e: BackendException) {
                 Log.w(TAG, "Decision failed")
                 _state.update { it.copy(inFlight = false, error = e.message) }
+                if (question != null) cues.failed()
+            }
+            if (job === started) pending?.let { next ->
+                pending = null
+                start(DecisionTrigger.DIRECT_ADDRESS.name, next)
             }
         }
+        job = started
+        started.start()
         return true
     }
 
+    /**
+     * Turns a silent reply to a direct question into an admission. Silence is Operator's default
+     * for a room, but to someone who just asked it something it is indistinguishable from broken.
+     */
+    private fun DecideResponse.orAdmission(): DecideResponse {
+        if (shouldSpeak && !response.isNullOrBlank()) return this
+        val said = when (reasonCode) {
+            // The user silenced Operator; an apology would be exactly what they silenced.
+            "MUTED", "MODE_OFF" -> return this
+            "MODEL_UNAVAILABLE", "UNREADABLE_DECISION" -> "Sorry, I couldn't get an answer. Try me again."
+            else -> "I don't have an answer for that one."
+        }
+        return copy(shouldSpeak = true, response = said)
+    }
+
     fun clear() {
+        pending = null
         job?.cancel()
         job = null
         _state.value = DecisionState()

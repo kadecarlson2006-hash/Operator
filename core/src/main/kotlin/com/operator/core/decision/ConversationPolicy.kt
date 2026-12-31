@@ -70,17 +70,20 @@ class ConversationPolicy(
     private val feedback = ArrayDeque<CommentFeedback>()
 
     /** Replaces what the policy knows about recent feedback. Newest last. */
+    @Synchronized
     fun setFeedback(items: List<CommentFeedback>) {
         feedback.clear()
         items.takeLast(MAX_FEEDBACK_REMEMBERED).forEach(feedback::addLast)
     }
 
+    @Synchronized
     fun recordFeedback(item: CommentFeedback) {
         feedback.addLast(item)
         while (feedback.size > MAX_FEEDBACK_REMEMBERED) feedback.removeFirst()
     }
 
     /** How much recent complaints have raised the floors, for diagnostics. 0 when nothing applies. */
+    @Synchronized
     fun feedbackPenalty(): Float =
         feedbackAdjustment?.penalty(feedback.toList(), clock()) ?: 0f
 
@@ -88,6 +91,7 @@ class ConversationPolicy(
      * Whether the model should be consulted at all. Returns a reason code when it should not —
      * the reason is a short diagnostic label, never model reasoning (ADR-009).
      */
+    @Synchronized
     fun gate(request: DecisionRequest): String? {
         if (request.muted) return "MUTED"
         if (request.mode == OperatorMode.OFF) return "MODE_OFF"
@@ -123,6 +127,7 @@ class ConversationPolicy(
      * Applies local suppression to what the model returned. A decision that survives this is one
      * Operator may actually speak.
      */
+    @Synchronized
     fun review(decision: ResponseDecision, request: DecisionRequest): ResponseDecision {
         if (!decision.shouldSpeak) return decision
         // Non-blank when shouldSpeak is already guaranteed by ResponseDecision's own init block,
@@ -147,6 +152,11 @@ class ConversationPolicy(
             if (decision.relevance < (minRelevance + adjust).coerceAtLeast(MIN_FLOOR)) return decision.suppressed("LOW_RELEVANCE")
         }
 
+        // These two exist to stop Operator being a bore uninvited. Applied to a question they turned
+        // a good answer into silence: a long one is shortened, and "what did you say?" is allowed
+        // the same answer twice. COMMENT NOW asks for a remark, not an answer, so it keeps both.
+        if (request.trigger == DecisionTrigger.DIRECT_ADDRESS) return decision.copy(response = firstSentences(response, maxSentences))
+
         if (sentenceCount(response) > maxSentences) return decision.suppressed("TOO_LONG")
         if (request.recentComments.any { similar(it, response) }) return decision.suppressed("ALREADY_SAID")
 
@@ -158,29 +168,34 @@ class ConversationPolicy(
      * same — so an automatic decision immediately afterwards does not spend twice; they are simply
      * never *refused* by the budget, because the user asked.
      */
+    @Synchronized
     fun recordDecision(atMillis: Long = clock()) {
         decidedAt.addLast(atMillis)
         prune(atMillis)
     }
 
     /** Records that Operator spoke, which is what the interval and rate limits are measured from. */
+    @Synchronized
     fun recordSpoken(atMillis: Long = clock()) {
         spokenAt.addLast(atMillis)
         prune(atMillis)
     }
 
     /** Comments inside the trailing five-minute window. */
+    @Synchronized
     fun recentCommentCount(): Int {
         prune(clock())
         return spokenAt.size
     }
 
     /** Model calls inside the trailing five-minute window, spoken or not. */
+    @Synchronized
     fun recentDecisionCount(): Int {
         prune(clock())
         return decidedAt.size
     }
 
+    @Synchronized
     fun reset() {
         spokenAt.clear()
         decidedAt.clear()
@@ -222,6 +237,13 @@ class ConversationPolicy(
          */
         fun sentenceCount(text: String): Int =
             SENTENCE_END.findAll(text.trim().trimEnd('.', '!', '?')).count() + 1
+
+        /** The first [count] sentences, cut at the same boundaries [sentenceCount] counts. */
+        fun firstSentences(text: String, count: Int): String {
+            if (sentenceCount(text) <= count) return text
+            val end = SENTENCE_END.findAll(text).elementAtOrNull(count - 1) ?: return text
+            return text.substring(0, end.range.last + 1)
+        }
 
         private val SENTENCE_END = Regex("""[.!?]+(?=\s)""")
 

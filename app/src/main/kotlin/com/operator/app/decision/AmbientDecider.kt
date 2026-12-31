@@ -1,14 +1,16 @@
 package com.operator.app.decision
 
+import com.operator.core.conversation.ConversationTracker
+import com.operator.core.conversation.Turn
+import com.operator.core.decision.DecisionTrigger
 import com.operator.core.transcription.RollingTranscript
 import com.operator.core.transcription.Speaker
-import com.operator.core.wake.WakeWord
+import com.operator.core.transcription.TranscriptEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -34,62 +36,102 @@ data class AmbientState(
  * thought, and interrupting a thought is worse than being slow to it; the pause also means the
  * transcript the model sees is a complete exchange rather than half of one. The backend's own
  * budget is what actually bounds spending — this only avoids obviously wasted calls.
+ *
+ * Being spoken to is a separate matter, and [attend] turns that on by itself. Someone who says
+ * "Hey Operator" has finished waiting: their question goes at once, with no lull, whether or not
+ * Operator may volunteer anything. The two were one switch, so with this off the name did nothing.
  */
 class AmbientDecider(
     private val transcript: RollingTranscript,
     private val scope: CoroutineScope,
-    /** Asks the decision stage. Returns false when it declined to start. */
-    /** Takes the trigger, because a line that names Operator is a direct address (ADR-051). */
+    /** Asks the decision stage, given a trigger. Returns false when it declined to start. */
     private val decide: (String) -> Boolean,
     /** Whether Operator is in a state where deciding makes sense at all. */
     private val audioAllowed: () -> Boolean,
     private val settleMillis: Long = DEFAULT_SETTLE_MILLIS,
+    private val conversation: ConversationTracker = ConversationTracker(),
+    /** Asks a question put to Operator directly. Returns false when it could not be taken. */
+    private val ask: (Turn.Question) -> Boolean = { decide(DecisionTrigger.DIRECT_ADDRESS.name) },
+    /** Told about every turn addressed to Operator, before it is acted on. */
+    private val onAddressed: (Turn) -> Unit = {},
 ) {
     private val _state = MutableStateFlow(AmbientState())
     val state: StateFlow<AmbientState> = _state.asStateFlow()
 
-    private var job: Job? = null
+    private var watcher: Job? = null
+    private var settling: Job? = null
+    private var attending = false
+    private var lastSeq = 0L
 
-    val enabled: Boolean get() = job?.isActive == true
+    /** Whether Operator may volunteer. Answering to its name does not depend on this. */
+    val enabled: Boolean get() = _state.value.enabled
 
     fun setEnabled(on: Boolean) {
         if (on == enabled) return
-        if (on) start() else stop()
+        _state.update { it.copy(enabled = on) }
+        if (!on) stopSettling()
+        updateWatcher()
     }
 
-    private fun start() {
-        _state.update { it.copy(enabled = true) }
-        job = scope.launch {
-            // collectLatest restarts the wait whenever a new line lands, so the delay below is a
-            // debounce: it only elapses once the room has actually gone quiet.
-            transcript.state.collectLatest { lines ->
-                if (lines.isEmpty()) {
-                    _state.update { it.copy(waiting = false) }
-                    return@collectLatest
-                }
-                // Nothing to react to if the last thing said was Operator's own.
-                if (lines.last().speaker == Speaker.OPERATOR) {
-                    _state.update { it.copy(waiting = false) }
-                    return@collectLatest
-                }
-                _state.update { it.copy(waiting = true) }
-                delay(settleMillis)
-                _state.update { it.copy(waiting = false) }
-                if (!audioAllowed()) return@collectLatest
-                // Being named is being asked. The same words judged as AMBIENT face the strict
-                // uninvited floors and are usually refused, which is why "Operator, what time is
-                // it" produced silence before this existed.
-                val trigger = WakeWord.triggerFor(lines.last().text).name
-                if (decide(trigger)) _state.update { it.copy(considered = it.considered + 1) }
-            }
+    /** Answers to its name for as long as anything is being heard. */
+    fun attend(on: Boolean = true) {
+        attending = on
+        updateWatcher()
+    }
+
+    private fun updateWatcher() {
+        if (!attending && !enabled) {
+            watcher?.cancel()
+            watcher = null
+            conversation.reset()
+        } else if (watcher?.isActive != true) {
+            // Only what is said from now on: switching this on is not a comment on the past.
+            lastSeq = transcript.latestSeq
+            watcher = scope.launch { transcript.state.collect(::onWindow) }
         }
     }
 
-    private fun stop() {
-        job?.cancel()
-        job = null
-        _state.update { it.copy(enabled = false, waiting = false) }
+    /** The flow drops intermediate values, so every line not yet seen is handled, not just the last. */
+    private fun onWindow(lines: List<TranscriptEntry>) {
+        if (lines.isEmpty()) stopSettling()
+        lines.filter { it.seq > lastSeq }.forEach { line ->
+            lastSeq = line.seq
+            onLine(line)
+        }
     }
+
+    private fun onLine(line: TranscriptEntry) {
+        // Whatever was being waited out has been added to, or answered.
+        stopSettling()
+        // Nothing to react to if the last thing said was Operator's own.
+        if (line.speaker == Speaker.OPERATOR || !audioAllowed()) return
+
+        when (val turn = conversation.onHeard(line.text, line.startedAtMillis, line.atMillis)) {
+            Turn.Ambient -> if (enabled) settle()
+            is Turn.Question -> {
+                onAddressed(turn)
+                if (ask(turn)) countConsidered()
+            }
+            Turn.Attention, Turn.Dismissed -> onAddressed(turn)
+        }
+    }
+
+    private fun settle() {
+        _state.update { it.copy(waiting = true) }
+        settling = scope.launch {
+            delay(settleMillis)
+            _state.update { it.copy(waiting = false) }
+            if (audioAllowed() && decide(DecisionTrigger.AMBIENT.name)) countConsidered()
+        }
+    }
+
+    private fun stopSettling() {
+        settling?.cancel()
+        settling = null
+        _state.update { it.copy(waiting = false) }
+    }
+
+    private fun countConsidered() = _state.update { it.copy(considered = it.considered + 1) }
 
     private companion object {
         /** Long enough to be a pause in speech rather than a gap between words. */

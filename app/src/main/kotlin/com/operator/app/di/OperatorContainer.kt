@@ -9,6 +9,10 @@ import com.operator.app.audio.AndroidStreamingSpeechPlayer
 import com.operator.app.backend.AskOperatorController
 import com.operator.app.backend.OperatorBackendClient
 import com.operator.app.backend.SpeechController
+import com.operator.app.backend.SpeechPhase
+import com.operator.app.audio.CuePlayer
+import com.operator.core.conversation.ConversationTracker
+import com.operator.core.conversation.Turn
 import com.operator.app.audio.CommunicationLink
 import com.operator.app.audio.ContinuousMicrophone
 import com.operator.app.audio.GlassesAudioCoordinator
@@ -39,8 +43,11 @@ import com.operator.core.remote.RemoteAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Manual dependency container (ADR-008: no DI framework until it earns its keep).
@@ -129,6 +136,12 @@ class OperatorContainer(app: Application) {
         audioAllowed = { stateManager.current.let { !it.muted && it.isProcessing } },
     )
 
+    /** Sounds for an assistant worn rather than watched. */
+    private val cues = CuePlayer(appScope, audioRouteMonitor, selectionSupplier = { loopback.state.value.selection })
+
+    /** Whether what is heard is meant for Operator: the name, the pause after it, and follow-ups. */
+    private val conversation = ConversationTracker()
+
     /**
      * Milestone 12: whether Operator says anything at all. Speech goes through the coordinator so
      * a decision cannot barge in while Operator is already speaking, or while muted.
@@ -137,8 +150,10 @@ class OperatorContainer(app: Application) {
         backend = backendClient,
         transcript = transcript,
         scope = appScope,
-        speak = { text -> glassesAudio.speak(text) },
+        speak = { text -> glassesAudio.speak(text).also { if (it) conversation.onAnswering() } },
         stateSupplier = { stateManager.current.let { Triple(it.mode, it.wit, it.muted) } },
+        awaitSpeechFree = { withTimeoutOrNull(SPEECH_WAIT_MILLIS) { speech.state.first { !it.busy } } },
+        cues = cues,
     )
 
     /**
@@ -150,7 +165,23 @@ class OperatorContainer(app: Application) {
         scope = appScope,
         decide = { trigger -> decision.request(trigger = trigger) },
         audioAllowed = { stateManager.current.let { !it.muted && it.isProcessing } },
+        conversation = conversation,
+        ask = { question -> decision.ask(question.text, replaces = question.continues) },
+        onAddressed = { turn ->
+            when (turn) {
+                Turn.Attention -> cues.attention()
+                is Turn.Question -> if (!turn.continues) cues.working()
+                Turn.Dismissed -> decision.cancelQuestion()
+                Turn.Ambient -> Unit
+            }
+        },
     )
+
+    /** Mute means forgetting the exchange too: nothing asked before it may be answered after it. */
+    fun abandonConversation() {
+        conversation.reset()
+        decision.cancelQuestion()
+    }
 
     /**
      * Milestone 15: a physical button, when one is connected.
@@ -226,11 +257,29 @@ class OperatorContainer(app: Application) {
             if (backendClient.speechConfigured) SubsystemStatus(SubsystemState.READY, "ElevenLabs via backend")
             else SubsystemStatus(SubsystemState.NOT_CONFIGURED, "Set OPERATOR_BACKEND_URL"),
         )
+        // The end of a reply is when a follow-up may skip the name.
+        appScope.launch {
+            var wasBusy = false
+            speech.state.collect { now ->
+                if (wasBusy && !now.busy) {
+                    conversation.onOperatorFinished(System.currentTimeMillis())
+                    if (now.phase == SpeechPhase.ERROR) cues.failed()
+                }
+                wasBusy = now.busy
+            }
+        }
+        // Operator answers to its name whenever it is listening. Volunteering stays opt-in.
+        ambient.attend()
         // Initialise the vendor SDK at process start, like Meta's samples do in Application.onCreate.
         glasses.initialize()
         // A selected device that disconnects must not silently keep being "selected".
         audioRouteMonitor.routes
             .onEach { loopback.onRoutesChanged(it.inputs, it.outputs) }
             .launchIn(appScope)
+    }
+
+    private companion object {
+        /** Longer than any reply Operator gives; past it, something is stuck and the answer goes anyway. */
+        const val SPEECH_WAIT_MILLIS = 30_000L
     }
 }
