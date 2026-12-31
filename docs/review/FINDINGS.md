@@ -1,12 +1,24 @@
 # Review findings
 
-Reviewed up to: 25fae9d
+Reviewed up to: 041b3cf
 Verdict: CHANGES NEEDED
-Round: 1 (baseline review of everything on main, not only the Phase 1 work in progress)
+Round: 2
 
-Open: 19 BLOCKER, 29 MAJOR, 4 MINOR (52 findings; the MINOR ones bundle several small items each). Verified: 0. Plus the build requirements in Part 2.
+Open: 14 BLOCKER, 28 MAJOR, 5 MINOR. Verified: 9. Plus the build requirements in Part 2.
 
-## How this round was done
+## Round 2 summary (0533ba5, 041b3cf)
+
+The build agent wrote these two commits before it could have read round 1, and they close a good
+part of it: 10 findings verified, 8 partly fixed (each has a "Round 2" line saying what is left),
+4 new ones in section G. Core and backend tests pass on 041b3cf (exit 0); CI for 041b3cf is green,
+which covers the app tests I cannot run. I reverted five of the new behaviours one at a time
+(sound-only counting, the follow-up test, the opener list, the remembered noise floor, answer
+shortening) and each time a new test failed, so those tests prove what they claim.
+Phase 1 is **not accepted as DONE**: F-006, F-007, F-070, F-071, F-072 are in it. RESPONSES.md has
+no replies yet; please answer each F and R item there. fffcc3c arrived during this round and is
+not reviewed.
+
+## How round 1 was done
 
 - `./gradlew :core:test :backend:test -Poperator.skipAndroid=true` on 25fae9d: core 182 pass,
   backend 209 pass and 3 skipped (`PostgresMemoryStoreTest`, no Docker here). CI run for 25fae9d
@@ -34,7 +46,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 ### A. "Hey Operator"
 
 ### F-001 [BLOCKER] The wake word only works with a buried toggle on, and mute turns it off
-- Status: OPEN
+- Status: VERIFIED
+- Round 2 (041b3cf): `ambient.attend()` runs from start-up and mute no longer switches it off. Read, not run on a phone.
 - Commit: 25fae9d   File: app/src/main/kotlin/com/operator/app/decision/AmbientDecider.kt:82
 - What goes wrong: fresh install, tap START LISTENING, say "Hey Operator, what time is it". The
   line appears under HEARD and nothing answers. The only caller of `WakeWord.triggerFor` is inside
@@ -45,7 +58,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   decides only whether AMBIENT triggers are sent (see R-10, R-20).
 
 ### F-002 [BLOCKER] "Hey Operator, ..." is not stripped, and text before a colon is thrown away
-- Status: OPEN
+- Status: VERIFIED
+- Round 2 (041b3cf): reproduced fixed: "Hey Operator, ..." stripped; "Operator, note: buy milk" keeps "note: buy milk". Small leftovers moved to F-073.
 - Commit: 25fae9d   File: core/src/main/kotlin/com/operator/core/wake/WakeWord.kt:40,48-58
 - What goes wrong (reproduced):
   - `stripAddress("Hey Operator, what's the weather")` returns the line unchanged. Same for "OK
@@ -61,7 +75,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   name wherever `isAddressed` found it; tests for every line in R-10 rows 1, 9, 10, 14.
 
 ### F-003 [BLOCKER] Only the last line is the question: a pause, a split, or a bystander loses it
-- Status: OPEN
+- Status: VERIFIED
+- Round 2 (041b3cf): pause and split reproduced fixed through `ConversationTracker`; the question is sent explicitly. The bystander case no longer loses the question but has a new problem: F-070.
 - Commit: 25fae9d   File: AmbientDecider.kt:82; backend/.../decision/ModelDecisionEngine.kt:378-383
 - What goes wrong (traced, both ends):
   - "Hey Operator" / pause over 700 ms / "what's the weather": first decision is DIRECT with the
@@ -75,6 +90,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-004 [MAJOR] The name matcher answers people who are not talking to it, and ignores some who are
 - Status: OPEN
+- Round 2 (041b3cf): better: "The operator said", "Operators are standing by", "Smooth operator" are now ignored (reproduced). Still wrong (reproduced): "Operator error caused the crash" and "I called them. Operator said to hold." are taken as questions; "Hey there Operator ..." and "What's the weather Operator" (no comma) are not addressed; "Thanks, Operator" see F-072.
 - Commit: 25fae9d   File: core/.../wake/WakeWord.kt:39-45,71-76
 - What goes wrong (reproduced): addressed = true for "The operator said hello", "An operator will
   call you back", "Operators are standing by", "Phone operator jobs are disappearing", "Thanks
@@ -87,7 +103,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   short list of openers ("hey there", "excuse me", "so"). Tests in R-10 rows 8, 9, 14.
 
 ### F-005 [MAJOR] No acknowledgement, and a direct question waits the ambient settle
-- Status: OPEN
+- Status: VERIFIED
+- Round 2 (041b3cf): addressed questions skip the settle; chimes added. Whether the chime is audible on the glasses is HW.
 - Commit: 25fae9d   File: AmbientDecider.kt:76; ListenController HANGOVER 700 ms
 - What goes wrong: after "Hey Operator, ..." the user hears nothing for 0.7 s hangover + about 2 s
   transcription + 2.5 s settle + the decision. Nothing tells them it heard. People repeat the
@@ -96,6 +113,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-006 [BLOCKER] A direct question can be answered with silence in at least six ways
 - Status: OPEN
+- Round 2 (041b3cf): repeat check gone and long answers are shortened for DIRECT_ADDRESS (reproduced); a silent reply becomes a spoken admission. Still wrong (reproduced): the cut uses the same sentence counter, so "Dr. Smith is at 5 p.m. on St. Patrick's Day. Bring I.D. ..." is spoken as "Dr. Smith is at 5 p.m. on St." COMMENT_NOW still suppresses the same answer as TOO_LONG. Lenient JSON parsing not done. When the backend is unreachable the user gets a two-note tone only; a few fixed lines through the phone's own speech engine would say what is wrong.
 - Commit: 25fae9d   File: core/.../decision/ConversationPolicy.kt:150-151,223-239;
   backend/.../decision/ModelDecisionEngine.kt:208-234,395-450
 - What goes wrong:
@@ -116,6 +134,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-007 [BLOCKER] Speech already captured is discarded when Operator starts talking, and a question asked while it thinks is dropped
 - Status: OPEN
+- Round 2 (041b3cf): (a) fixed: a second question is queued. (b) not fixed: `ListenController.stop()` still cancels uploads when Operator starts speaking. New bug in the queue: F-071.
 - Commit: 25fae9d   File: app/.../audio/GlassesAudioCoordinator.kt:47; ListenController.kt:173-179;
   DecisionController.kt:76
 - What goes wrong (traced): user asks Q1, then adds "...and what about tomorrow?" while Q1 is being
@@ -128,7 +147,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   STOP and mute. R-10 row 5.
 
 ### F-008 [MAJOR] A read of the transcript can trigger a second, billed decision on the same line
-- Status: OPEN
+- Status: VERIFIED
+- Round 2 (041b3cf): the decider now works from line sequence numbers; a re-published window no longer re-asks. Read.
 - Commit: 25fae9d   File: core/.../transcription/RollingTranscript.kt:77-81
 - What goes wrong (core half reproduced): `entries()` prunes and publishes. Old line at t=0,
   question at t=50 s, any `entries()` call after t=60 s changes the list while the last line is
@@ -161,6 +181,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-011 [MAJOR] Voice questions cannot reach private memories, and memory is searched on the wrong words
 - Status: OPEN
+- Round 2 (041b3cf): invited questions now retrieve on the question with DIRECT_REQUEST. Still open: substring `ILIKE` matching, stopwords, and ambient retrieval on the labelled window.
 - Commit: 25fae9d   File: ModelDecisionEngine.kt:152,166; backend/.../memory/MemoryRetrievalEngine.kt:107,204-207;
   PostgresMemoryStore.kt:90
 - What goes wrong (traced): the voice path hard-codes `RetrievalTrigger.AMBIENT`, so PRIVATE
@@ -175,6 +196,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-012 [MAJOR] "Hey Operator, remember that ..." stores nothing, and there is no "forget"
 - Status: OPEN
+- Round 2 (041b3cf): spoken "remember that" now reaches `MemoryWriteEngine` from `/decide`. Still open: the `detect()` false positives listed above, no forget, contradictions kept.
 - Commit: 25fae9d   File: backend/.../ai/AiRoutes.kt:118-144 (only caller of MemoryWriteEngine);
   Application.kt:249
 - What goes wrong (traced): speech reaches the backend only through `/decide`, which has no write
@@ -223,7 +245,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   one JSON-mode retry before accepting prose, reject prose that talks about the user or JSON.
 
 ### F-016 [MAJOR] Per-request state lives in fields of shared singletons
-- Status: OPEN
+- Status: VERIFIED
+- Round 2 (041b3cf): search options travel with the call, the outcome is returned with the decision, the policy is synchronised. Gate-then-record is still two steps; not worth a finding.
 - Commit: 25fae9d   File: OpenRouterProvider.kt:111-129; ModelDecisionEngine.kt:82-84,102,139,205;
   AiRoutes.kt:183-191; core/.../decision/ConversationPolicy.kt:58-81
 - What goes wrong (traced): a `/decide` sets `webSearch = null` then suspends in retrieval; a
@@ -251,6 +274,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-020 [BLOCKER] In steady noise the voice gate sticks open and uploads the room continuously
 - Status: OPEN
+- Round 2 (041b3cf): perfectly steady noise is now learned and closed (reproduced: 0 s uploaded). Noise that varies is not (reproduced, production constants, 2 minutes each): +-40 % frame-to-frame variation uploads 120 of 120 s; a slow swell between 0.04 and 0.10 uploads 60 of 120 s. Street, wind on the glasses, a cafe and a car on a rough road all vary more than the 0.20 limit. Also see F-073 for speech the same test throws away.
 - Commit: 25fae9d   File: core/.../audio/VoiceActivityDetector.kt:81-92; SpeechSegmenter.kt:58-59
 - What goes wrong (reproduced with the production constants): calibrate in a quiet room, then two
   minutes of steady noise at 12x the floor (a street, a car, a fan, music): 6 clips of 20 s,
@@ -262,6 +286,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-021 [BLOCKER] Talking during the first second after START, or after any answer, loses the sentence
 - Status: OPEN
+- Round 2 (041b3cf): the resume case is fixed (reproduced: 94 of 100 frames captured with a known floor). START then speaking straight away is unchanged (reproduced: 0 of 100 frames), and so is the first resume after 60 s or on a different route.
 - Commit: 25fae9d   File: VoiceActivityDetector.kt:74-80,90; ListenController.kt:131
 - What goes wrong (reproduced): speech spanning the 1 s calibration and continuing for 2 s more:
   **0 of 100 frames captured, no clip**. Calibration takes the mean of whatever it hears, so the
@@ -272,7 +297,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: calibrate from a low percentile, cap the floor, keep it across pauses.
 
 ### F-022 [BLOCKER] The 350 ms minimum-speech filter never rejects anything; every click and buzz is uploaded
-- Status: OPEN
+- Status: VERIFIED
+- Round 2 (041b3cf): reproduced fixed: a 40 ms click is discarded with the production constants, and the new tests fail when the fix is reverted.
 - Commit: 25fae9d   File: SpeechSegmenter.kt:58,91-94; ListenController.kt:262,280-281
 - What goes wrong (reproduced): a 40 ms click after quiet calibration produces one 780 ms clip,
   uploaded. `speechFrames` counts hangover frames, and the production hangover is 35 frames
@@ -296,7 +322,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   `json` on a 400 naming the format.
 
 ### F-024 [MAJOR] The first word is clipped: 80 ms of pre-roll and a two-frame onset
-- Status: OPEN
+- Status: VERIFIED
+- Round 2 (041b3cf): pre-roll is 300 ms. Whether that is enough on the glasses is HW.
 - Commit: 25fae9d   File: SpeechSegmenter.kt:19; ListenController.kt:132-138
 - What goes wrong (reproduced): a 200 ms soft opening ("hey") below 3x the floor before 1 s of
   speech: only 60 ms of it is kept. The phrase at risk is "Hey Operator" itself. (Plan gap 11.)
@@ -329,6 +356,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-031 [BLOCKER] Any microphone error is final, and the notification keeps saying "listening"
 - Status: OPEN
+- Round 2 (041b3cf): four retries over 7.5 s were added. After that it is as before: ERROR, no resume after speech, notification still says listening. Glasses off for ten seconds is enough.
 - Commit: 25fae9d   File: ListenController.kt:159-168; GlassesAudioCoordinator.kt:46-54;
   TranscriptionService.kt:59-65
 - What goes wrong (traced): a negative `AudioRecord.read`, "Microphone is busy", or a route that
@@ -350,7 +378,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: a "session active, paused for speech" state that the UI and service key off.
 
 ### F-033 [BLOCKER] Operator is cut off mid-sentence whenever the screen turns off
-- Status: OPEN
+- Status: VERIFIED
+- Round 2 (041b3cf): speech is no longer stopped on pause during a session (`inSession`). Read; CI green.
 - Commit: 25fae9d   File: app/.../MainActivity.kt:119-122
 - What goes wrong (traced): `onPauseOrDispose { stopAudio(); stopSpeaking() }`. Screen timeout,
   pocketing the phone, a rotation or a permission dialog during an answer cancels it; the text is
@@ -661,6 +690,63 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   exist. operator-prompts/system/README.md says no prompt is committed.
 - Suggested fix: correct in the Freeze phase at the latest; the privacy claims now.
 
+
+### G. New in round 2 (0533ba5, 041b3cf)
+
+### F-070 [MAJOR] A question keeps growing with whatever anyone says next, and is re-asked each time
+- Status: OPEN
+- Commit: 041b3cf   File: core/src/main/kotlin/com/operator/core/conversation/ConversationTracker.kt:72-78;
+  app/.../decision/DecisionController.kt (`ask(replaces = true)`)
+- What goes wrong (reproduced): "Hey Operator, what's the weather", then people at the table keep
+  talking with gaps under 1.5 s. The tracker returns, in turn, "what's the weather lol that is so
+  funny dude", then "... yeah I know right", then "... anyway where were we", each with
+  `continues = true`. Each one cancels the decision in flight and starts a new, billed one with a
+  worse question. In a busy room the answer never starts, because every line resets the 1.5 s
+  clock. The same happens in the follow-up window: "Is that thing talking to you?" from a
+  bystander is taken as a question and then extended by "Do you want fries with that".
+- Suggested fix: bound it. At most one continuation, only within 1.5 s of the *first* part ending,
+  and only when the first part looks unfinished (no terminal punctuation, or ends on a function
+  word such as "the", "of", "in"). Never cancel a decision that already has an answer coming for a
+  complete question. Scripted test: R-10 row 7 with three bystander lines.
+
+### F-071 [MAJOR] Finishing a queued question cancels the one being answered
+- Status: OPEN
+- Commit: 041b3cf   File: app/.../decision/DecisionController.kt (`ask`)
+- What goes wrong (traced): A is in flight. B is asked and queued (`pending = B`). B's second half
+  arrives within 1.5 s with `continues = true`, so `ask(replaces = true)` runs: it clears
+  `pending`, cancels **A**, and starts "B second-half". A is never answered. R-10 row 5.
+- Suggested fix: a continuation replaces the question it continues. If that question is the
+  pending one, replace `pending`; only cancel the job when the job is that question.
+
+### F-072 [MAJOR] "Thanks, Operator" opens the floor, and can erase the question before it
+- Status: OPEN
+- Commit: 041b3cf   File: core/.../wake/WakeWord.kt (OPENERS contains "thanks"; last address wins)
+- What goes wrong (reproduced): "Thanks, Operator." is a bare address: chime, then for 8 s the next
+  thing anyone says is the question ("so anyway I told Dana the price" was returned as a
+  Question). And "Hey Operator what's the weather. Thanks, Operator." is judged a bare address,
+  because the last address wins and nothing follows it: the weather question is dropped.
+- Suggested fix: "thanks"/"thank you" before the name is a dismissal, not an opener. A bare
+  address as the last sentence must not discard a request found in an earlier one.
+
+### F-073 [MINOR] Smaller items from round 2
+- Status: OPEN
+- Commit: 041b3cf
+- A follow-up with no question mark and no opener word is ignored (reproduced): "and tomorrow",
+  "in Kansas City". Depends on the transcriber adding "?".
+- The steadiness test discards speech that holds its level (reproduced): 3 s at +-25 % variation
+  gives no clip. Real speech varies more, but the glasses apply gain control and noise
+  suppression, so count and show every "discarded as steady" on the diagnostics screen, and put
+  it on the plug-in-day list. HW.
+- Chimes are kept out of the transcript only by being short. A 160 ms tone is discarded; the same
+  tone smeared to 180 ms (9 frames, which Bluetooth and a room will do) is uploaded (reproduced).
+  Ignore microphone frames while a cue is playing instead.
+- `ModelDecisionEngine.question()` strips the address again from the question the phone already
+  cleaned. "Hey Operator, reminder: buy milk" reaches the model as "buy milk" (read from the
+  label regex, not run), and a question that itself begins with the word loses it.
+- "Hey Operator Operator, what time is it" leaves "Operator, what time is it".
+- "Hey Operator, stop talking" and "cancel that" are questions, not dismissals.
+- Mute still reaches the conversation through the ViewModel (F-036).
+
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
 
@@ -896,3 +982,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 ## Round log
 
 - Round 1, 25fae9d: baseline. 52 findings opened, Part 2 requirements added.
+- Round 2, 041b3cf: 10 verified, 8 partly fixed, 4 opened (F-070 to F-073).
