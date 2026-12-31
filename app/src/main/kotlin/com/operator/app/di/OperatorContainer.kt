@@ -1,6 +1,7 @@
 package com.operator.app.di
 
 import android.app.Application
+import android.os.SystemClock
 import android.util.Log
 import com.operator.app.BuildConfig
 import com.operator.app.audio.AndroidAudioPlayer
@@ -9,6 +10,12 @@ import com.operator.app.audio.AndroidStreamingSpeechPlayer
 import com.operator.app.audio.AudioRouteMonitor
 import com.operator.app.audio.AudioSubsystemReporter
 import com.operator.app.audio.CommunicationLink
+import com.operator.app.audio.PhoneVoice
+import com.operator.app.backend.BackendException
+import com.operator.app.backend.BackendLocator
+import com.operator.app.backend.Reach
+import com.operator.app.config.OperatorSettings
+import com.operator.app.config.SavedOperatorSettings
 import com.operator.app.audio.ContinuousMicrophone
 import com.operator.app.audio.CuePlayer
 import com.operator.app.audio.GlassesAudioCoordinator
@@ -76,6 +83,8 @@ class OperatorContainer(app: Application) {
 
     val config: OperatorConfig = BuildConfigLoader.load()
 
+    val settings: OperatorSettings = SavedOperatorSettings(app)
+
     /** Process-wide scope for long-lived collectors. Main-immediate so state updates hit the UI promptly. */
     val appScope: CoroutineScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, e ->
@@ -86,8 +95,8 @@ class OperatorContainer(app: Application) {
     )
 
     val stateManager = OperatorStateManager(
-        initialMode = config.defaultMode,
-        initialWit = config.defaultWit,
+        initialMode = settings.mode ?: config.defaultMode,
+        initialWit = settings.wit ?: config.defaultWit,
     )
 
     val routeEventLog = RouteEventLog()
@@ -128,7 +137,33 @@ class OperatorContainer(app: Application) {
         audioRouteMonitor.routes.value.let { HeadsetChoice.resolve(loopback.state.value.selection, it.inputs, it.outputs) }
 
     /** Milestone 6: the phone's only route to the models; credentials stay on the backend. */
-    val backendClient = OperatorBackendClient({ config.backendUrl }, { BuildConfig.OPERATOR_ACCESS_TOKEN })
+    val backendClient: OperatorBackendClient =
+        OperatorBackendClient({ locator.address }, { BuildConfig.OPERATOR_ACCESS_TOKEN }, onUnreachable = { lookAgain() })
+
+    /** Where that is, which a home router changes from time to time. */
+    val locator: BackendLocator = BackendLocator(
+        builtIn = config.backendUrl,
+        load = { settings.backendAddress },
+        save = { settings.backendAddress = it },
+        probe = { backendClient.probe(it) },
+        discover = { port -> BackendLocator.askNetwork(BuildConfig.OPERATOR_ACCESS_TOKEN, port) },
+    )
+
+    private fun lookAgain(afterChange: Boolean = false) { appScope.launch { locator.locate(afterChange) } }
+
+    fun useAddress(typed: String): Boolean = locator.use(typed).also { if (it) lookAgain(afterChange = true) }
+
+    /**
+     * START: everything needed to put the phone away. The first time it chooses what the glasses are
+     * for, an Operator that listens and may speak up; after that, whatever the user last chose.
+     */
+    fun prepareToStart() {
+        stateManager.unmute()
+        if (settings.mode == null || !stateManager.current.isProcessing) stateManager.activate()
+        ambient.setEnabled(settings.volunteers ?: true)
+        lookAgain()
+    }
+
     val ask = AskOperatorController(
         backendClient,
         appScope,
@@ -144,7 +179,19 @@ class OperatorContainer(app: Application) {
     )
 
     /** Sounds for an assistant worn rather than watched. */
-    private val cues = CuePlayer(appScope, audioRouteMonitor, selectionSupplier = ::audioSelection)
+    private val phoneVoice = PhoneVoice(app)
+    private val cues = CuePlayer(appScope, audioRouteMonitor, selectionSupplier = ::audioSelection, line = phoneVoice::line)
+
+    /** Said once, not for each thing that went unheard while the computer was away. */
+    private fun onNotHeard(failure: BackendException) {
+        val now = SystemClock.elapsedRealtime()
+        // With the room being sent, most of what is lost was never meant for Operator.
+        if (!nameGate.guarding || now < quietAboutFailuresUntil) return
+        quietAboutFailuresUntil = now + FAILURE_REPEAT_MILLIS
+        if (failure.unreachable) cues.unreachable() else cues.failed()
+    }
+
+    private var quietAboutFailuresUntil = 0L
 
     /** Whether what is heard is meant for Operator: the name, the pause after it, and follow-ups. */
     private val conversation = ConversationTracker()
@@ -158,7 +205,7 @@ class OperatorContainer(app: Application) {
 
     /** Milestone 8: open microphone, gated by voice-activity detection before anything is sent. */
     private val continuousMicrophone = ContinuousMicrophone(app, audioRouteMonitor, communicationLink)
-    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, ignoring = { cues.sounding }, admits = nameGate::admits, admitOn = Dispatchers.Default)
+    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, ignoring = { cues.sounding }, admits = nameGate::admits, admitOn = Dispatchers.Default, onFailed = ::onNotHeard)
 
     /**
      * Milestone 10 decides *who holds the microphone*; Milestone 11's TranscriptionService keeps
@@ -281,15 +328,27 @@ class OperatorContainer(app: Application) {
         bluetoothStatus.start()
         audioSubsystemReporter.start(appScope)
         glassesSubsystemReporter.start(appScope)
-        stateManager.updateSubsystem(
-            Subsystem.AI,
-            if (backendClient.configured) SubsystemStatus(SubsystemState.READY, config.backendUrl)
-            else SubsystemStatus(SubsystemState.NOT_CONFIGURED, "Set OPERATOR_BACKEND_URL"),
-        )
+        phoneVoice.prepare(listOf(CuePlayer.UNREACHABLE))
+        locator.state
+            .onEach { c ->
+                stateManager.updateSubsystem(
+                    Subsystem.AI,
+                    when (c.reach) {
+                        Reach.CONNECTED -> SubsystemStatus(SubsystemState.READY, c.address)
+                        Reach.NOT_PAIRED -> SubsystemStatus(SubsystemState.ERROR, "This phone is not paired")
+                        Reach.NOT_FOUND -> SubsystemStatus(SubsystemState.ERROR, "Can't find the computer")
+                        Reach.LOOKING, Reach.UNKNOWN -> SubsystemStatus(SubsystemState.NOT_CONFIGURED, "Looking for the computer")
+                    },
+                )
+            }
+            .launchIn(appScope)
+        lookAgain()
+        stateManager.state.map { it.mode }.distinctUntilChanged().drop(1).onEach { settings.mode = it }.launchIn(appScope)
+        stateManager.state.map { it.wit }.distinctUntilChanged().drop(1).onEach { settings.wit = it }.launchIn(appScope)
         stateManager.updateSubsystem(
             Subsystem.HEARING,
             if (backendClient.configured) SubsystemStatus(SubsystemState.READY, "Voice detection on device, transcription on the backend")
-            else SubsystemStatus(SubsystemState.NOT_CONFIGURED, "Set OPERATOR_BACKEND_URL"),
+            else SubsystemStatus(SubsystemState.NOT_CONFIGURED, "No computer yet"),
         )
         listen.state
             .onEach { l ->
@@ -298,7 +357,7 @@ class OperatorContainer(app: Application) {
                     when {
                         l.error != null -> SubsystemStatus(SubsystemState.ERROR, l.error)
                         l.listening -> SubsystemStatus(SubsystemState.ACTIVE, l.status.label)
-                        !backendClient.configured -> SubsystemStatus(SubsystemState.NOT_CONFIGURED, "Set OPERATOR_BACKEND_URL")
+                        !backendClient.configured -> SubsystemStatus(SubsystemState.NOT_CONFIGURED, "No computer yet")
                         else -> SubsystemStatus(SubsystemState.READY, "Idle")
                     },
                 )
@@ -307,7 +366,7 @@ class OperatorContainer(app: Application) {
         stateManager.updateSubsystem(
             Subsystem.VOICE,
             if (backendClient.speechConfigured) SubsystemStatus(SubsystemState.READY, "ElevenLabs via backend")
-            else SubsystemStatus(SubsystemState.NOT_CONFIGURED, "Set OPERATOR_BACKEND_URL"),
+            else SubsystemStatus(SubsystemState.NOT_CONFIGURED, "No computer yet"),
         )
         // The end of a reply is when a follow-up may skip the name.
         appScope.launch {
@@ -348,5 +407,6 @@ class OperatorContainer(app: Application) {
         /** Longer than any reply Operator gives; past it, something is stuck and the answer goes anyway. */
         const val SPEECH_WAIT_MILLIS = 30_000L
         const val ROUTE_SETTLE_MILLIS = 700L
+        const val FAILURE_REPEAT_MILLIS = 15_000L
     }
 }

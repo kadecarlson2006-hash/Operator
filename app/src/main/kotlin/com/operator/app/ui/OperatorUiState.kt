@@ -2,6 +2,7 @@ package com.operator.app.ui
 
 import com.operator.app.audio.AudioRoutes
 import com.operator.app.backend.AskState
+import com.operator.app.backend.Connection
 import com.operator.app.backend.SpeechState
 import com.operator.app.bluetooth.BluetoothStatus
 import com.operator.app.decision.AmbientState
@@ -33,6 +34,8 @@ data class OperatorUiState(
     val listen: ListenState = ListenState(),
     /** From START to STOP, including while the microphone is closed for Operator to speak. */
     val inSession: Boolean = false,
+    /** Where the Operator computer is, and whether it answers. */
+    val connection: Connection = Connection(null),
     /** Whether this phone can listen for the name without sending anything. */
     val namesSpottedOnPhone: Boolean = false,
     /** Milestone 11: the rolling conversation window, oldest first. In memory only. */

@@ -1,0 +1,45 @@
+package com.operator.app.config
+
+import android.content.Context
+import com.operator.core.model.OperatorMode
+import com.operator.core.model.WitLevel
+
+/** What the user has chosen, kept between runs. Null means they have not chosen yet. */
+interface OperatorSettings {
+    var mode: OperatorMode?
+    var wit: WitLevel?
+    /** Whether Operator may speak up by itself. Takes effect at START, never by opening the app. */
+    var volunteers: Boolean?
+    /** Where the backend was last found, or was said to be. */
+    var backendAddress: String?
+}
+
+class SavedOperatorSettings(context: Context) : OperatorSettings {
+    private val saved = context.getSharedPreferences("operator", Context.MODE_PRIVATE)
+
+    override var mode: OperatorMode?
+        get() = text(MODE)?.let { name -> OperatorMode.entries.firstOrNull { it.name == name } }
+        set(value) = put(MODE, value?.name)
+
+    override var wit: WitLevel?
+        get() = text(WIT)?.let { label -> WitLevel.all.firstOrNull { it.label == label } }
+        set(value) = put(WIT, value?.label)
+
+    override var volunteers: Boolean?
+        get() = text(VOLUNTEERS)?.toBooleanStrictOrNull()
+        set(value) = put(VOLUNTEERS, value?.toString())
+
+    override var backendAddress: String?
+        get() = text(ADDRESS)
+        set(value) = put(ADDRESS, value)
+
+    private fun text(key: String): String? = saved.getString(key, null)
+    private fun put(key: String, value: String?) = saved.edit().putString(key, value).apply()
+
+    private companion object {
+        const val MODE = "mode"
+        const val WIT = "wit"
+        const val VOLUNTEERS = "volunteers"
+        const val ADDRESS = "backend-address"
+    }
+}

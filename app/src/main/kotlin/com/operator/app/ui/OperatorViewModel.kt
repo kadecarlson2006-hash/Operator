@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.operator.app.BuildConfig
 import com.operator.app.audio.AudioRoutes
 import com.operator.app.backend.AskState
+import com.operator.app.backend.Connection
 import com.operator.app.backend.SpeechState
 import com.operator.app.bluetooth.BluetoothStatus
 import com.operator.app.di.OperatorContainer
@@ -58,6 +59,7 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
         val decision: DecisionState,
         val ambient: AmbientState,
         val inSession: Boolean,
+        val connection: Connection,
     )
 
     private val audioSection = combine(
@@ -82,6 +84,7 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
             container.decision.state,
             container.ambient.state,
             container.glassesAudio.session,
+            container.locator.state,
             ::VoiceSection,
         ),
     ) { ask, glasses, listen, transcript, voice -> AiSection(ask, glasses, listen, transcript, voice) }
@@ -105,6 +108,7 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
             ask = ai.ask,
             listen = ai.listen,
             inSession = ai.voice.inSession,
+            connection = ai.voice.connection,
             namesSpottedOnPhone = container.nameSpotter != null,
             transcript = ai.transcript,
             speech = ai.voice.speech,
@@ -167,11 +171,12 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
     fun sendFeedback(verdict: String) = container.decision.sendFeedback(verdict)
 
     /**
-     * Milestone 13: lets Operator decide on its own when to consider speaking. Muting stops it,
-     * and it stays off across restarts — this is not a setting that should quietly persist itself
-     * into a room nobody expected it in.
+     * Milestone 13: lets Operator decide on its own when to consider speaking. Muting stops it.
+     * The choice is remembered but only takes effect at START, so opening the app never switches it
+     * on in a room nobody expected it in.
      */
     fun setAmbient(enabled: Boolean) {
+        container.settings.volunteers = enabled
         container.ambient.setEnabled(enabled)
         lastEvent.value = if (enabled) "ACTIVE OPERATOR on — deciding on its own" else "ACTIVE OPERATOR off"
     }
@@ -244,6 +249,13 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
      * Must be called from the foreground: that is the only path Android 14+ allows for starting
      * a microphone service.
      */
+    fun start(context: Context) {
+        container.prepareToStart()
+        TranscriptionService.start(context)
+    }
+
+    fun setAddress(typed: String): Boolean = container.useAddress(typed)
+
     fun startListening(context: Context) = TranscriptionService.start(context)
     fun stopListening(context: Context) = TranscriptionService.stop(context)
 

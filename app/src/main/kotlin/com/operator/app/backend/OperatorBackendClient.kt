@@ -6,6 +6,7 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
+import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
@@ -24,7 +25,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -145,7 +148,11 @@ data class FeedbackResponse(
 )
 
 /** A failed backend call, already phrased for the user. */
-class BackendException(message: String) : Exception(message)
+class BackendException(
+    message: String,
+    /** Nothing answered at all, as opposed to answering with a refusal. */
+    val unreachable: Boolean = false,
+) : Exception(message)
 
 /**
  * Talks to the Operator backend (Milestone 6). The phone holds no provider credentials: it sends
@@ -215,6 +222,8 @@ class OperatorBackendClient(
     private val address: () -> String?,
     /** Pairs this phone with the backend; put there by the build (ADR-055). Not a provider key. */
     private val token: () -> String? = { null },
+    /** Told whenever nothing answers, so that the computer can be looked for. */
+    private val onUnreachable: () -> Unit = {},
 ) : OperatorBackend, OperatorSpeechBackend {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
@@ -255,7 +264,7 @@ class OperatorBackendClient(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Backend unreachable: ${e::class.simpleName}")
-            throw BackendException("Can't reach the Operator computer.")
+            throw unreachable()
         }
         if (status !in 200..299) throw BackendException(refusal(what, status, text))
         return try {
@@ -263,6 +272,29 @@ class OperatorBackendClient(
         } catch (e: Exception) {
             throw BackendException("$what: unreadable reply.")
         }
+    }
+
+    private fun unreachable(): BackendException {
+        onUnreachable()
+        return BackendException("Can't reach the Operator computer.", unreachable = true)
+    }
+
+    /** Whether an Operator that knows this phone is at [at]. Quick, because several may be tried. */
+    suspend fun probe(at: String): Reach = try {
+        withTimeout(PROBE_TIMEOUT_MILLIS) {
+            val status = client.get("$at/paired") { authorize() }.status.value
+            when (status) {
+                in 200..299 -> Reach.CONNECTED
+                401 -> Reach.NOT_PAIRED
+                else -> Reach.NOT_FOUND
+            }
+        }
+    } catch (_: TimeoutCancellationException) {
+        Reach.NOT_FOUND
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        Reach.NOT_FOUND
     }
 
     private fun refusal(what: String, status: Int, body: String): String {
@@ -343,7 +375,7 @@ class OperatorBackendClient(
                 opened.completeExceptionally(e)
             } catch (e: Exception) {
                 Log.w(TAG, "Speech backend unreachable: ${e::class.simpleName}")
-                opened.completeExceptionally(BackendException("Can't reach the Operator computer."))
+                opened.completeExceptionally(unreachable())
             }
         }
         try {
@@ -366,6 +398,7 @@ class OperatorBackendClient(
 
     private companion object {
         const val TAG = "OperatorBackendClient"
+        const val PROBE_TIMEOUT_MILLIS = 2_000L
     }
 }
 

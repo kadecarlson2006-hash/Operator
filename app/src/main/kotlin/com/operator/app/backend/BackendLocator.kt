@@ -1,0 +1,137 @@
+package com.operator.app.backend
+
+import com.operator.core.net.Discovery
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.NetworkInterface
+import java.net.SocketTimeoutException
+import java.net.URI
+import java.security.SecureRandom
+
+enum class Reach { UNKNOWN, LOOKING, CONNECTED, NOT_PAIRED, NOT_FOUND }
+
+data class Connection(val address: String?, val reach: Reach = Reach.UNKNOWN)
+
+/**
+ * Knows where the Operator computer is, and finds it again when it has moved (ADR-057).
+ *
+ * A home router hands the computer a new address every so often. The address used to be built into
+ * the app, so each move meant a rebuild, and looked like a broken assistant until then.
+ */
+class BackendLocator(
+    private val builtIn: String?,
+    private val load: () -> String?,
+    private val save: (String?) -> Unit,
+    private val probe: suspend (String) -> Reach,
+    /** Calls out on the home network. Given a port worth trying as well as the usual one. */
+    private val discover: suspend (Int?) -> String?,
+) {
+    private val _state = MutableStateFlow(Connection(load() ?: builtIn?.takeIf { it.isNotBlank() }))
+    val state: StateFlow<Connection> = _state.asStateFlow()
+    val address: String? get() = _state.value.address
+
+    private val looking = Mutex()
+
+    /**
+     * Checks the known addresses, then asks the network. While already looking it returns at once,
+     * unless [afterChange]: what is being looked for has just been changed.
+     */
+    suspend fun locate(afterChange: Boolean = false) {
+        if (afterChange) looking.lock() else if (!looking.tryLock()) return
+        try {
+            _state.update { it.copy(reach = Reach.LOOKING) }
+            var unpaired: String? = null
+            for (candidate in listOfNotNull(address, builtIn?.takeIf { it.isNotBlank() }).distinct()) {
+                when (probe(candidate)) {
+                    Reach.CONNECTED -> return found(candidate)
+                    Reach.NOT_PAIRED -> unpaired = unpaired ?: candidate
+                    else -> Unit
+                }
+            }
+            val port = address?.let { runCatching { URI(it).port }.getOrNull() }?.takeIf { it > 0 }
+            discover(port)?.let { if (probe(it) == Reach.CONNECTED) return found(it) }
+            _state.update { if (unpaired != null) Connection(unpaired, Reach.NOT_PAIRED) else it.copy(reach = Reach.NOT_FOUND) }
+        } finally {
+            // Cancelled part way through: nothing was learned.
+            _state.update { if (it.reach == Reach.LOOKING) it.copy(reach = Reach.UNKNOWN) else it }
+            looking.unlock()
+        }
+    }
+
+    private fun found(at: String) {
+        if (at != load()) save(at)
+        _state.value = Connection(at, Reach.CONNECTED)
+    }
+
+    /** What the user typed. An empty box goes back to the address the app was built with. */
+    fun use(typed: String): Boolean {
+        val next = if (typed.isBlank()) builtIn?.takeIf { it.isNotBlank() } else normalize(typed) ?: return false
+        save(next)
+        _state.value = Connection(next)
+        return true
+    }
+
+    companion object {
+        private const val USUAL_PORT = 8080
+
+        /** "192.168.1.20" is how people write it. Null when it is not an address at all. */
+        fun normalize(typed: String): String? {
+            val text = typed.trim()
+            val uri = runCatching { URI(if ("://" in text) text else "http://$text") }.getOrNull() ?: return null
+            if (uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) return null
+            val port = if (uri.port > 0) uri.port else if (uri.scheme == "http") USUAL_PORT else return "https://${uri.host}"
+            return "${uri.scheme}://${uri.host}:$port"
+        }
+
+        /** Asks every home network this phone is on, and believes only a signed answer. */
+        suspend fun askNetwork(token: String, extraPort: Int?): String? = withContext(Dispatchers.IO) {
+            if (token.isBlank()) return@withContext null
+            val nonce = ByteArray(16).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
+            val question = Discovery.question(nonce).toByteArray(Charsets.US_ASCII)
+            try {
+                DatagramSocket().use { socket ->
+                    socket.broadcast = true
+                    socket.soTimeout = WAIT_MILLIS
+                    repeat(TRIES) {
+                        for (to in broadcastAddresses()) for (port in setOf(USUAL_PORT, extraPort ?: USUAL_PORT)) {
+                            // One network refusing must not stop the others being asked.
+                            runCatching { socket.send(DatagramPacket(question, question.size, to, port)) }
+                        }
+                        val deadline = System.nanoTime() + WAIT_MILLIS * 1_000_000L
+                        while (System.nanoTime() < deadline) {
+                            val packet = DatagramPacket(ByteArray(Discovery.MAX_BYTES), Discovery.MAX_BYTES)
+                            try {
+                                socket.receive(packet)
+                            } catch (_: SocketTimeoutException) {
+                                break
+                            }
+                            val said = String(packet.data, 0, packet.length, Charsets.US_ASCII)
+                            Discovery.addressIn(said, token, nonce, packet.address.hostAddress.orEmpty())?.let { return@withContext it }
+                        }
+                    }
+                }
+                null
+            } catch (_: IOException) {
+                null
+            }
+        }
+
+        private fun broadcastAddresses(): List<InetAddress> =
+            NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+                .filter { runCatching { it.isUp && !it.isLoopback }.getOrDefault(false) }
+                .flatMap { it.interfaceAddresses }
+                .mapNotNull { it.broadcast }
+
+        private const val TRIES = 3
+        private const val WAIT_MILLIS = 500
+    }
+}

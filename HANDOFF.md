@@ -483,3 +483,16 @@ The backend refuses any device without the access token. **Order matters:** star
 writes `.operator-token` beside `.env`), then build and install the app from the same folder. An app
 installed before that, or from another folder, shows "This phone is not paired with Operator"; build
 and install it again. Scripts run on the same PC need no token.
+
+## Everyday use (ADR-056, ADR-057, new)
+
+1. On the PC: `.\start-operator.ps1`, and leave the window open.
+2. On the phone: open the app, glasses on, tap **START**. The first time it switches to ACTIVE with
+   Active Operator on; after that it keeps whatever was last chosen.
+
+The app finds the PC by itself when its address changes, so `set-backend-ip.ps1` and a rebuild are no
+longer needed for that. If it says it can't find the computer, tap the address and type the one
+`start-operator.ps1` printed. Windows Firewall must allow Java on private networks (TCP and UDP 8080).
+
+With Active Operator **off**, nothing leaves the phone until it hears "Operator". With it **on**, what is
+said nearby is sent to be transcribed, because Operator is following the conversation.

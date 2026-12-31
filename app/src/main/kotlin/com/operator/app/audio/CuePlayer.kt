@@ -4,12 +4,14 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.util.Log
+import com.operator.core.audio.PcmClip
 import com.operator.core.audio.RouteSelection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.sin
@@ -29,6 +31,9 @@ interface Cues {
 
     /** It could not be answered. */
     fun failed()
+
+    /** It could not even be asked, because the computer cannot be reached. */
+    fun unreachable() = failed()
 }
 
 object SilentCues : Cues {
@@ -41,23 +46,28 @@ class CuePlayer(
     private val scope: CoroutineScope,
     private val monitor: AudioRouteMonitor,
     private val selectionSupplier: () -> RouteSelection,
+    /** A recording of the phone saying this, when it has one. */
+    private val line: (String) -> PcmClip? = { null },
 ) : Cues {
     /** True while a cue is sounding, so the open microphone can ignore it. */
-    @Volatile var sounding = false
-        private set
+    val sounding: Boolean get() = playing.get() > 0
+    private val playing = AtomicInteger()
 
     // Short as well, below ListenController.MIN_SPEECH_MILLIS: an echo that outlasts [sounding] is
     // then discarded as a click instead of being transcribed.
     override fun attention() = play(Tone(660.0, 60), Tone(990.0, 70))
     override fun working() = play(Tone(660.0, 60))
     override fun failed() = play(Tone(440.0, 80), Tone(330.0, 80))
+    override fun unreachable() = line(UNREACHABLE)?.takeIf { it.channels == 1 }?.let(::play) ?: failed()
 
     private class Tone(val hz: Double, val millis: Int)
 
-    private fun play(vararg tones: Tone) {
+    private fun play(vararg tones: Tone) = play(PcmClip(tones.flatMap { samples(it) }.toShortArray(), SAMPLE_RATE_HZ, 1))
+
+    private fun play(clip: PcmClip) {
         scope.launch(Dispatchers.IO) {
             try {
-                render(tones.flatMap { samples(it) }.toShortArray())
+                render(clip.samples, clip.sampleRateHz)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -67,7 +77,7 @@ class CuePlayer(
         }
     }
 
-    private suspend fun render(pcm: ShortArray) {
+    private suspend fun render(pcm: ShortArray, rateHz: Int) {
         val output = selectionSupplier().output
         val voiceLink = output?.usesCommunicationLink == true
         val track = AudioTrack.Builder()
@@ -80,7 +90,7 @@ class CuePlayer(
             .setAudioFormat(
                 AudioFormat.Builder()
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(SAMPLE_RATE_HZ)
+                    .setSampleRate(rateHz)
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build(),
             )
@@ -90,11 +100,14 @@ class CuePlayer(
         try {
             output?.let { monitor.findOutput(it) }?.let { track.setPreferredDevice(it) }
             track.write(pcm, 0, pcm.size)
-            sounding = true
-            track.play()
-            delay(pcm.size * 1_000L / SAMPLE_RATE_HZ + DRAIN_MILLIS)
+            playing.incrementAndGet()
+            try {
+                track.play()
+                delay(pcm.size * 1_000L / rateHz + DRAIN_MILLIS)
+            } finally {
+                playing.decrementAndGet()
+            }
         } finally {
-            sounding = false
             track.release()
         }
     }
@@ -109,11 +122,12 @@ class CuePlayer(
         }
     }
 
-    private companion object {
-        const val TAG = "CuePlayer"
-        const val SAMPLE_RATE_HZ = 16_000
-        const val FADE_MILLIS = 10
-        const val DRAIN_MILLIS = 120L
-        const val VOLUME = 0.25
+    companion object {
+        const val UNREACHABLE = "I can't reach your computer."
+        private const val TAG = "CuePlayer"
+        private const val SAMPLE_RATE_HZ = 16_000
+        private const val FADE_MILLIS = 10
+        private const val DRAIN_MILLIS = 120L
+        private const val VOLUME = 0.25
     }
 }

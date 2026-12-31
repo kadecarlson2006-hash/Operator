@@ -70,6 +70,9 @@ data class OperatorActions(
     val onAskClear: () -> Unit = {},
     val onSpeakAnswer: () -> Unit = {},
     val onStopSpeaking: () -> Unit = {},
+    val onStart: () -> Unit = {},
+    /** False when what was typed is not an address. */
+    val onSetAddress: (String) -> Boolean = { true },
     val onStartListening: () -> Unit = {},
     val onStopListening: () -> Unit = {},
     val onClearTranscripts: () -> Unit = {},
@@ -92,6 +95,7 @@ fun OperatorScreen(state: OperatorUiState, actions: OperatorActions) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Header(state)
+            StartPanel(state, actions)
             SubsystemsPanel(state)
             ControlsPanel(state, actions)
             ModePanel(state, actions)
@@ -237,9 +241,9 @@ private fun RouteChips(
 private fun AskOperatorPanel(state: OperatorUiState, actions: OperatorActions) {
     val ask = state.ask
     ConsolePanel("Ask Operator · Milestone 6") {
-        if (state.config.backendUrl.isNullOrBlank()) {
+        if (state.connection.address == null) {
             Text(
-                "No backend configured. Set OPERATOR_BACKEND_URL in local.properties and rebuild.",
+                "No computer yet. Tap the address at the top of the screen.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = OperatorColors.AmberDim,
             )
@@ -378,9 +382,9 @@ private fun GlassesAudioPanel(state: OperatorUiState) {
 private fun ListenPanel(state: OperatorUiState, actions: OperatorActions) {
     val listen = state.listen
     ConsolePanel("Listen · Milestone 8") {
-        if (state.config.backendUrl.isNullOrBlank()) {
+        if (state.connection.address == null) {
             Text(
-                "No backend configured. Set OPERATOR_BACKEND_URL in local.properties and rebuild.",
+                "No computer yet. Tap the address at the top of the screen.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = OperatorColors.AmberDim,
             )
@@ -894,7 +898,7 @@ private fun DiagnosticsPanel(state: OperatorUiState) {
         KeyValueRow("Muted", if (state.operator.muted) "YES" else "no")
         KeyValueRow("May volunteer", if (state.operator.mayVolunteer) "yes" else "no")
         KeyValueRow("Record test length", "${c.recordTestDurationMillis} ms")
-        KeyValueRow("Backend URL", c.backendUrl ?: "— (set OPERATOR_BACKEND_URL)")
+        KeyValueRow("Backend URL", state.connection.address ?: "—")
         KeyValueRow("AI model (last answer)", state.ask.model ?: "— (ask something)")
         KeyValueRow("Decision model", c.decisionModelId ?: "— (falls back to the fast model)")
         KeyValueRow("TTS provider", c.ttsProvider ?: "— (set OPERATOR_TTS_PROVIDER)")

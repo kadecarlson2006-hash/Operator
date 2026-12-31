@@ -103,6 +103,8 @@ class ListenController(
     /** Whether an utterance may leave the phone: the clip, and when it was spoken from and to. */
     private val admits: (PcmClip, Long, Long) -> Boolean = { _, _, _ -> true },
     private val admitOn: CoroutineContext = EmptyCoroutineContext,
+    /** Something said was sent and never came back as words. */
+    private val onFailed: (BackendException) -> Unit = {},
 ) : ListeningSession {
     private val _state = MutableStateFlow(ListenState())
     val state: StateFlow<ListenState> = _state.asStateFlow()
@@ -346,6 +348,7 @@ class ListenController(
         } catch (e: BackendException) {
             // Deliberately no transcript text in the log: transcript logging is off by default.
             Log.w(TAG, "Transcription failed")
+            onFailed(e)
             _state.update {
                 it.copy(
                     status = if (it.listening) ListenStatus.LISTENING else ListenStatus.IDLE,

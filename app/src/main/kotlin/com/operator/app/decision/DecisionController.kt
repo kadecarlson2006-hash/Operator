@@ -3,6 +3,7 @@ package com.operator.app.decision
 import android.util.Log
 import com.operator.app.audio.Cues
 import com.operator.app.audio.SilentCues
+import com.operator.app.backend.BackendException
 import com.operator.app.backend.DecideResponse
 import com.operator.app.backend.OperatorBackend
 import com.operator.core.model.OperatorMode
@@ -146,7 +147,7 @@ class DecisionController(
             } catch (e: Exception) {
                 Log.w(TAG, "Decision failed: ${e::class.simpleName}")
                 _state.update { it.copy(inFlight = false, error = e.message) }
-                if (question != null) cues.failed()
+                if (question != null) { if ((e as? BackendException)?.unreachable == true) cues.unreachable() else cues.failed() }
             }
             if (job === started) pending?.let { next ->
                 pending = null

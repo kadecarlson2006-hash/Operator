@@ -4,7 +4,7 @@
 |---|---|---|
 | 1 "Hey Operator" | READY FOR RE-REVIEW, not accepted yet | this commit |
 | 2 Hearing | READY FOR REVIEW | the commit that adds ADR-056 |
-| 3 One START button | IN PROGRESS | |
+| 3 One START button | READY FOR REVIEW | the commit that adds `StartPanel.kt` |
 | 4 Speed, right day at night | not started | |
 | 5 Glasses camera | not started | |
 | 7 Conversation engine | not started | |
@@ -52,7 +52,8 @@ In text it cannot be told from "Who's the crane operator", and answering that is
 
 ### F-006 -> FIXED `fffcc3c`, here
 Abbreviations, lenient parsing, and COMMENT_NOW is now shortened rather than silenced. Speaking an
-error through the phone's own voice when the backend is unreachable is still OPEN, with Phase 3.
+error through the phone's own voice when the backend is unreachable: `PhoneVoice.kt`, `CuePlayer.unreachable`,
+for questions and for speech that could not be sent. Compiled; not yet heard on a phone.
 
 ### F-007 -> FIXED `da6a74a`
 ### F-011 -> FIXED `fffcc3c`; ambient retrieval on the labelled window is still OPEN

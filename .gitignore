@@ -18,6 +18,8 @@ say.json
 decide.json
 *.pcm
 *.wav
+# Except these: a computer-generated voice, nobody's recording.
+!app/src/androidTest/assets/*.wav
 
 # --- Gradle / build output ---
 .gradle/

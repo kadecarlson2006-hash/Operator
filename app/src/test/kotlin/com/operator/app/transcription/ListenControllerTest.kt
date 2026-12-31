@@ -503,4 +503,17 @@ class ListenControllerTest {
         assertEquals(1, controller.state.value.keptOnPhone)
         controller.stop()
     }
+
+    @Test
+    fun `a failure to be heard is reported`() = runTest {
+        val mic = FakeMic()
+        val failures = mutableListOf<BackendException>()
+        val gone = BackendException("gone", unreachable = true)
+        val controller = ListenController(mic, FakeBackend(failure = gone), this, onFailed = { failures += it })
+        controller.start(RouteSelection.Default)
+        mic.speakOnce()
+        advanceUntilIdle()
+        assertTrue(failures.single().unreachable)
+        controller.stop()
+    }
 }

@@ -107,6 +107,14 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
         viewModel.startListening(activity)
     }
 
+    // START asks for everything it needs at once. Only the microphone is essential.
+    val startLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        viewModel.refreshPermissions()
+        if (ContextCompat.checkSelfPermission(activity, MicrophonePermission.PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+            viewModel.start(activity)
+        }
+    }
+
     // Re-check permissions and routes whenever the screen comes back (e.g. from system settings).
     LifecycleResumeEffect(Unit) {
         viewModel.refreshPermissions()
@@ -119,7 +127,7 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
         onPauseOrDispose { viewModel.onScreenLeft() }
     }
 
-    val actions = remember(viewModel, activity, notificationLauncher) {
+    val actions = remember(viewModel, activity, notificationLauncher, startLauncher) {
         OperatorActions(
             onActivate = viewModel::activate,
             onStandby = viewModel::standby,
@@ -143,6 +151,17 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
             onAskClear = viewModel::clearAsk,
             onSpeakAnswer = viewModel::speakAnswer,
             onStopSpeaking = viewModel::stopSpeaking,
+            onStart = {
+                // Those already granted are not asked for again, and the answer comes straight back.
+                startLauncher.launch(
+                    listOfNotNull(
+                        MicrophonePermission.PERMISSION,
+                        BluetoothPermission.PERMISSION,
+                        Manifest.permission.POST_NOTIFICATIONS.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU },
+                    ).toTypedArray(),
+                )
+            },
+            onSetAddress = viewModel::setAddress,
             onStartListening = {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) !=
