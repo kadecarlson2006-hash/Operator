@@ -154,8 +154,13 @@ class ConversationPolicy(
 
         // These two exist to stop Operator being a bore uninvited. Applied to a question they turned
         // a good answer into silence: a long one is shortened, and "what did you say?" is allowed
-        // the same answer twice. COMMENT NOW asks for a remark, not an answer, so it keeps both.
-        if (request.trigger == DecisionTrigger.DIRECT_ADDRESS) return decision.copy(response = firstSentences(response, maxSentences))
+        // the same answer twice. COMMENT NOW asks for a remark, not an answer, so it still may not
+        // repeat itself.
+        val shortened = decision.copy(response = firstSentences(response, maxSentences))
+        if (request.trigger == DecisionTrigger.DIRECT_ADDRESS) return shortened
+        if (request.trigger == DecisionTrigger.COMMENT_NOW) {
+            return if (request.recentComments.any { similar(it, response) }) decision.suppressed("ALREADY_SAID") else shortened
+        }
 
         if (sentenceCount(response) > maxSentences) return decision.suppressed("TOO_LONG")
         if (request.recentComments.any { similar(it, response) }) return decision.suppressed("ALREADY_SAID")

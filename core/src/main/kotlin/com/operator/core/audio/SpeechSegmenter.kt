@@ -37,6 +37,13 @@ class SpeechSegmenter(
     /** Level of each loud frame in the utterance, to tell speech from something merely loud. */
     private val loudLevels = mutableListOf<Float>()
 
+    /** Level of every frame in the utterance, quiet ones included, to see whether it ever dips. */
+    private val levels = mutableListOf<Float>()
+
+    /** Sounds judged to be the room rather than a voice. Shown, because a wrong judgement loses words. */
+    var discardedAsNoise = 0
+        private set
+
     private val frameMillis: Long get() = frameSamples * 1000L / sampleRateHz
     private val maxFrames: Int get() = (maxSegmentMillis / frameMillis).toInt().coerceAtLeast(1)
 
@@ -61,6 +68,7 @@ class SpeechSegmenter(
                 speechFrames = (detector.speechRun - 1).coerceAtLeast(0)
             }
             segment.add(frame)
+            levels += detector.lastRms
             if (detector.lastFrameLoud) {
                 speechFrames++
                 loudLevels += detector.lastRms
@@ -69,6 +77,13 @@ class SpeechSegmenter(
             // segment: it would be uploaded twenty seconds at a time for as long as it lasted.
             if (loudLevels.size >= roomFrames && loudLevels.size % roomFrames == 0 && isSteady(loudLevels)) {
                 detector.learnRoom(loudLevels.average().toFloat())
+                discardedAsNoise++
+                discard()
+                return null
+            }
+            if (levels.size % unbrokenFrames == 0 && neverDips(levels.takeLast(unbrokenFrames))) {
+                detector.learnRoom(levels.takeLast(unbrokenFrames).average().toFloat())
+                discardedAsNoise++
                 discard()
                 return null
             }
@@ -104,10 +119,13 @@ class SpeechSegmenter(
         current = null
         speechFrames = 0
         loudLevels.clear()
+        levels.clear()
     }
 
     /** Two seconds without variation is the room, not a person. */
     private val roomFrames: Int get() = (2_000 / frameMillis).toInt()
+
+    private val unbrokenFrames: Int get() = (4_000 / frameMillis).toInt()
 
     private fun finish(): PcmClip? {
         val segment = current ?: return null
@@ -117,7 +135,10 @@ class SpeechSegmenter(
         // Too short to be speech either way: a click, a knock, a chair. Discard it, do not upload it.
         if (speechMillis < minSpeechMillis) return null
         // Loud but unvarying: a phone vibrating on a table, a motor, a tone.
-        if (steady) return null
+        if (steady) {
+            discardedAsNoise++
+            return null
+        }
         val total = segment.sumOf { it.size }
         val samples = ShortArray(total)
         var offset = 0
@@ -134,6 +155,19 @@ class SpeechSegmenter(
         private const val LONG_FRAMES = 50
         private const val SHORT_STEADINESS = 0.06
         private const val LONG_STEADINESS = 0.20
+        private const val UNBROKEN = 0.55
+
+        /**
+         * Whether four seconds passed without a real dip. Noise can vary a great deal, which
+         * [isSteady] misses, yet never fall away the way speech does between syllables. Measured
+         * as the quietest tenth over the median: 0.67-0.77 for noise varying by 40% and for slow
+         * swells; for unbroken speech, over 0.55 in 0.6% of two-second windows at 15 dB of noise.
+         * Gusts of wind (0.38) and a crowd's talk (0.3-0.76) do dip, and still get through.
+         */
+        fun neverDips(levels: List<Float>): Boolean {
+            val sorted = levels.sorted()
+            return sorted[sorted.size / 10] > UNBROKEN * sorted[sorted.size / 2]
+        }
 
         /**
          * Whether a run of loud frames holds one level, which speech does not: syllables rise and

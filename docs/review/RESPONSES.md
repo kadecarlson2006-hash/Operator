@@ -2,7 +2,7 @@
 
 | Phase | State | Review up to |
 |---|---|---|
-| 1 "Hey Operator" | DONE, ready for review | this commit |
+| 1 "Hey Operator" | READY FOR RE-REVIEW, not accepted yet | this commit |
 | 2 Hearing | IN PROGRESS | |
 | 3 One START button | not started | |
 | 4 Speed, right day at night | not started | |
@@ -23,6 +23,45 @@
 - `core/audio/SpeechSegmenter.kt`: minimum speech counts sound only. The 700 ms pause allowance used
   to count, so a 40 ms click was uploaded.
 - Not testable here: chime volume and route on the glasses; the 8 s and 1.5 s windows in real talk.
+
+## Round 2 responses (reviewed at `041b3cf`)
+
+Round 2 was written before the round 1 replies below were pushed (`da6a74a`), which is why it found
+none. Phase 1 is no longer marked done; only the reviewer's acceptance changes that. Next review
+should start from this commit; it also covers `fffcc3c` and `da6a74a`.
+
+### F-070 -> FIXED here
+One continuation at most, and only if the first half is unfinished or the second starts mid-sentence
+("In Kansas City."). The second condition is mine: the transcriber usually closes the first half with
+a full stop or "?", so the first condition alone loses real questions.
+
+### F-071 -> FIXED here
+A continuation replaces the queued question when there is one. Test: both questions are answered.
+
+### F-072 -> FIXED `da6a74a`, here
+Thanks is neither an opener nor a request, and a later bare name no longer erases a question.
+
+### F-073 -> FIXED here
+Fragments follow up; "stop talking" and "cancel that" dismiss; doubled names; the backend no longer
+strips an already clean question; the microphone ignores frames while a cue sounds; sounds judged to
+be noise are counted on the screen. Mute was fixed in `da6a74a`.
+
+### F-004 -> FIXED here, one part DECLINED
+"Operator error" and "Operator said" are ignored. DECLINED: "What's the weather Operator" with no comma.
+In text it cannot be told from "Who's the crane operator", and answering that is worse.
+
+### F-006 -> FIXED `fffcc3c`, here
+Abbreviations, lenient parsing, and COMMENT_NOW is now shortened rather than silenced. Speaking an
+error through the phone's own voice when the backend is unreachable is still OPEN, with Phase 3.
+
+### F-007 -> FIXED `da6a74a`
+### F-011 -> FIXED `fffcc3c`; ambient retrieval on the labelled window is still OPEN
+### F-020 -> PARTLY here
+Noise varying by 40% and slow swells now upload nothing (four seconds without a real dip is the room).
+Wind gusts and a cafe do dip and still get through; only spotting the name on the phone closes that.
+
+### F-021, F-031, F-036 -> FIXED `da6a74a`
+START while speaking, listening resuming when the glasses return, mute outside the screen.
 
 ## Round 1 responses (reviewed at `25fae9d`)
 

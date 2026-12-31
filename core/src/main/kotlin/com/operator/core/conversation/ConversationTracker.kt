@@ -68,16 +68,19 @@ class ConversationTracker(
         val open = openQuestion
         if (open != null && startedAtMillis - openQuestionEndedAt <= continuationMillis) {
             if (isDismissal(text)) return dismiss()
-            openQuestion = "$open $text"
-            openQuestionEndedAt = endedAtMillis
-            return Turn.Question("$open $text", continues = true)
+            // Once, and only if one half shows it belongs to the other. Taking whatever came next
+            // let a table of people keep adding to a question, so the answer never started.
+            if (isUnfinished(open) || startsMidSentence(text)) {
+                openQuestion = null
+                return Turn.Question("$open $text", continues = true)
+            }
         }
 
         // After an answer the room may simply be talking again, so here a line has to sound like
         // it is meant for Operator. Being wrong costs an answer nobody asked for.
         if (startedAtMillis <= followUpUntil) {
             if (isDismissal(text)) return dismiss()
-            if (soundsLikeARequest(text)) return question(text, endedAtMillis)
+            if (soundsLikeARequest(text) || isFragment(text)) return question(text, endedAtMillis)
         }
         return Turn.Ambient
     }
@@ -118,7 +121,7 @@ class ConversationTracker(
     companion object {
         private val DISMISSALS = setOf(
             "never mind", "nevermind", "stop", "cancel", "forget it", "that's all", "thats all",
-            "thank you", "thanks", "no thanks", "nothing", "be quiet", "quiet", "shut up", "go away",
+            "thank you", "thanks", "no thanks", "stop talking", "stop it", "cancel that", "stop that", "nothing", "be quiet", "quiet", "shut up", "go away",
         )
 
         private val REQUEST_OPENERS = setOf(
@@ -131,6 +134,22 @@ class ConversationTracker(
 
         /** Spoken before the real first word: "and tomorrow?", "okay, what about Kansas City". */
         private val CONNECTIVES = setOf("and", "but", "so", "ok", "okay", "oh", "well", "then", "also", "um", "uh", "yeah")
+
+        /** Words that leave a sentence hanging when it ends on one, and join it to the last when it starts with one. */
+        private val JOINING = setOf("in", "on", "at", "for", "of", "to", "from", "with", "about", "near", "by", "or", "and")
+        private val HANGING = JOINING + setOf("the", "a", "an", "my", "is", "are", "between", "than", "if", "that")
+        private const val FRAGMENT_WORDS = 3
+
+        private val WORD = Regex("[\\p{L}\\p{N}']+")
+        private fun words(text: String) = WORD.findAll(text.lowercase()).map { it.value }.toList()
+
+        private fun isUnfinished(text: String): Boolean =
+            text.trimEnd().last() !in ".?!" || text.trimEnd().endsWith("...") || words(text).lastOrNull() in HANGING
+
+        private fun startsMidSentence(text: String): Boolean = words(text).firstOrNull() in JOINING
+
+        /** "And tomorrow", "in Kansas City": a follow-up too short to carry a verb. */
+        private fun isFragment(text: String): Boolean = startsMidSentence(text) && words(text).size in 2..FRAGMENT_WORDS
 
         fun isDismissal(text: String): Boolean =
             text.lowercase().replace('’', '\'').trim { !it.isLetterOrDigit() } in DISMISSALS

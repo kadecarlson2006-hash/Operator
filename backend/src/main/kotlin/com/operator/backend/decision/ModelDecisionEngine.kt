@@ -420,7 +420,8 @@ class ModelDecisionEngine(
      * message - so the gate can never switch search on for text the search will not see.
      */
     private fun question(request: DecisionRequest): String? =
-        (request.question?.takeIf { it.isNotBlank() } ?: latestLine(request.recentTranscript))?.let { WakeWord.stripAddress(it) }?.takeIf { it.isNotBlank() }
+        request.question?.trim()?.takeIf { it.isNotEmpty() } // The phone has already taken the name off.
+            ?: latestLine(request.recentTranscript)?.let { WakeWord.stripAddress(it) }?.takeIf { it.isNotBlank() }
 
     /** The last few lines before the question, or null when there are none. */
     private fun earlierLines(request: DecisionRequest, asked: String): String? =

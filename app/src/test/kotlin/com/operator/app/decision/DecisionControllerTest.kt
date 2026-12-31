@@ -380,4 +380,16 @@ class DecisionControllerTest {
         advanceUntilIdle()
         assertEquals(1, spoken.size)
     }
+
+    @Test
+    fun `finishing a queued question leaves the one being answered alone`() = runTest {
+        val spoken = mutableListOf<String>()
+        val c = asker(answering(), this, spoken)
+        c.ask("first")
+        advanceTimeBy(100)
+        c.ask("second")
+        c.ask("second with its ending", replaces = true)
+        advanceUntilIdle()
+        assertEquals(listOf("answer to first", "answer to second with its ending"), spoken)
+    }
 }

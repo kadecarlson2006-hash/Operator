@@ -42,8 +42,12 @@ class CuePlayer(
     private val monitor: AudioRouteMonitor,
     private val selectionSupplier: () -> RouteSelection,
 ) : Cues {
-    // Each stays below ListenController.MIN_SPEECH_MILLIS so that, heard by the open microphone,
-    // it is discarded as a click instead of being transcribed.
+    /** True while a cue is sounding, so the open microphone can ignore it. */
+    @Volatile var sounding = false
+        private set
+
+    // Short as well, below ListenController.MIN_SPEECH_MILLIS: an echo that outlasts [sounding] is
+    // then discarded as a click instead of being transcribed.
     override fun attention() = play(Tone(660.0, 60), Tone(990.0, 70))
     override fun working() = play(Tone(660.0, 60))
     override fun failed() = play(Tone(440.0, 80), Tone(330.0, 80))
@@ -86,9 +90,11 @@ class CuePlayer(
         try {
             output?.let { monitor.findOutput(it) }?.let { track.setPreferredDevice(it) }
             track.write(pcm, 0, pcm.size)
+            sounding = true
             track.play()
             delay(pcm.size * 1_000L / SAMPLE_RATE_HZ + DRAIN_MILLIS)
         } finally {
+            sounding = false
             track.release()
         }
     }

@@ -140,9 +140,12 @@ class OperatorContainer(app: Application) {
         selectionSupplier = ::audioSelection,
     )
 
+    /** Sounds for an assistant worn rather than watched. */
+    private val cues = CuePlayer(appScope, audioRouteMonitor, selectionSupplier = ::audioSelection)
+
     /** Milestone 8: open microphone, gated by voice-activity detection before anything is sent. */
     private val continuousMicrophone = ContinuousMicrophone(app, audioRouteMonitor, communicationLink)
-    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript)
+    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, ignoring = { cues.sounding })
 
     /**
      * Milestone 10 decides *who holds the microphone*; Milestone 11's TranscriptionService keeps
@@ -157,9 +160,6 @@ class OperatorContainer(app: Application) {
         selectionSupplier = ::audioSelection,
         audioAllowed = { stateManager.current.let { !it.muted && it.isProcessing } },
     )
-
-    /** Sounds for an assistant worn rather than watched. */
-    private val cues = CuePlayer(appScope, audioRouteMonitor, selectionSupplier = ::audioSelection)
 
     /** Whether what is heard is meant for Operator: the name, the pause after it, and follow-ups. */
     private val conversation = ConversationTracker()

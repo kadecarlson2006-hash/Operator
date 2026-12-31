@@ -32,6 +32,12 @@ object WakeWord {
     )
     private const val MAX_OPENERS = 3
 
+    /** Straight after the name, with no pause, these make it the subject of a remark. */
+    private val TALKED_ABOUT = setOf(
+        "error", "errors", "said", "says", "told", "called", "calls", "asked", "answered", "picked", "hung",
+        "manual", "training", "license", "overload",
+    )
+
     /** Words within one edit of the name that are nonetheless different, ordinary words. */
     private val NOT_THE_NAME = setOf("operators", "operator's")
 
@@ -80,12 +86,22 @@ object WakeWord {
         if (body.isEmpty()) return null
         val sentences = body.split(SENTENCE_BREAK)
 
-        // The last address wins: someone who says the name twice is repeating themselves.
-        for (i in sentences.indices.reversed()) {
-            val end = openingAddressEnd(sentences[i], name) ?: continue
-            val rest = sentences[i].substring(end).trimStart { !it.isLetterOrDigit() }
-            return Address((listOf(rest) + sentences.drop(i + 1)).filter { it.isNotBlank() }.joinToString(" "))
+        // The last request wins: someone who asks twice is rephrasing. Saying the name again, or
+        // thanking it, asks nothing and must not erase what was asked just before.
+        var bare = false
+        val after = ArrayDeque<String>()
+        for (sentence in sentences.asReversed()) {
+            val end = openingAddressEnd(sentence, name)
+            if (end == null) {
+                if (!isThanksTo(sentence, name)) after.addFirst(sentence)
+                continue
+            }
+            val rest = sentence.substring(end).trimStart { !it.isLetterOrDigit() }
+            val request = (listOf(rest) + after).filter { it.isNotBlank() }.joinToString(" ")
+            if (request.isNotBlank()) return Address(request)
+            bare = true
         }
+        if (bare) return Address("")
 
         // "What time is it, Operator?" Only after a comma: "are you the operator?" is not an address.
         val last = sentences.last()
@@ -100,10 +116,26 @@ object WakeWord {
     /** Index just past the name when the sentence opens with it, allowing [OPENERS] in front. */
     private fun openingAddressEnd(sentence: String, name: String): Int? {
         WORD.findAll(sentence).take(MAX_OPENERS + 1).forEach { word ->
-            if (matches(word.value, name)) return word.range.last + 1
+            if (matches(word.value, name)) {
+                var end = word.range.last + 1
+                // "Hey Operator Operator, ..."
+                while (true) {
+                    val next = WORD.find(sentence, end)?.takeIf { matches(it.value, name) } ?: break
+                    end = next.range.last + 1
+                }
+                // "Operator error caused the crash", "Operator said to hold": about one, not to one.
+                val next = WORD.find(sentence, end)
+                val touching = next != null && sentence.substring(end, next.range.first).isBlank()
+                return if (touching && next.value.lowercase() in TALKED_ABOUT) null else end
+            }
             if (word.value.lowercase() !in OPENERS) return null
         }
         return null
+    }
+
+    private fun isThanksTo(sentence: String, name: String): Boolean {
+        val last = WORD.findAll(sentence).lastOrNull() ?: return false
+        return matches(last.value, name) && THANKS.matches(sentence.substring(0, last.range.first).trim().trimEnd(','))
     }
 
     /** The trigger a line deserves: addressing Operator by name is asking it directly. */

@@ -57,6 +57,8 @@ data class ListenState(
     val transcripts: List<TranscriptLine> = emptyList(),
     val utterances: Int = 0,
     val dropped: Int = 0,
+    /** Sounds this session judged to be the room, not a voice. */
+    val discardedAsNoise: Int = 0,
     val route: String? = null,
     val error: String? = null,
 )
@@ -91,6 +93,8 @@ class ListenController(
     private val sessionId: String? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val maxTranscripts: Int = 10,
+    /** True while the phone is making a sound of its own that the microphone should not take in. */
+    private val ignoring: () -> Boolean = { false },
 ) : ListeningSession {
     private val _state = MutableStateFlow(ListenState())
     val state: StateFlow<ListenState> = _state.asStateFlow()
@@ -175,10 +179,12 @@ class ListenController(
             )
             try {
                 listenWithRetry(selection) { frame ->
+                    if (ignoring()) return@listenWithRetry
                     val segment = segmenter.accept(frame)
                     _state.update {
                         it.copy(
                             level = segmenter.level,
+                            discardedAsNoise = segmenter.discardedAsNoise,
                             error = if (it.status == ListenStatus.RECONNECTING) null else it.error,
                             route = microphone.actualRoute?.summary ?: it.route,
                             status = when {

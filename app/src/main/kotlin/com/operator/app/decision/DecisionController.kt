@@ -96,12 +96,11 @@ class DecisionController(
      */
     fun ask(question: String, replaces: Boolean = false): Boolean {
         if (job?.isActive == true) {
-            if (answeringQuestion && !replaces) {
+            // What it completes is the newest question, which may be the one still waiting.
+            if (answeringQuestion && (!replaces || pending != null)) {
                 pending = question
                 return true
             }
-            // Cleared first: the cancelled job must not start what was queued behind it.
-            pending = null
             job?.cancel()
         }
         return start(DecisionTrigger.DIRECT_ADDRESS.name, question)

@@ -142,4 +142,13 @@ class WakeWordTest {
         listOf("The operator said hello", "An operator will call you back", "Operators are standing by",
             "Phone operator jobs are disappearing", "Thanks Operator", "Thanks, Operator.").forEach { assertFalse(WakeWord.isAddressed(it), it) }
     }
+
+    @Test
+    fun `remarks about an operator, repeated names, and a name with nothing after it`() {
+        assertFalse(WakeWord.isAddressed("Operator error caused the crash"))
+        assertFalse(WakeWord.isAddressed("I called them. Operator said to hold."))
+        assertEquals("what time is it", WakeWord.stripAddress("Hey Operator Operator, what time is it"))
+        assertEquals("what's the weather?", WakeWord.stripAddress("Hey Operator, what's the weather? Hey Operator."))
+        assertTrue(WakeWord.isBareAddress("That's wild. Hey Operator."))
+    }
 }

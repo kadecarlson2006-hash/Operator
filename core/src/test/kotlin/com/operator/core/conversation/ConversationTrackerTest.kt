@@ -96,4 +96,38 @@ class ConversationTrackerTest {
         assertEquals(Turn.Ambient, tracker.onHeard("the operator called back", 1_000))
         assertEquals(Turn.Ambient, tracker.onHeard("  ", 2_000))
     }
+
+    @Test
+    fun `the room cannot keep adding to a question`() {
+        val t = ConversationTracker()
+        assertEquals(Turn.Question("what's the weather?"), t.onHeard("Hey Operator, what's the weather?", 0, 1_500))
+        assertEquals(Turn.Ambient, t.onHeard("lol that is so funny dude", 1_900, 2_900))
+        val open = ConversationTracker()
+        open.onHeard("Hey Operator, what's the weather in", 0, 1_500)
+        assertEquals(Turn.Question("what's the weather in Salina", continues = true), open.onHeard("Salina", 2_000, 2_500))
+        assertEquals(Turn.Ambient, open.onHeard("yeah I know right", 2_700, 3_200))
+        assertEquals(Turn.Ambient, open.onHeard("anyway where were we", 3_300, 4_000))
+    }
+
+    @Test
+    fun `a second half joins even after the transcriber closed the first`() {
+        val t = ConversationTracker()
+        t.onHeard("Operator, what's the weather?", 0, 1_500)
+        assertEquals(Turn.Question("what's the weather? In Kansas City.", continues = true), t.onHeard("In Kansas City.", 2_200, 3_000))
+    }
+
+    @Test
+    fun `thanks closes nothing it should not, and fragments follow up`() {
+        val t = ConversationTracker()
+        assertEquals(Turn.Question("what's the weather."), t.onHeard("Hey Operator what's the weather. Thanks, Operator.", 0, 2_000))
+        val u = ConversationTracker()
+        assertEquals(Turn.Ambient, u.onHeard("Thanks, Operator.", 0, 1_000))
+        assertEquals(Turn.Ambient, u.onHeard("so anyway I told Dana the price", 2_000, 4_000))
+        for (line in listOf("and tomorrow", "in Kansas City")) {
+            val v = ConversationTracker().apply { onOperatorFinished(0) }
+            assertEquals(Turn.Question(line), v.onHeard(line, 1_000, 2_000))
+        }
+        val w = ConversationTracker()
+        assertEquals(Turn.Dismissed, w.onHeard("Hey Operator, stop talking", 0, 1_000))
+    }
 }

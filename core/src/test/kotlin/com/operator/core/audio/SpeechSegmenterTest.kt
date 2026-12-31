@@ -163,4 +163,22 @@ class SpeechSegmenterTest {
         const val RATE = 16_000
         const val FRAME = 320 // 20 ms
     }
+
+    /** Two minutes of [level] per frame; returns how many clips would have been uploaded. */
+    private fun uploads(level: (Int) -> Float): Int {
+        val s = SpeechSegmenter(16_000, 320, VoiceActivityDetector(calibrationFrames = 0), minSpeechMillis = 180)
+        return (0 until 6_000).count { s.accept(steadyTone(level(it))) != null }
+    }
+
+    @Test
+    fun `noise that varies but never falls away is not uploaded`() {
+        val random = kotlin.random.Random(1)
+        assertEquals(0, uploads { 0.1f * (0.6f + 0.8f * random.nextFloat()) })
+        assertTrue(uploads { (0.10 + 0.04 * kotlin.math.sin(it / 200.0)).toFloat() } <= 1)
+    }
+
+    @Test
+    fun `a long sentence with gaps between syllables is kept`() {
+        assertTrue(uploads { if (it % 10 < 7) 0.1f + 0.06f * (it % 10) else 0.02f } > 0)
+    }
 }

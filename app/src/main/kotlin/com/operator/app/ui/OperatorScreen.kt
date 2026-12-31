@@ -404,6 +404,7 @@ private fun ListenPanel(state: OperatorUiState, actions: OperatorActions) {
         )
         listen.route?.let { KeyValueRow("ACTUAL INPUT", it) }
         KeyValueRow("UTTERANCES", listen.utterances.toString())
+        if (listen.discardedAsNoise > 0) KeyValueRow("IGNORED AS NOISE", listen.discardedAsNoise.toString())
         if (listen.dropped > 0) KeyValueRow("LOST, NETWORK TOO SLOW", listen.dropped.toString(), valueColor = OperatorColors.Alert)
 
         if (listen.listening) {
