@@ -62,7 +62,7 @@ class VoiceActivityDetector(
     private var consecutiveSpeech = 0
     private var consecutiveSilence = 0
     private var framesSeen = 0
-    private var calibrationSum = 0f
+    private val calibrationLevels = ArrayList<Float>()
 
     /** True while the gate is open, i.e. while frames should be kept for transcription. */
     var speaking: Boolean = false
@@ -90,10 +90,11 @@ class VoiceActivityDetector(
                 lastFrameLoud = false
                 return false
             }
-            // A plain running mean, not the slow exponential decay used later: calibration has
-            // only a handful of frames to reach the true level of the room.
-            calibrationSum += rms
-            noiseFloor = maxOf(minimumRms, calibrationSum / framesSeen)
+            // The quiet end of what was heard, not the average. People press START and talk, and an
+            // average took their voice for the room: they then had to shout over themselves.
+            // Speech has gaps between syllables; a fan does not, so its quiet end is its level.
+            calibrationLevels += rms
+            noiseFloor = maxOf(minimumRms, calibrationLevels.sorted()[(calibrationLevels.size - 1) / 5])
             lastFrameLoud = false
             return false
         }
@@ -139,7 +140,7 @@ class VoiceActivityDetector(
         consecutiveSpeech = 0
         consecutiveSilence = 0
         framesSeen = 0
-        calibrationSum = 0f
+        calibrationLevels.clear()
         speaking = false
         lastFrameLoud = false
         lastRms = 0f

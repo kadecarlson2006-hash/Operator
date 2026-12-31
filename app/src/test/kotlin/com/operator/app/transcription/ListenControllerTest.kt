@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -304,7 +305,7 @@ class ListenControllerTest {
             override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?): TranscribeResponse {
                 val n = ++calls
                 started += testScheduler.currentTime
-                if (n == 1) kotlinx.coroutines.delay(15_000)
+                if (n == 1) kotlinx.coroutines.delay(12_000)
                 return TranscribeResponse(text = "line $n", provider = "fake", audioSeconds = 0.5, latencyMillis = 30, empty = false)
             }
         }
@@ -315,7 +316,7 @@ class ListenControllerTest {
         advanceUntilIdle()
 
         assertEquals(3, calls)
-        assertTrue("the later uploads must not wait for the stalled one: $started", started.all { it < 15_000 })
+        assertTrue("the later uploads must not wait for the stalled one: $started", started.all { it < 12_000 })
         assertEquals(listOf("line 1", "line 2", "line 3"), window.entries().map { it.text })
 
         controller.stop()
@@ -451,5 +452,42 @@ class ListenControllerTest {
         assertNull("the error clears once it is heard again", controller.state.value.error)
         controller.stop()
         mic.frames.close()
+    }
+
+    /** Speaks without the pause afterwards, so the utterance is still open. */
+    private suspend fun FakeMic.speakAndHold() {
+        repeat(ListenController.CALIBRATION_FRAMES + 5) { frames.send(ShortArray(FRAME)) }
+        repeat(30) { n -> frames.send(ShortArray(FRAME) { i -> (sin(2 * PI * 300 * i / 16000.0) * (0.15 + 0.1 * (n % 4)) * Short.MAX_VALUE).toInt().toShort() }) }
+    }
+
+    @Test
+    fun `a pause delivers the sentence it interrupted, even when listening restarts at once`() = runTest {
+        val mic = FakeMic()
+        val window = RollingTranscript()
+        val controller = ListenController(mic, FakeBackend(), this, window)
+        controller.start(RouteSelection.Default)
+        mic.speakAndHold()
+        runCurrent()
+
+        controller.pause()
+        controller.start(RouteSelection.Default)
+        advanceUntilIdle()
+        assertEquals(listOf("lights down"), window.entries().map { it.text })
+        controller.stop()
+    }
+
+    @Test
+    fun `a stop discards what was interrupted, including from before a pause`() = runTest {
+        val mic = FakeMic()
+        val window = RollingTranscript()
+        val controller = ListenController(mic, FakeBackend(), this, window)
+        controller.start(RouteSelection.Default)
+        mic.speakAndHold()
+        runCurrent()
+
+        controller.pause()
+        controller.stop()
+        advanceUntilIdle()
+        assertTrue(window.entries().isEmpty())
     }
 }

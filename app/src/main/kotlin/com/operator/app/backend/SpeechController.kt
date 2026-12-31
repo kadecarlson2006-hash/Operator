@@ -63,7 +63,6 @@ class SpeechController(
                 }
                 complete(requestId, startedAt, result)
             } catch (e: CancellationException) {
-                updateIfCurrent(requestId) { SpeechState(cancelled = true) }
                 throw e
             } catch (e: Exception) {
                 updateIfCurrent(requestId) {
@@ -76,10 +75,18 @@ class SpeechController(
 
     @Synchronized
     override fun cancel() {
+        val running = job?.takeIf { it.isActive }
         generation.incrementAndGet()
-        job?.cancel()
         job = null
-        _state.value = SpeechState(cancelled = true)
+        if (running == null) {
+            _state.value = SpeechState(cancelled = true)
+            return
+        }
+        // Still busy until the player has let go of the speaker and the headset link. Saying "free"
+        // at once reopened the microphone on a link that was about to be taken down.
+        _state.update { it.copy(cancelled = true) }
+        running.invokeOnCompletion { synchronized(this) { _state.value = SpeechState(cancelled = true) } }
+        running.cancel()
     }
 
     fun clear() {

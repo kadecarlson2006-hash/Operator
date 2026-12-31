@@ -50,9 +50,14 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
         val glasses: com.operator.core.glasses.GlassesState,
         val listen: ListenState,
         val transcript: List<TranscriptEntry>,
+        val voice: VoiceSection,
+    )
+
+    private data class VoiceSection(
         val speech: SpeechState,
         val decision: DecisionState,
         val ambient: AmbientState,
+        val inSession: Boolean,
     )
 
     private val audioSection = combine(
@@ -76,10 +81,10 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
             container.speech.state,
             container.decision.state,
             container.ambient.state,
-        ) { speech, decision, ambient -> Triple(speech, decision, ambient) },
-    ) { ask, glasses, listen, transcript, voice ->
-        AiSection(ask, glasses, listen, transcript, voice.first, voice.second, voice.third)
-    }
+            container.glassesAudio.session,
+            ::VoiceSection,
+        ),
+    ) { ask, glasses, listen, transcript, voice -> AiSection(ask, glasses, listen, transcript, voice) }
 
     val uiState: StateFlow<OperatorUiState> = combine(
         container.stateManager.state,
@@ -99,10 +104,11 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
             routeEvents = audio.events,
             ask = ai.ask,
             listen = ai.listen,
+            inSession = ai.voice.inSession,
             transcript = ai.transcript,
-            speech = ai.speech,
-            decision = ai.decision,
-            ambient = ai.ambient,
+            speech = ai.voice.speech,
+            decision = ai.voice.decision,
+            ambient = ai.voice.ambient,
             glasses = ai.glasses,
             glassesActions = container.glasses.actions,
             lastEvent = event,
@@ -119,17 +125,6 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
                     OperatorEvent.EmergencyMuteEngaged -> "EMERGENCY MUTE engaged"
                     OperatorEvent.MuteReleased -> "Mute released"
                     is OperatorEvent.ModeChanged -> "Mode ${event.from.label} → ${event.to.label}"
-                }
-                if (event == OperatorEvent.EmergencyMuteEngaged) {
-                    container.loopback.cancel()
-                    // Muted means neither listening nor speaking; pending auto-resume is revoked.
-                    container.glassesAudio.mute()
-                    // And it means forgetting what was already heard: leaving the window populated
-                    // would keep feeding prompts the conversation the user just muted.
-                    container.transcript.clear()
-                    container.abandonConversation()
-                    // And it means Operator stops deciding on its own, not merely stops speaking.
-                    container.ambient.setEnabled(false)
                 }
             }
         }
@@ -234,7 +229,7 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
      */
     fun onScreenLeft() {
         container.loopback.cancel()
-        if (!container.glassesAudio.inSession) stopSpeaking()
+        if (!container.glassesAudio.session.value) stopSpeaking()
     }
 
     // --- Listening (Milestones 8, 10 and 11) ---

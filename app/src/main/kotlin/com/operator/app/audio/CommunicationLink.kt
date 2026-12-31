@@ -1,6 +1,7 @@
 package com.operator.app.audio
 
 import android.content.Context
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import android.os.SystemClock
@@ -23,7 +24,42 @@ class CommunicationLink(
 ) {
     private val audioManager = context.getSystemService(AudioManager::class.java)
 
-    /** Runs [block] with [sink] selected as the communication device. Restores the previous state afterwards. */
+    /**
+     * How many are using the link, and what to put back when the last one leaves. The microphone and
+     * the voice overlap at every handover, and when each cleared the link for itself, a reply that
+     * was stopped took the link away from the microphone that had just opened on it.
+     */
+    private var users = 0
+    private var heldDeviceId: Int? = null
+    private var modeBefore = AudioManager.MODE_NORMAL
+
+    @Synchronized
+    private fun acquire(device: AudioDeviceInfo, name: String) {
+        if (users > 0 && heldDeviceId != device.id) throw AudioException("Another headset is in use; $name must wait")
+        if (users == 0) {
+            modeBefore = audioManager.mode
+            audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+            if (!audioManager.setCommunicationDevice(device)) {
+                audioManager.mode = modeBefore
+                throw AudioException("setCommunicationDevice rejected $name")
+            }
+            heldDeviceId = device.id
+            monitor.log("Requested communication device $name")
+        }
+        users++
+    }
+
+    @Synchronized
+    private fun release() {
+        if (--users > 0) return
+        heldDeviceId = null
+        audioManager.clearCommunicationDevice()
+        audioManager.mode = modeBefore
+        monitor.log("Communication device cleared; mode restored")
+        monitor.refresh()
+    }
+
+    /** Runs [block] with [sink] selected as the communication device. Restores the previous state after the last user. */
     suspend fun <T> use(sink: AudioRoute, block: suspend (confirmed: Boolean) -> T): T {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             throw AudioException("Selecting a Bluetooth communication device requires Android 12 (API 31) or newer")
@@ -31,13 +67,7 @@ class CommunicationLink(
         val device = audioManager.availableCommunicationDevices.firstOrNull { it.id == sink.id }
             ?: throw AudioException("${sink.summary} is not an available communication device")
 
-        val previousMode = audioManager.mode
-        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-        if (!audioManager.setCommunicationDevice(device)) {
-            audioManager.mode = previousMode
-            throw AudioException("setCommunicationDevice rejected ${sink.summary}")
-        }
-        monitor.log("Requested communication device ${sink.summary}")
+        acquire(device, sink.summary)
         try {
             val deadline = SystemClock.elapsedRealtime() + LINK_TIMEOUT_MILLIS
             while (audioManager.communicationDevice?.id != device.id && SystemClock.elapsedRealtime() < deadline) {
@@ -50,10 +80,7 @@ class CommunicationLink(
             )
             return block(confirmed)
         } finally {
-            audioManager.clearCommunicationDevice()
-            audioManager.mode = previousMode
-            monitor.log("Communication device cleared; mode restored")
-            monitor.refresh()
+            release()
         }
     }
 

@@ -22,7 +22,9 @@ class GlassesAudioCoordinatorTest {
         override var listening = false
         var starts = 0
         var stops = 0
+        var pauses = 0
         override fun start(selection: RouteSelection) { listening = true; starts++ }
+        override fun pause() { listening = false; pauses++ }
         override fun stop() { listening = false; stops++ }
     }
 
@@ -71,5 +73,56 @@ class GlassesAudioCoordinatorTest {
 
         assertFalse(listening.listening)
         assertTrue(speaking.state.value.cancelled)
+    }
+
+    @Test
+    fun `starting while Operator speaks waits its turn and keeps the session`() = runTest {
+        val listening = FakeListening()
+        val speaking = FakeSpeaking()
+        val coordinator = GlassesAudioCoordinator(listening, speaking, this, { RouteSelection.Default }, { true })
+        coordinator.speak("One moment.")
+
+        assertTrue(coordinator.startListening())
+        assertTrue(coordinator.session.value)
+        assertFalse(listening.listening)
+        speaking.complete()
+        advanceUntilIdle()
+        assertTrue(listening.listening)
+    }
+
+    @Test
+    fun `speaking keeps what was heard, muting discards it, and unmuting resumes`() = runTest {
+        val listening = FakeListening()
+        val speaking = FakeSpeaking()
+        var allowed = true
+        val coordinator = GlassesAudioCoordinator(listening, speaking, this, { RouteSelection.Default }, { allowed })
+        coordinator.startListening()
+        coordinator.speak("Answer.")
+        assertEquals("a question asked over the answer still arrives", 0, listening.stops)
+        speaking.complete()
+        advanceUntilIdle()
+
+        allowed = false
+        coordinator.mute()
+        assertEquals(1, listening.stops)
+        assertTrue("muting is not ending the session", coordinator.session.value)
+        allowed = true
+        coordinator.unmute()
+        assertTrue(listening.listening)
+    }
+
+    @Test
+    fun `nothing reopens the microphone once the user stopped`() = runTest {
+        val listening = FakeListening()
+        val speaking = FakeSpeaking()
+        val coordinator = GlassesAudioCoordinator(listening, speaking, this, { RouteSelection.Default }, { true })
+        coordinator.startListening()
+        coordinator.speak("Answer.")
+        coordinator.stopListening()
+        speaking.complete()
+        advanceUntilIdle()
+        coordinator.reopen()
+        coordinator.unmute()
+        assertFalse(listening.listening)
     }
 }

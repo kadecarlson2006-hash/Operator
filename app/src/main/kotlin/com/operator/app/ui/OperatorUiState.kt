@@ -31,6 +31,8 @@ data class OperatorUiState(
     val speech: SpeechState = SpeechState(),
     /** Milestone 8: the hearing path — level, status, and the transcripts held in memory. */
     val listen: ListenState = ListenState(),
+    /** From START to STOP, including while the microphone is closed for Operator to speak. */
+    val inSession: Boolean = false,
     /** Milestone 11: the rolling conversation window, oldest first. In memory only. */
     val transcript: List<TranscriptEntry> = emptyList(),
     /** Milestone 12: what the decision stage last decided, and why. */

@@ -404,6 +404,7 @@ private fun ListenPanel(state: OperatorUiState, actions: OperatorActions) {
         )
         listen.route?.let { KeyValueRow("ACTUAL INPUT", it) }
         KeyValueRow("UTTERANCES", listen.utterances.toString())
+        if (listen.dropped > 0) KeyValueRow("LOST, NETWORK TOO SLOW", listen.dropped.toString(), valueColor = OperatorColors.Alert)
 
         if (listen.listening) {
             Spacer(Modifier.height(8.dp))
@@ -419,14 +420,14 @@ private fun ListenPanel(state: OperatorUiState, actions: OperatorActions) {
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
-                onClick = if (listen.listening) actions.onStopListening else actions.onStartListening,
-                enabled = state.microphonePermissionGranted && !state.operator.muted,
+                onClick = if (state.inSession) actions.onStopListening else actions.onStartListening,
+                enabled = state.inSession || (state.microphonePermissionGranted && !state.operator.muted),
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (listen.listening) OperatorColors.Alert else OperatorColors.Amber,
+                    containerColor = if (state.inSession) OperatorColors.Alert else OperatorColors.Amber,
                     contentColor = OperatorColors.Background,
                 ),
-            ) { Text(if (listen.listening) "STOP LISTENING" else "START LISTENING", style = MaterialTheme.typography.labelSmall) }
+            ) { Text(if (state.inSession) "STOP LISTENING" else "START LISTENING", style = MaterialTheme.typography.labelSmall) }
             OutlinedButton(
                 onClick = actions.onClearTranscripts,
                 enabled = listen.transcripts.isNotEmpty(),

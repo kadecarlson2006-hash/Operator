@@ -5,16 +5,22 @@ import com.operator.app.transcription.ListeningSession
 import com.operator.core.audio.RouteSelection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Owns the half-duplex boundary between hearing and speaking over a headset link.
+ * Owns the listening session, and the half-duplex boundary inside it.
  *
- * Bluetooth communication routes are shared resources. Pausing capture while Operator speaks
- * prevents its own voice from being transcribed and prevents two owners from racing
- * AudioManager.setCommunicationDevice. Listening resumes only when it was active beforehand and
- * the operator is still allowed to process audio.
+ * The session is what the user asked for, and it lasts until they end it. The microphone is only
+ * what is happening this moment: closed while Operator speaks, while muted, or while a headset is
+ * away. Everything that shows or restores listening goes by [session]. Going by the microphone made
+ * the button read START while Operator was speaking, and one dropped link end listening for good.
+ *
+ * Capture pauses for speech because Bluetooth communication routes are shared, and because
+ * Operator would otherwise transcribe its own voice.
  */
 class GlassesAudioCoordinator(
     private val listening: ListeningSession,
@@ -23,64 +29,73 @@ class GlassesAudioCoordinator(
     private val selectionSupplier: () -> RouteSelection,
     private val audioAllowed: () -> Boolean,
 ) {
-    private var resumeGeneration = 0L
+    private val _session = MutableStateFlow(false)
+
+    /** True from START to STOP, whatever the microphone is doing. */
+    val session: StateFlow<Boolean> = _session.asStateFlow()
+
     private var resumeJob: Job? = null
 
-    /** Listening, or paused only because Operator is speaking and about to resume. */
-    val inSession: Boolean get() = listening.listening || resumeJob?.isActive == true
-
+    /** Begins a session. False when Operator is muted or off. */
     @Synchronized
     fun startListening(): Boolean {
-        cancelResume()
-        if (!audioAllowed() || speaking.state.value.busy) return false
-        listening.start(selectionSupplier())
-        return listening.listening
+        if (!audioAllowed()) return false
+        _session.value = true
+        openMicrophone()
+        return true
     }
 
     @Synchronized
     fun stopListening() {
-        cancelResume()
+        _session.value = false
+        resumeJob?.cancel()
         listening.stop()
     }
 
     @Synchronized
     fun speak(text: String): Boolean {
         if (!audioAllowed() || speaking.state.value.busy) return false
-        val shouldResume = listening.listening
-        if (shouldResume) listening.stop()
-
+        // Paused, not stopped: a question asked over the last answer has been heard and must arrive.
+        listening.pause()
         val started = speaking.speak(text)
-        if (!started) {
-            if (shouldResume && audioAllowed()) listening.start(selectionSupplier())
-            return false
-        }
-        if (shouldResume) scheduleResume()
-        return true
+        openMicrophone()
+        return started
     }
 
     fun stopSpeaking() = speaking.cancel()
 
+    /** Closes the microphone and the voice at once. The session survives, for [unmute]. */
     @Synchronized
     fun mute() {
-        cancelResume()
+        resumeJob?.cancel()
         listening.stop()
         speaking.cancel()
     }
 
-    private fun scheduleResume() {
-        val token = ++resumeGeneration
+    @Synchronized
+    fun unmute() = openMicrophone()
+
+    /** The headset changed, or the microphone was lost: open it again wherever it should be now. */
+    @Synchronized
+    fun reopen() {
+        if (!_session.value || speaking.state.value.busy) return
+        listening.pause()
+        openMicrophone()
+    }
+
+    /** Opens the microphone if there is a session to open it for, once Operator has stopped speaking. */
+    private fun openMicrophone() {
         resumeJob?.cancel()
+        if (!_session.value || !audioAllowed()) return
+        if (!speaking.state.value.busy) {
+            listening.start(selectionSupplier())
+            return
+        }
         resumeJob = scope.launch {
             speaking.state.first { !it.busy }
             synchronized(this@GlassesAudioCoordinator) {
-                if (token == resumeGeneration && audioAllowed()) listening.start(selectionSupplier())
+                if (_session.value && audioAllowed()) listening.start(selectionSupplier())
             }
         }
-    }
-
-    private fun cancelResume() {
-        resumeGeneration++
-        resumeJob?.cancel()
-        resumeJob = null
     }
 }

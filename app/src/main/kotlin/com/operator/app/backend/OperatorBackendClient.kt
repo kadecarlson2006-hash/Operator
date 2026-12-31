@@ -2,20 +2,29 @@ package com.operator.app.backend
 
 import android.util.Log
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.cancel
 import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -202,25 +211,65 @@ interface OperatorSpeechBackend {
 }
 
 /** Ktor/OkHttp implementation. */
-class OperatorBackendClient(private val baseUrl: String?) : OperatorBackend, OperatorSpeechBackend {
+class OperatorBackendClient(
+    private val address: () -> String?,
+    /** Pairs this phone with the backend; put there by the build (ADR-055). Not a provider key. */
+    private val token: () -> String? = { null },
+) : OperatorBackend, OperatorSpeechBackend {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+    private val streams = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val client by lazy {
         HttpClient(OkHttp) {
-            // OkHttp's default 10 s read timeout is shorter than a searched answer: live, "how are
-            // you today" searched, and the phone gave up at 10 s and reported the backend
-            // unreachable while it was still answering (9.4 s on retry). Just above the backend's
-            // own 60 s cap on a model call, so the backend bounds the wait and its error reaches
-            // the screen rather than a false "unreachable".
+            // Just above the longest the backend will take over an answer, so that the backend
+            // bounds the wait and its own error arrives rather than a false "unreachable".
             engine { config { readTimeout(70, java.util.concurrent.TimeUnit.SECONDS) } }
             expectSuccess = false
             install(ContentNegotiation) { json(json) }
         }
     }
 
-    override val configured: Boolean get() = !baseUrl.isNullOrBlank()
+    override val configured: Boolean get() = !address().isNullOrBlank()
     override val speechConfigured: Boolean get() = configured
+
+    private fun base(): String = address()?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() }
+        ?: throw BackendException("No backend address yet.")
+
+    private fun HttpRequestBuilder.authorize() {
+        token()?.takeIf { it.isNotBlank() }?.let { header(HttpHeaders.Authorization, "Bearer $it") }
+    }
+
+    /**
+     * One request, with every way it can fail turned into a [BackendException]. The body is read
+     * inside the same guard: a link lost halfway through a reply used to escape it and take the
+     * app down.
+     */
+    private suspend inline fun <reified T> post(path: String, what: String, crossinline fill: HttpRequestBuilder.() -> Unit): T {
+        val base = base()
+        val (status, text) = try {
+            val response = client.post("$base$path") { authorize(); fill() }
+            response.status.value to response.bodyAsText()
+        } catch (e: CancellationException) {
+            // The user changing their mind, not the backend being unreachable.
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Backend unreachable: ${e::class.simpleName}")
+            throw BackendException("Can't reach the Operator computer.")
+        }
+        if (status !in 200..299) throw BackendException(refusal(what, status, text))
+        return try {
+            json.decodeFromString<T>(text)
+        } catch (e: Exception) {
+            throw BackendException("$what: unreadable reply.")
+        }
+    }
+
+    private fun refusal(what: String, status: Int, body: String): String {
+        val said = runCatching { json.parseToJsonElement(body).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
+        return if (status == 401) said ?: "This phone is not paired with Operator."
+        else "$what failed ($status)${said?.let { ": $it" } ?: ""}"
+    }
 
     override suspend fun ask(
         prompt: String,
@@ -229,103 +278,13 @@ class OperatorBackendClient(private val baseUrl: String?) : OperatorBackend, Ope
         mode: String?,
         wit: String?,
         transcript: List<String>,
-    ): AskResponse {
-        val base = baseUrl?.trimEnd('/')
-            ?: throw BackendException("No backend URL configured. Set OPERATOR_BACKEND_URL in local.properties.")
-        val response = try {
-            client.post("$base/ai/respond") {
-                contentType(ContentType.Application.Json)
-                setBody(AskRequest(prompt, tier, sessionId, mode, wit, transcript))
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "Backend unreachable", e)
-            throw BackendException("Backend unreachable at $base (${e.message ?: e::class.simpleName})")
-        }
-        val text = response.bodyAsText()
-        if (response.status.value !in 200..299) {
-            val message = runCatching { json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
-            throw BackendException("Backend ${response.status.value}: ${message ?: text.take(200)}")
-        }
-        return try {
-            response.body<AskResponse>()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            throw BackendException("Unreadable backend response: ${e.message}")
-        }
-    }
+    ): AskResponse = post("/ai/respond", "Asking") { jsonBody(AskRequest(prompt, tier, sessionId, mode, wit, transcript)) }
 
-    override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?): TranscribeResponse {
-        val base = baseUrl?.trimEnd('/')
-            ?: throw BackendException("No backend URL configured. Set OPERATOR_BACKEND_URL in local.properties.")
-        val query = buildString {
-            append("?sampleRateHz=").append(sampleRateHz)
-            append("&channels=").append(channels)
-            sessionId?.let { append("&sessionId=").append(it) }
+    override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?): TranscribeResponse =
+        post("/transcribe?sampleRateHz=$sampleRateHz&channels=$channels${sessionId?.let { "&sessionId=$it" } ?: ""}", "Transcription") {
+            contentType(ContentType.Application.OctetStream)
+            setBody(pcm)
         }
-        val response = try {
-            client.post("$base/transcribe$query") {
-                contentType(ContentType.Application.OctetStream)
-                setBody(pcm)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "Backend unreachable", e)
-            throw BackendException("Backend unreachable at $base (${e.message ?: e::class.simpleName})")
-        }
-        val text = response.bodyAsText()
-        if (response.status.value !in 200..299) {
-            val message = runCatching { json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
-            throw BackendException("Transcription ${response.status.value}: ${message ?: text.take(200)}")
-        }
-        return try {
-            response.body<TranscribeResponse>()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            throw BackendException("Unreadable transcription response: ${e.message}")
-        }
-    }
-
-    override suspend fun openSpeech(text: String): SpeechAudioStream {
-        val base = baseUrl?.trimEnd('/')
-            ?: throw BackendException("No backend URL configured. Set OPERATOR_BACKEND_URL in local.properties.")
-        val response = try {
-            client.post("$base/tts/synthesize") {
-                contentType(ContentType.Application.Json)
-                setBody(SynthesizeRequest(text))
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "Speech backend unreachable", e)
-            throw BackendException("Backend unreachable at $base (${e.message ?: e::class.simpleName})")
-        }
-        if (response.status.value !in 200..299) {
-            val body = response.bodyAsText()
-            val message = runCatching { json.parseToJsonElement(body).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
-            throw BackendException("Backend ${response.status.value}: ${message ?: body.take(200)}")
-        }
-        val channel = response.bodyAsChannel()
-        val sampleRate = response.headers["X-Operator-Sample-Rate"]?.toIntOrNull()
-            ?: run {
-                channel.cancel()
-                throw BackendException("Speech response did not include a valid sample rate")
-            }
-        val channels = response.headers["X-Operator-Channels"]?.toIntOrNull()
-            ?: run {
-                channel.cancel()
-                throw BackendException("Speech response did not include a valid channel count")
-            }
-        if (sampleRate !in 8_000..48_000 || channels != 1) {
-            channel.cancel()
-            throw BackendException("Unsupported speech format: ${sampleRate}Hz, $channels channel(s)")
-        }
-        return BackendSpeechAudioStream(channel, sampleRate, channels)
-    }
 
     override suspend fun decide(
         trigger: String,
@@ -336,32 +295,8 @@ class OperatorBackendClient(private val baseUrl: String?) : OperatorBackend, Ope
         muted: Boolean,
         sessionId: String?,
         question: String?,
-    ): DecideResponse {
-        val base = baseUrl?.trimEnd('/')
-            ?: throw BackendException("No backend URL configured. Set OPERATOR_BACKEND_URL in local.properties.")
-        val response = try {
-            client.post("$base/decide") {
-                contentType(ContentType.Application.Json)
-                setBody(DecideRequest(trigger, transcript, mode, wit, recentComments, muted, sessionId, question))
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "Backend unreachable", e)
-            throw BackendException("Backend unreachable at $base (${e.message ?: e::class.simpleName})")
-        }
-        val text = response.bodyAsText()
-        if (response.status.value !in 200..299) {
-            val message = runCatching { json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
-            throw BackendException("Decision ${response.status.value}: ${message ?: text.take(200)}")
-        }
-        return try {
-            response.body<DecideResponse>()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            throw BackendException("Unreadable decision response: ${e.message}")
-        }
+    ): DecideResponse = post("/decide", "Deciding") {
+        jsonBody(DecideRequest(trigger, transcript, mode, wit, recentComments, muted, sessionId, question))
     }
 
     override suspend fun sendFeedback(
@@ -372,37 +307,62 @@ class OperatorBackendClient(private val baseUrl: String?) : OperatorBackend, Ope
         relevance: Float,
         category: String?,
         sessionId: String?,
-    ): FeedbackResponse {
-        val base = baseUrl?.trimEnd('/')
-            ?: throw BackendException("No backend URL configured. Set OPERATOR_BACKEND_URL in local.properties.")
-        val response = try {
-            client.post("$base/feedback") {
-                contentType(ContentType.Application.Json)
-                setBody(FeedbackRequest(comment, verdict, trigger, confidence, relevance, category, sessionId))
+    ): FeedbackResponse = post("/feedback", "Feedback") {
+        jsonBody(FeedbackRequest(comment, verdict, trigger, confidence, relevance, category, sessionId))
+    }
+
+    /**
+     * Opens the voice stream and returns as soon as it starts.
+     *
+     * The response is held open by a coroutine of its own because the client keeps a body streaming
+     * only inside `execute`; outside it, the whole reply is downloaded before the first byte is
+     * handed over, and every answer waited for its last word to be synthesised.
+     */
+    override suspend fun openSpeech(text: String): SpeechAudioStream {
+        val base = base()
+        val opened = CompletableDeferred<SpeechAudioStream>()
+        val finished = CompletableDeferred<Unit>()
+        val holder = streams.launch {
+            try {
+                client.preparePost("$base/tts/synthesize") { authorize(); jsonBody(SynthesizeRequest(text)) }.execute { response ->
+                    if (response.status.value !in 200..299) {
+                        throw BackendException(refusal("Speaking", response.status.value, response.bodyAsText()))
+                    }
+                    val sampleRate = response.headers["X-Operator-Sample-Rate"]?.toIntOrNull()
+                    val channels = response.headers["X-Operator-Channels"]?.toIntOrNull()
+                    if (sampleRate == null || sampleRate !in 8_000..48_000 || channels != 1) {
+                        throw BackendException("Speaking: unsupported audio ($sampleRate Hz, $channels channels)")
+                    }
+                    opened.complete(BackendSpeechAudioStream(response.bodyAsChannel(), sampleRate, channels) { finished.complete(Unit) })
+                    finished.await()
+                }
+            } catch (e: CancellationException) {
+                opened.completeExceptionally(BackendException("Speaking was stopped."))
+                throw e
+            } catch (e: BackendException) {
+                opened.completeExceptionally(e)
+            } catch (e: Exception) {
+                Log.w(TAG, "Speech backend unreachable: ${e::class.simpleName}")
+                opened.completeExceptionally(BackendException("Can't reach the Operator computer."))
             }
-        } catch (e: CancellationException) {
-            // Rethrown rather than reported as a network fault, per 0969620: a cancelled request
-            // is the user changing their mind, not the backend being unreachable.
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "Backend unreachable", e)
-            throw BackendException("Backend unreachable at $base (${e.message ?: e::class.simpleName})")
         }
-        val text = response.bodyAsText()
-        if (response.status.value !in 200..299) {
-            val message = runCatching { json.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
-            throw BackendException("Feedback ${response.status.value}: ${message ?: text.take(200)}")
-        }
-        return try {
-            response.body<FeedbackResponse>()
-        } catch (e: CancellationException) {
+        try {
+            return opened.await()
+        } catch (e: Throwable) {
+            holder.cancel()
             throw e
-        } catch (e: Exception) {
-            throw BackendException("Unreadable feedback response: ${e.message}")
         }
     }
 
-    override fun close() { runCatching { client.close() } }
+    private inline fun <reified T> HttpRequestBuilder.jsonBody(body: T) {
+        contentType(ContentType.Application.Json)
+        setBody(body)
+    }
+
+    override fun close() {
+        streams.cancel()
+        runCatching { client.close() }
+    }
 
     private companion object {
         const val TAG = "OperatorBackendClient"
@@ -416,7 +376,11 @@ private class BackendSpeechAudioStream(
     private val channel: ByteReadChannel,
     override val sampleRateHz: Int,
     override val channels: Int,
+    private val onClose: () -> Unit,
 ) : SpeechAudioStream {
     override suspend fun read(buffer: ByteArray): Int = channel.readAvailable(buffer, 0, buffer.size)
-    override fun close() = channel.cancel()
+    override fun close() {
+        channel.cancel()
+        onClose()
+    }
 }

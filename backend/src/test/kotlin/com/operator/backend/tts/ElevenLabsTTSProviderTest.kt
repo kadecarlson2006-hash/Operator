@@ -1,5 +1,6 @@
 package com.operator.backend.tts
 
+import io.ktor.utils.io.writeFully
 import com.operator.core.tts.TTSRequest
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -65,6 +66,20 @@ class ElevenLabsTTSProviderTest {
         assertEquals(429, error.status)
         assertTrue(error.retryable)
         assertFailsWith<IllegalStateException> { provider.open(TTSRequest("hello", null, "model")) }
+        provider.close()
+    }
+
+    @Test
+    fun `the voice starts before the provider has finished speaking`() = kotlinx.coroutines.runBlocking {
+        val audio = io.ktor.utils.io.ByteChannel(autoFlush = true)
+        val engine = io.ktor.client.engine.mock.MockEngine { respond(audio, HttpStatusCode.OK) }
+        val provider = ElevenLabsTTSProvider("key", engine = engine)
+        audio.writeFully(ByteArray(4) { 1 })
+        val read = kotlinx.coroutines.withTimeout(5_000) {
+            val stream = provider.open(TTSRequest("Hello", "voice", "model"))
+            stream.read(ByteArray(16)).also { stream.close() }
+        }
+        assertEquals(4, read)
         provider.close()
     }
 }

@@ -1,5 +1,6 @@
 package com.operator.backend.tts
 
+import com.operator.backend.ai.ProviderError
 import com.operator.core.tts.TTSAudioStream
 import com.operator.core.tts.TTSProvider
 import com.operator.core.tts.TTSRequest
@@ -8,9 +9,10 @@ import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.header
-import io.ktor.client.request.post
+import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
@@ -24,6 +26,13 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.Closeable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 
 class TTSProviderException(message: String, val status: Int? = null, val retryable: Boolean = false) : RuntimeException(message)
@@ -50,6 +59,7 @@ class ElevenLabsTTSProvider(
         expectSuccess = false
         install(ContentNegotiation) { json(json) }
     }
+    private val streams = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val active = ConcurrentHashMap.newKeySet<ElevenLabsAudioStream>()
 
     override suspend fun open(request: TTSRequest): TTSAudioStream {
@@ -58,30 +68,54 @@ class ElevenLabsTTSProvider(
             ?: throw IllegalStateException("ElevenLabs voice ID is not configured")
         val modelId = request.modelId?.takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("ElevenLabs model ID is not configured")
-        val response = try {
-            client.post("$baseUrl/text-to-speech/${voiceId.encodeURLPathPart()}/stream?output_format=$OUTPUT_FORMAT") {
-                header("xi-api-key", apiKey)
-                contentType(ContentType.Application.Json)
-                setBody(ElevenLabsRequest(request.text, modelId))
+        // Held open by a coroutine of its own: the client streams a body only inside `execute`, and
+        // outside it waited for the whole reply to be synthesised before the first byte.
+        val opened = CompletableDeferred<TTSAudioStream>()
+        val finished = CompletableDeferred<Unit>()
+        val holder = streams.launch {
+            try {
+                client.preparePost("$baseUrl/text-to-speech/${voiceId.encodeURLPathPart()}/stream?output_format=$OUTPUT_FORMAT") {
+                    header("xi-api-key", apiKey)
+                    contentType(ContentType.Application.Json)
+                    setBody(ElevenLabsRequest(request.text, modelId))
+                }.execute { response ->
+                    if (response.status.value !in 200..299) throw refusal(response)
+                    opened.complete(
+                        ElevenLabsAudioStream(response.bodyAsChannel()) {
+                            active.remove(it)
+                            finished.complete(Unit)
+                        }.also(active::add),
+                    )
+                    finished.await()
+                }
+            } catch (e: CancellationException) {
+                opened.completeExceptionally(TTSProviderException("Speech was cancelled"))
+                throw e
+            } catch (e: TTSProviderException) {
+                opened.completeExceptionally(e)
+            } catch (e: Exception) {
+                opened.completeExceptionally(TTSProviderException("ElevenLabs request failed: ${e::class.simpleName}", retryable = true))
             }
-        } catch (e: Exception) {
-            throw TTSProviderException("ElevenLabs request failed: ${e.message ?: e::class.simpleName}", retryable = true)
         }
-        if (response.status.value !in 200..299) {
-            val body = response.bodyAsText()
-            throw TTSProviderException(
-                "ElevenLabs ${response.status.value}: ${body.take(300).ifBlank { response.status.description }}",
-                status = response.status.value,
-                retryable = response.status == HttpStatusCode.TooManyRequests || response.status.value >= 500,
-            )
+        try {
+            return opened.await()
+        } catch (e: Throwable) {
+            holder.cancel()
+            throw e
         }
-        return ElevenLabsAudioStream(response.bodyAsChannel()) { active.remove(it) }.also(active::add)
     }
+
+    private suspend fun refusal(response: HttpResponse) = TTSProviderException(
+        "ElevenLabs ${response.status.value}: ${ProviderError.describe(response.bodyAsText()) ?: response.status.description}",
+        status = response.status.value,
+        retryable = response.status == HttpStatusCode.TooManyRequests || response.status.value >= 500,
+    )
 
     override fun cancel() = active.toList().forEach(ElevenLabsAudioStream::close)
 
     override fun close() {
         cancel()
+        streams.cancel()
         client.close()
     }
 

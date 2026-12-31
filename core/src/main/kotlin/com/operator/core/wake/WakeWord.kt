@@ -28,7 +28,7 @@ object WakeWord {
      */
     private val OPENERS = setOf(
         "hey", "hi", "hello", "yo", "ok", "okay", "alright", "right", "excuse", "me", "please",
-        "um", "uh", "er", "ah", "oh", "so", "and", "but", "now", "well", "actually", "thanks",
+        "um", "uh", "er", "ah", "oh", "so", "and", "but", "now", "well", "actually", "there",
     )
     private const val MAX_OPENERS = 3
 
@@ -40,6 +40,9 @@ object WakeWord {
      * before ": ", which threw away the address in "Operator, remind me: call the vet".
      */
     private val SPEAKER_PREFIX = Regex("^\\s*(\\p{L}+):\\s+")
+
+    /** "Thanks, Operator." closes an exchange; replying to it would be one remark too many. */
+    private val THANKS = Regex("""(ok(ay)?,? )?(many )?(thanks|thank you|cheers)( so much| very much| a lot| again)?""", RegexOption.IGNORE_CASE)
 
     private val WORD = Regex("[\\p{L}\\p{N}']+")
     private val SENTENCE_BREAK = Regex("(?<=[.!?…])\\s+")
@@ -91,7 +94,7 @@ object WakeWord {
         val before = last.substring(0, closing.range.first).trimEnd()
         if (!before.endsWith(",")) return null
         val asked = before.trimEnd(',', ' ')
-        return if (asked.isBlank()) null else Address(asked + last.substring(closing.range.last + 1).trim())
+        return if (asked.isBlank() || THANKS.matches(asked)) null else Address(asked + last.substring(closing.range.last + 1).trim())
     }
 
     /** Index just past the name when the sentence opens with it, allowing [OPENERS] in front. */

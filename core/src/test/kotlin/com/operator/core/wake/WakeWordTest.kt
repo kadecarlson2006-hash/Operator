@@ -134,4 +134,12 @@ class WakeWordTest {
         assertFalse(WakeWord.isBareAddress("Operator, what time is it"))
         assertFalse(WakeWord.isBareAddress("hey there"))
     }
+
+    @Test
+    fun `every greeting in the review counts, and thanks or talk about operators does not`() {
+        listOf("Hey there Operator, what time is it", "Excuse me Operator, what time is it", "So, hey Operator, what time is it",
+            "Hey, hey Operator, what time is it", "What's the weather, Operator?").forEach { assertTrue(WakeWord.isAddressed(it), it) }
+        listOf("The operator said hello", "An operator will call you back", "Operators are standing by",
+            "Phone operator jobs are disappearing", "Thanks Operator", "Thanks, Operator.").forEach { assertFalse(WakeWord.isAddressed(it), it) }
+    }
 }

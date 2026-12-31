@@ -15,6 +15,16 @@ import androidx.core.app.NotificationCompat
 import com.operator.app.MainActivity
 import com.operator.app.OperatorApplication
 import com.operator.app.R
+import com.operator.app.di.OperatorContainer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /**
  * Keeps listening alive when the app is not in front (Milestone 11).
@@ -35,12 +45,26 @@ import com.operator.app.R
  */
 class TranscriptionService : Service() {
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var watching: Job? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
                 stopListening()
+                return START_NOT_STICKY
+            }
+            ACTION_UNMUTE -> {
+                (application as? OperatorApplication)?.container?.stateManager?.unmute()
+                return START_STICKY
+            }
+            null -> {
+                // Android ended the process and is putting the service back. A microphone may not
+                // be opened from the background, and trying crashes, so say so and offer the way back.
+                offerToResume()
+                stopSelf()
                 return START_NOT_STICKY
             }
         }
@@ -52,7 +76,15 @@ class TranscriptionService : Service() {
             return START_NOT_STICKY
         }
 
-        startInForeground()
+        try {
+            startInForeground()
+        } catch (e: RuntimeException) {
+            // Refused: started from the background, or the microphone permission was taken away.
+            Log.w(TAG, "Could not hold the foreground: ${e::class.simpleName}")
+            offerToResume()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         // Milestone 10 owns whether the microphone may be taken at all — it refuses while
         // Operator is speaking, muted, or OFF. Holding the foreground with no microphone would be
         // a notification that lies, so if the coordinator says no, this service stands down.
@@ -62,10 +94,39 @@ class TranscriptionService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        watch(container)
         return START_STICKY
     }
 
+    /** Keeps the notification truthful, and ends with the session however the session ends. */
+    private fun watch(container: OperatorContainer) {
+        if (watching?.isActive == true) return
+        watching = scope.launch {
+            launch {
+                container.stateManager.state.map { it.muted || !it.isProcessing }.distinctUntilChanged().collect { silenced ->
+                    getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, buildNotification(silenced))
+                }
+            }
+            container.glassesAudio.session.first { !it }
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
+    }
+
+    private fun offerToResume() {
+        createChannel()
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_listening)
+            .setContentTitle("Operator stopped listening")
+            .setContentText("Tap to open it and start again.")
+            .setAutoCancel(true)
+            .setContentIntent(openApp())
+            .build()
+        getSystemService(NotificationManager::class.java)?.notify(RESUME_NOTIFICATION_ID, notification)
+    }
+
     override fun onDestroy() {
+        scope.cancel()
         // Whatever ends the service ends the microphone: the notification going away and capture
         // continuing would be the dishonest combination. Through the coordinator, so a pending
         // auto-resume after speech is revoked rather than reopening the microphone behind us.
@@ -81,7 +142,8 @@ class TranscriptionService : Service() {
 
     private fun startInForeground() {
         createChannel()
-        val notification = buildNotification()
+        getSystemService(NotificationManager::class.java)?.cancel(RESUME_NOTIFICATION_ID)
+        val notification = buildNotification(silenced = false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } else {
@@ -100,30 +162,33 @@ class TranscriptionService : Service() {
         )
     }
 
-    private fun buildNotification(): Notification {
-        val open = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
-        val stop = PendingIntent.getService(
-            this,
-            1,
-            Intent(this, TranscriptionService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
+    private fun openApp(): PendingIntent = PendingIntent.getActivity(
+        this,
+        0,
+        Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun command(requestCode: Int, action: String): PendingIntent = PendingIntent.getService(
+        this,
+        requestCode,
+        Intent(this, TranscriptionService::class.java).setAction(action),
+        PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun buildNotification(silenced: Boolean): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_listening)
-            .setContentTitle("Operator is listening")
+            .setContentTitle(if (silenced) "Operator is muted" else "Operator is listening")
             // Deliberately no transcript text: the notification is visible on a lock screen.
-            .setContentText("Speech is transcribed and kept in memory only.")
+            .setContentText(if (silenced) "The microphone is closed." else "Speech is transcribed and kept in memory only.")
             .setOngoing(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setContentIntent(open)
-            .addAction(0, "STOP", stop)
+            .setContentIntent(openApp())
+            .apply { if (silenced) addAction(0, "UNMUTE", command(2, ACTION_UNMUTE)) }
+            .addAction(0, "STOP", command(1, ACTION_STOP))
             .build()
     }
 
@@ -131,11 +196,14 @@ class TranscriptionService : Service() {
         private const val TAG = "TranscriptionService"
         private const val CHANNEL_ID = "operator-listening"
         private const val NOTIFICATION_ID = 1
+        private const val RESUME_NOTIFICATION_ID = 2
+        const val ACTION_START = "com.operator.app.action.START_LISTENING"
+        const val ACTION_UNMUTE = "com.operator.app.action.UNMUTE"
         const val ACTION_STOP = "com.operator.app.action.STOP_LISTENING"
 
         /** Call only from the foreground, in response to a user action. */
         fun start(context: Context) {
-            context.startForegroundService(Intent(context, TranscriptionService::class.java))
+            context.startForegroundService(Intent(context, TranscriptionService::class.java).setAction(ACTION_START))
         }
 
         fun stop(context: Context) {

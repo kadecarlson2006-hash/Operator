@@ -1,35 +1,39 @@
 package com.operator.app.di
 
 import android.app.Application
+import android.util.Log
+import com.operator.app.BuildConfig
 import com.operator.app.audio.AndroidAudioPlayer
 import com.operator.app.audio.AndroidAudioRecorder
+import com.operator.app.audio.AndroidStreamingSpeechPlayer
 import com.operator.app.audio.AudioRouteMonitor
 import com.operator.app.audio.AudioSubsystemReporter
-import com.operator.app.audio.AndroidStreamingSpeechPlayer
+import com.operator.app.audio.CommunicationLink
+import com.operator.app.audio.ContinuousMicrophone
+import com.operator.app.audio.CuePlayer
+import com.operator.app.audio.GlassesAudioCoordinator
 import com.operator.app.backend.AskOperatorController
 import com.operator.app.backend.OperatorBackendClient
 import com.operator.app.backend.SpeechController
 import com.operator.app.backend.SpeechPhase
-import com.operator.app.audio.CuePlayer
-import com.operator.core.conversation.ConversationTracker
-import com.operator.core.conversation.Turn
-import com.operator.app.audio.CommunicationLink
-import com.operator.app.audio.ContinuousMicrophone
-import com.operator.app.audio.GlassesAudioCoordinator
-import com.operator.app.decision.AmbientDecider
-import com.operator.app.decision.DecisionController
-import com.operator.app.transcription.ListenController
-import com.operator.core.transcription.RollingTranscript
 import com.operator.app.bluetooth.BluetoothStatusMonitor
 import com.operator.app.config.BuildConfigLoader
+import com.operator.app.decision.AmbientDecider
+import com.operator.app.decision.DecisionController
 import com.operator.app.glasses.GlassesProviderLoader
 import com.operator.app.glasses.GlassesSubsystemReporter
 import com.operator.app.permissions.BluetoothPermission
 import com.operator.app.permissions.MicrophonePermission
+import com.operator.app.remote.RemoteControlCoordinator
+import com.operator.app.transcription.ListenController
 import com.operator.core.audio.AudioLoopbackController
 import com.operator.core.audio.AudioPlayer
 import com.operator.core.audio.AudioRecorder
+import com.operator.core.audio.HeadsetChoice
+import com.operator.core.audio.RouteSelection
 import com.operator.core.config.OperatorConfig
+import com.operator.core.conversation.ConversationTracker
+import com.operator.core.conversation.Turn
 import com.operator.core.decision.ResponseDecisionEngine
 import com.operator.core.decision.SilentDecisionEngine
 import com.operator.core.diagnostics.RouteEventLog
@@ -37,14 +41,21 @@ import com.operator.core.glasses.GlassesProvider
 import com.operator.core.model.Subsystem
 import com.operator.core.model.SubsystemState
 import com.operator.core.model.SubsystemStatus
-import com.operator.core.state.OperatorStateManager
-import com.operator.app.remote.RemoteControlCoordinator
 import com.operator.core.remote.RemoteAction
+import com.operator.core.state.OperatorStateManager
+import com.operator.core.transcription.RollingTranscript
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -57,12 +68,19 @@ import kotlinx.coroutines.withTimeoutOrNull
  * fake for tests. Future subsystems (AI, TTS, memory, glasses, remote) are added as
  * properties on this class behind their core interfaces.
  */
+@OptIn(FlowPreview::class)
 class OperatorContainer(app: Application) {
 
     val config: OperatorConfig = BuildConfigLoader.load()
 
     /** Process-wide scope for long-lived collectors. Main-immediate so state updates hit the UI promptly. */
-    val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val appScope: CoroutineScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, e ->
+            // The last resort. One failed job must not end a session in someone's ear. The type
+            // only: a message can quote what was said.
+            Log.e("Operator", "Unhandled ${e::class.simpleName} at ${e.stackTrace.firstOrNull { "operator" in it.className }}")
+        },
+    )
 
     val stateManager = OperatorStateManager(
         initialMode = config.defaultMode,
@@ -102,8 +120,12 @@ class OperatorContainer(app: Application) {
      */
     val transcript = RollingTranscript(windowMillis = config.rollingContextSeconds * 1_000L)
 
+    /** What to listen and speak through right now: the user's pick, else the glasses, else the phone. */
+    private fun audioSelection(): RouteSelection =
+        audioRouteMonitor.routes.value.let { HeadsetChoice.resolve(loopback.state.value.selection, it.inputs, it.outputs) }
+
     /** Milestone 6: the phone's only route to the models; credentials stay on the backend. */
-    val backendClient = OperatorBackendClient(config.backendUrl)
+    val backendClient = OperatorBackendClient({ config.backendUrl }, { BuildConfig.OPERATOR_ACCESS_TOKEN })
     val ask = AskOperatorController(
         backendClient,
         appScope,
@@ -115,7 +137,7 @@ class OperatorContainer(app: Application) {
         backendClient,
         speechPlayer,
         appScope,
-        selectionSupplier = { loopback.state.value.selection },
+        selectionSupplier = ::audioSelection,
     )
 
     /** Milestone 8: open microphone, gated by voice-activity detection before anything is sent. */
@@ -132,12 +154,12 @@ class OperatorContainer(app: Application) {
         listen,
         speech,
         appScope,
-        selectionSupplier = { loopback.state.value.selection },
+        selectionSupplier = ::audioSelection,
         audioAllowed = { stateManager.current.let { !it.muted && it.isProcessing } },
     )
 
     /** Sounds for an assistant worn rather than watched. */
-    private val cues = CuePlayer(appScope, audioRouteMonitor, selectionSupplier = { loopback.state.value.selection })
+    private val cues = CuePlayer(appScope, audioRouteMonitor, selectionSupplier = ::audioSelection)
 
     /** Whether what is heard is meant for Operator: the name, the pause after it, and follow-ups. */
     private val conversation = ConversationTracker()
@@ -177,8 +199,28 @@ class OperatorContainer(app: Application) {
         },
     )
 
+    /** Whether Operator may hear and speak. Followed here, not on the screen, which may not exist. */
+    private fun onAudioAllowed(allowed: Boolean) {
+        if (allowed) {
+            glassesAudio.unmute()
+            if (volunteeringBeforeMute) ambient.setEnabled(true)
+            volunteeringBeforeMute = false
+            return
+        }
+        loopback.cancel()
+        glassesAudio.mute()
+        // Forget what was already heard: keeping it would feed prompts the conversation the user
+        // just muted.
+        transcript.clear()
+        abandonConversation()
+        volunteeringBeforeMute = ambient.state.value.enabled
+        ambient.setEnabled(false)
+    }
+
+    private var volunteeringBeforeMute = false
+
     /** Mute means forgetting the exchange too: nothing asked before it may be answered after it. */
-    fun abandonConversation() {
+    private fun abandonConversation() {
         conversation.reset()
         decision.cancelQuestion()
     }
@@ -272,6 +314,20 @@ class OperatorContainer(app: Application) {
         ambient.attend()
         // Initialise the vendor SDK at process start, like Meta's samples do in Application.onCreate.
         glasses.initialize()
+        stateManager.state
+            .map { !it.muted && it.isProcessing }
+            .distinctUntilChanged()
+            .drop(1)
+            .onEach(::onAudioAllowed)
+            .launchIn(appScope)
+        // Glasses put on, taken off or swapped mid-session: move to what is there now. Waits a
+        // moment because one connection arrives as several changes.
+        combine(audioRouteMonitor.routes, loopback.state) { _, _ -> HeadsetChoice.identity(audioSelection()) }
+            .distinctUntilChanged()
+            .drop(1)
+            .debounce(ROUTE_SETTLE_MILLIS)
+            .onEach { glassesAudio.reopen() }
+            .launchIn(appScope)
         // A selected device that disconnects must not silently keep being "selected".
         audioRouteMonitor.routes
             .onEach { loopback.onRoutesChanged(it.inputs, it.outputs) }
@@ -281,5 +337,6 @@ class OperatorContainer(app: Application) {
     private companion object {
         /** Longer than any reply Operator gives; past it, something is stuck and the answer goes anyway. */
         const val SPEECH_WAIT_MILLIS = 30_000L
+        const val ROUTE_SETTLE_MILLIS = 700L
     }
 }

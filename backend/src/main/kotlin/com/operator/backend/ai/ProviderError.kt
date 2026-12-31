@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 /**
  * What a provider said went wrong, safe to log and to show.
  *
- * Only the `error.message` field, never the rest of the body, which can quote what was asked, half
+ * Only the `error.message` field (`detail.message` at ElevenLabs), never the rest of the body, which can quote what was asked, half
  * an answer, or what a camera saw. Read loosely: the code arrives as a number or as text depending
  * on the provider, and insisting on text made every real error unreadable.
  */
@@ -16,7 +16,7 @@ internal object ProviderError {
     private val KEY_SHAPE = Regex("""\b(?:sk|pk|key|xi)[-_][A-Za-z0-9*._-]{6,}""", RegexOption.IGNORE_CASE)
 
     fun describe(body: String): String? {
-        val error = runCatching { (Json.parseToJsonElement(body) as? JsonObject)?.get("error") }.getOrNull() ?: return null
+        val error = runCatching { (Json.parseToJsonElement(body) as? JsonObject)?.let { it["error"] ?: it["detail"] } }.getOrNull() ?: return null
         val message = when (error) {
             is JsonPrimitive -> error.text()
             is JsonObject -> (error["message"] as? JsonPrimitive)?.text() ?: (error["code"] as? JsonPrimitive)?.text()

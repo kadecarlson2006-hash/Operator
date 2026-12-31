@@ -125,4 +125,14 @@ class VoiceActivityDetectorTest {
         repeat(3) { d.accept(tone(0.4f)) }
         assertTrue(d.speaking)
     }
+
+    @Test
+    fun `talking while the room is being learned does not deafen it`() {
+        val d = VoiceActivityDetector()
+        fun level(a: Float) = ShortArray(320) { i -> (kotlin.math.sin(2 * kotlin.math.PI * 300 * i / 16000.0) * a * Short.MAX_VALUE).toInt().toShort() }
+        // Syllables with gaps, from the first frame.
+        repeat(50) { n -> d.accept(level(if (n % 10 < 7) 0.3f else 0.005f)) }
+        repeat(3) { d.accept(level(0.2f)) }
+        assertTrue(d.speaking, "floor was ${d.noiseFloor}")
+    }
 }

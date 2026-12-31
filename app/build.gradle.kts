@@ -43,6 +43,12 @@ android {
 
         buildConfigField("String", "OPERATOR_DEFAULT_MODE", stringField("OPERATOR_DEFAULT_MODE", "STANDBY"))
         buildConfigField("String", "OPERATOR_DEFAULT_WIT", stringField("OPERATOR_DEFAULT_WIT", "NORMAL"))
+        // Pairs the phone with the backend on this computer (ADR-055). Made by the backend on its first
+        // start; an access token for one home server, never a provider key.
+        val pairingToken = configValue("OPERATOR_ACCESS_TOKEN").ifEmpty {
+            providers.fileContents(rootProject.layout.projectDirectory.file(".operator-token")).asText.orNull?.trim().orEmpty()
+        }
+        buildConfigField("String", "OPERATOR_ACCESS_TOKEN", "\"$pairingToken\"")
         buildConfigField("String", "OPERATOR_BACKEND_URL", stringField("OPERATOR_BACKEND_URL"))
         buildConfigField("String", "OPERATOR_FAST_MODEL_ID", stringField("OPERATOR_FAST_MODEL_ID"))
         buildConfigField("String", "OPERATOR_DEEP_MODEL_ID", stringField("OPERATOR_DEEP_MODEL_ID"))

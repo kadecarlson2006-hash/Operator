@@ -24,7 +24,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class ListenStatus(val label: String) {
     IDLE("Idle"),
@@ -54,6 +56,7 @@ data class ListenState(
     val level: Float = 0f,
     val transcripts: List<TranscriptLine> = emptyList(),
     val utterances: Int = 0,
+    val dropped: Int = 0,
     val route: String? = null,
     val error: String? = null,
 )
@@ -61,6 +64,11 @@ data class ListenState(
 interface ListeningSession {
     val listening: Boolean
     fun start(selection: RouteSelection)
+
+    /** Closes the microphone but delivers everything already heard. */
+    fun pause()
+
+    /** Closes the microphone and discards what has not been delivered. */
     fun stop()
 }
 
@@ -88,7 +96,10 @@ class ListenController(
     val state: StateFlow<ListenState> = _state.asStateFlow()
 
     private var listenJob: Job? = null
-    private var uploadJob: Job? = null
+    private val uploadJobs: MutableSet<Job> = java.util.concurrent.CopyOnWriteArraySet()
+
+    /** Utterances lost because the network could not keep up. Shown, because silence hid it. */
+    private fun countDropped() = _state.update { it.copy(dropped = it.dropped + 1) }
 
     /**
      * Utterances waiting to be transcribed. Bounded, and the oldest is dropped under pressure:
@@ -114,11 +125,15 @@ class ListenController(
             _state.update { it.copy(status = ListenStatus.ERROR, error = "No backend URL configured. Set OPERATOR_BACKEND_URL in local.properties.") }
             return
         }
-        val channel = Channel<Utterance>(capacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+        val session = Capture()
+        capture = session
+        val channel = Channel<Utterance>(capacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST) { countDropped() }
         queue = channel
         _state.update { it.copy(status = ListenStatus.CALIBRATING, listening = true, error = null) }
 
-        uploadJob = scope.launch {
+        // What was heard before a pause is delivered before what comes after it.
+        val earlier = uploadJobs.toList()
+        val uploads = scope.launch {
             // Several uploads at once, delivered in the order spoken. One at a time, a single
             // stalled transcription held up everything behind it: live, a minute of talking lost
             // three utterances off the end of this queue while one request hung for 15 s. In
@@ -126,13 +141,18 @@ class ListenController(
             // reads the last line as the latest thing said.
             val permits = Semaphore(MAX_UPLOADS_IN_FLIGHT)
             val inOrder = Channel<Pair<Utterance, Deferred<Result<TranscribeResponse>>>>(capacity = MAX_UPLOADS_IN_FLIGHT)
-            launch { for ((utterance, result) in inOrder) deliver(utterance, result.await()) }
+            launch {
+                earlier.joinAll()
+                for ((utterance, result) in inOrder) deliver(utterance, result.await())
+            }
             for (utterance in channel) {
                 permits.acquire()
                 inOrder.send(utterance to async { try { upload(utterance) } finally { permits.release() } })
             }
             inOrder.close()
         }
+        uploadJobs += uploads
+        uploads.invokeOnCompletion { uploadJobs -= uploads }
 
         listenJob = scope.launch {
             // Passed explicitly rather than inherited: this is the one place that knows the frame
@@ -181,7 +201,9 @@ class ListenController(
                 _state.update { it.copy(status = ListenStatus.ERROR, listening = false, error = e.message ?: e::class.simpleName) }
             } finally {
                 if (!detector.calibrating) room = LearnedRoom(selection, detector.noiseFloor, clock())
-                // Anything still being spoken when we stop is not uploaded: the user asked us to stop.
+                // On a pause, whoever was mid-sentence is still heard. On a stop they are not: the
+                // uploads are already cancelled, because the user asked for exactly that.
+                if (session.keepTail) segmenter.flush()?.let { channel.trySend(Utterance(it, clock())) }
                 segmenter.reset()
                 channel.close()
             }
@@ -213,13 +235,18 @@ class ListenController(
         }
     }
 
-    /** Stops immediately. In-flight audio is discarded rather than uploaded after the fact. */
-    override fun stop() {
+    /** One opening of the microphone. Its own object because the next can begin before this one has wound up. */
+    private class Capture { var keepTail = false }
+    private var capture: Capture? = null
+
+    override fun pause() {
+        capture?.keepTail = true
+        closeMicrophone()
+    }
+
+    private fun closeMicrophone() {
         listenJob?.cancel()
         listenJob = null
-        uploadJob?.cancel()
-        uploadJob = null
-        queue?.close()
         queue = null
         _state.update {
             it.copy(
@@ -228,6 +255,16 @@ class ListenController(
                 level = 0f,
             )
         }
+    }
+
+    /** Stops immediately. In-flight audio is discarded rather than uploaded after the fact. */
+    override fun stop() {
+        capture?.keepTail = false
+        // Every one, including those still delivering from before a pause: nothing said before a
+        // mute may arrive after it.
+        uploadJobs.toList().forEach { it.cancel() }
+        queue?.cancel()
+        closeMicrophone()
     }
 
     /**
@@ -244,18 +281,21 @@ class ListenController(
     private suspend fun upload(utterance: Utterance): Result<TranscribeResponse> {
         _state.update { it.copy(status = ListenStatus.TRANSCRIBING) }
         return try {
-            Result.success(
+            // Capped because lines are delivered in order: past this, everything said since is being
+            // held up by one request that is not coming back.
+            withTimeoutOrNull(UPLOAD_TIMEOUT_MILLIS) {
                 backend.transcribe(
                     pcm = utterance.clip.samples.toLittleEndianBytes(),
                     sampleRateHz = utterance.clip.sampleRateHz,
                     channels = utterance.clip.channels,
                     sessionId = sessionId,
-                ),
-            )
+                )
+            }?.let { Result.success(it) } ?: Result.failure(BackendException("That took too long to write down."))
         } catch (e: CancellationException) {
             throw e
-        } catch (e: BackendException) {
-            Result.failure(e)
+        } catch (e: Exception) {
+            // Anything at all: one bad reply must not end the uploads while the microphone stays open.
+            Result.failure(if (e is BackendException) e else BackendException("Transcription failed."))
         }
     }
 
@@ -343,6 +383,9 @@ class ListenController(
 
         /** Uploads allowed at once. Bounded because each holds an utterance's audio in memory. */
         const val MAX_UPLOADS_IN_FLIGHT = 3
+
+        /** Room for the backend's own two attempts of 6 s. */
+        const val UPLOAD_TIMEOUT_MILLIS = 13_000L
     }
 }
 

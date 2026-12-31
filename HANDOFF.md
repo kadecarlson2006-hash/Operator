@@ -476,3 +476,10 @@ without Docker (`PostgresMemoryStoreTest`, Testcontainers). This PC now has the 
 
 Docker is not installed on the test machine, so the memory store is in-memory and does not survive
 a restart. Every retrieval test above still ran correctly; only persistence is missing.
+
+## Pairing the phone (ADR-055, new)
+
+The backend refuses any device without the access token. **Order matters:** start the backend once (it
+writes `.operator-token` beside `.env`), then build and install the app from the same folder. An app
+installed before that, or from another folder, shows "This phone is not paired with Operator"; build
+and install it again. Scripts run on the same PC need no token.
