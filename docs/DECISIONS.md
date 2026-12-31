@@ -762,3 +762,18 @@ A direct question is never met with silence. ADR-009's silence is for a room tha
 someone who asked, it looks broken. Mute and OFF remain silent.
 
 The windows and the 1.5 s joining pause are estimates, not measurements.
+
+## ADR-055: The phone is paired by installing it
+
+**Status:** Accepted (2026-12-31)
+
+Every backend route but a minimal `/health` needs a shared token. The backend makes one on first
+start and keeps it in `.operator-token` beside `.env` (git-ignored); the app build reads the same
+file, so installing from that computer pairs the phone with nothing to copy. A program on the same
+machine needs no token, so the scripts still work; a request with an `Origin` header, or addressed
+to any name but localhost, is not treated as local, because a web page open in that machine's
+browser is also "this machine".
+
+This is an access token for one home backend, not a provider key, and those still never enter the
+app (ADR-005). Traffic is still plain HTTP on the home network. Using Operator away from home needs
+an encrypted path first.

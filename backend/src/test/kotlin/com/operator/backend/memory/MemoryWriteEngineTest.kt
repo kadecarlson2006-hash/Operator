@@ -68,7 +68,7 @@ class MemoryWriteEngineTest {
         assertEquals(first.memory.id, second.memory.id)
         assertEquals(0.95f, second.memory.confidence, "reaffirmation restores confidence")
         assertEquals(1, store.count(DEFAULT_USER_ID), "no duplicate row")
-        assertEquals("Already noted, sir.", second.confirmation)
+        assertEquals("I had that already.", second.confirmation)
     }
 
     @Test
@@ -101,5 +101,15 @@ class MemoryWriteEngineTest {
         assertFalse(result.embedded)
         assertNotNull(store.get(DEFAULT_USER_ID, java.util.UUID.fromString(result.memory.id)))
         assertEquals(1, store.count(DEFAULT_USER_ID))
+    }
+
+    @Test
+    fun `reminiscing is not a command`() {
+        val e = MemoryWriteEngine(InMemoryMemoryStore(), com.operator.backend.ai.NoEmbeddingProvider)
+        listOf("Remember when we went to Paris?", "remember when we went to Paris", "Remembering names is hard", "remember what I said").forEach {
+            kotlin.test.assertNull(e.detect(it), it)
+        }
+        assertEquals("The gate sticks when it rains", e.detect("Hey Operator, remember that the gate sticks when it rains")?.content)
+        assertEquals("When it rains the gate sticks", e.detect("remember that when it rains the gate sticks")?.content)
     }
 }

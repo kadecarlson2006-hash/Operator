@@ -540,4 +540,19 @@ class InvitedSearchTest {
         engineWith(sent).decide(ask("operator tell me a joke"))
         assertFalse(searchedIn(sent.single()), "a joke's follow-up needs no search")
     }
+
+    @Test
+    fun `the model always knows the time`(): Unit = runBlocking {
+        val sent = mutableListOf<String>()
+        engineWith(sent).decide(spoken("Someone: operator what time is it"))
+        assertTrue(Regex("It is \\w+day, ").containsMatchIn(userMessage(sent.single())), userMessage(sent.single()))
+    }
+
+    @Test
+    fun `an answer cut off after the words still speaks them, and thinking aloud does not`(): Unit = runBlocking {
+        suspend fun answer(reply: String) = engineReplying(reply).decide(spoken("Someone: operator what's the capital of France"))
+        kotlin.test.assertEquals("It's \"Paris\".", answer("""{"shouldSpeak":true,"response":"It's \"Paris\".","conf""").response)
+        kotlin.test.assertEquals("Paris.", answer("""{"shouldSpeak":true,"category":"DIRECT_REQUEST","urgency":null,"response":"Paris."}""").response)
+        assertFalse(answer("The user is asking about France. I should respond with JSON.").shouldSpeak)
+    }
 }

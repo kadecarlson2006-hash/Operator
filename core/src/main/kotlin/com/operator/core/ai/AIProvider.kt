@@ -19,6 +19,8 @@ data class AIRequest(
      * model left to think freely can spend the whole budget and return nothing.
      */
     val reasoningEffort: String? = null,
+    /** Lower is more predictable. Null uses the provider's default. */
+    val temperature: Double? = null,
 )
 
 data class AIResponse(

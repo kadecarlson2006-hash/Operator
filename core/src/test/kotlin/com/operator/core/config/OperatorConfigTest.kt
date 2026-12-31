@@ -106,4 +106,12 @@ class OperatorConfigTest {
         assertEquals(listOf("a/one", "b/two"), fallbacks(" a/one , ,b/two "))
         assertEquals(emptyList(), fallbacks(""))
     }
+
+    @Test
+    fun `a privacy switch is never silently ignored`() {
+        fun zdr(v: String) = OperatorConfig.fromMap(mapOf(OperatorConfig.Keys.ZERO_DATA_RETENTION to v)).zeroDataRetention
+        listOf("true", "1", "yes", "ON").forEach { assertTrue(zdr(it), it) }
+        assertFalse(zdr("no"))
+        assertFailsWith<IllegalArgumentException> { zdr("enabled please") }
+    }
 }

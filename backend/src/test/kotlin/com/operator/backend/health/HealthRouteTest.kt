@@ -5,7 +5,7 @@ import com.operator.backend.config.BackendConfig
 import com.operator.backend.db.DatabaseGateway
 import com.operator.backend.db.DatabaseHealth
 import com.operator.backend.memory.InMemoryMemoryStore
-import com.operator.backend.operatorModule
+import com.operator.backend.openModule
 import com.operator.backend.providers.ProviderRegistry
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
@@ -31,7 +31,7 @@ class HealthRouteTest {
 
     @Test
     fun `healthy database reports ok with 200`() = testApplication {
-        application { operatorModule(deps(DatabaseHealth(configured = true, reachable = true, pgvector = "0.8.6", migrationsApplied = 1, serverVersion = "17.2"))) }
+        application { openModule(deps(DatabaseHealth(configured = true, reachable = true, pgvector = "0.8.6", migrationsApplied = 1, serverVersion = "17.2"))) }
         val response = client.get("/health")
         assertEquals(HttpStatusCode.OK, response.status)
         val json = Json.parseToJsonElement(response.bodyAsText()).jsonObject
@@ -44,21 +44,21 @@ class HealthRouteTest {
     @Test
     fun `missing database degrades with 503 but still describes everything`() = testApplication {
         val config = BackendConfig.fromMap(mapOf(BackendConfig.Keys.OPENROUTER_API_KEY to "sk-or-v1-secretsecretsecret"))
-        application { operatorModule(deps(DatabaseHealth(configured = false, reachable = false, error = "DATABASE_URL not set"), config)) }
+        application { openModule(deps(DatabaseHealth(configured = false, reachable = false, error = "DATABASE_URL not set"), config)) }
         val response = client.get("/health")
         assertEquals(HttpStatusCode.ServiceUnavailable, response.status)
         val body = response.bodyAsText()
         val json = Json.parseToJsonElement(body).jsonObject
         assertEquals("degraded", json["status"]!!.jsonPrimitive.content)
         assertEquals("DATABASE_URL not set", json["database"]!!.jsonObject["error"]!!.jsonPrimitive.content)
-        assertEquals("set (…cret)", json["config"]!!.jsonObject["openRouterApiKey"]!!.jsonPrimitive.content)
+        assertEquals("set", json["config"]!!.jsonObject["openRouterApiKey"]!!.jsonPrimitive.content)
         assertFalse(body.contains("secretsecret"), "raw secret must never be in the response")
         assertNull(json["config"]!!.jsonObject["databaseUrl"]!!.jsonPrimitive.contentOrNull())
     }
 
     @Test
     fun `root lists the health endpoint`() = testApplication {
-        application { operatorModule(deps(DatabaseHealth(configured = true, reachable = true))) }
+        application { openModule(deps(DatabaseHealth(configured = true, reachable = true))) }
         val response = client.get("/")
         assertEquals(HttpStatusCode.OK, response.status)
         assertEquals("/health", Json.parseToJsonElement(response.bodyAsText()).jsonObject["health"]!!.jsonPrimitive.content)

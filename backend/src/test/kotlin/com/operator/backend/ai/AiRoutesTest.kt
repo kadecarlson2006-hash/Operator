@@ -5,7 +5,7 @@ import com.operator.backend.config.BackendConfig
 import com.operator.backend.db.DatabaseGateway
 import com.operator.backend.db.DatabaseHealth
 import com.operator.backend.memory.InMemoryMemoryStore
-import com.operator.backend.operatorModule
+import com.operator.backend.openModule
 import com.operator.backend.providers.ProviderRegistry
 import com.operator.backend.usage.UsageTracker
 import com.operator.core.ai.AIProvider
@@ -52,7 +52,7 @@ class AiRoutesTest {
     private fun ApplicationTestBuilder.setup(ai: AIProvider, config: BackendConfig = BackendConfig(operator = OperatorConfig(fastModelId = "v/fast", deepModelId = "v/deep"))): UsageTracker {
         val usage = UsageTracker()
         val deps = BackendDependencies(config, OkDb, ProviderRegistry(config), InMemoryMemoryStore(), usage, PromptLibrary(promptDir()), ai)
-        application { operatorModule(deps) }
+        application { openModule(deps) }
         return usage
     }
 

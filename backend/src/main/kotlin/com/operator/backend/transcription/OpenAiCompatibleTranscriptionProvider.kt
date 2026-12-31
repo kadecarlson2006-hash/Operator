@@ -1,6 +1,7 @@
 package com.operator.backend.transcription
 
 import com.operator.backend.ai.AIProviderException
+import com.operator.backend.ai.ProviderError
 import com.operator.core.audio.PcmClip
 import com.operator.core.audio.WavEncoder
 import com.operator.core.transcription.Transcript
@@ -62,25 +63,20 @@ class OpenAiCompatibleTranscriptionProvider(
 
         val body = response.bodyAsText()
         if (response.status.value !in 200..299) {
-            val message = runCatching {
-                json.decodeFromString(TranscriptionErrorEnvelope.serializer(), body).error?.message
-            }.getOrNull()
             throw AIProviderException(
-                "Transcription ${response.status.value}: ${message ?: body.take(200)}",
+                "Transcription ${response.status.value}: ${ProviderError.describe(body) ?: response.status.description}",
                 status = response.status.value,
                 retryable = response.status.value >= 500 || response.status.value == 429,
             )
         }
 
         // Some gateways answer 200 with an error envelope; treat that as the failure it is.
-        runCatching { json.decodeFromString(TranscriptionErrorEnvelope.serializer(), body).error }
-            .getOrNull()
-            ?.let { throw AIProviderException("Transcription failed: ${it.message ?: it.code ?: "unknown error"}") }
+        ProviderError.describe(body)?.let { throw AIProviderException("Transcription failed: $it") }
 
         val parsed = try {
             json.decodeFromString(TranscriptionResponse.serializer(), body)
         } catch (e: Exception) {
-            throw AIProviderException("Unreadable transcription response: ${e.message}")
+            throw AIProviderException("Unreadable transcription response")
         }
 
         // An empty transcript is a legitimate outcome, not a failure: the gate can open on a door
@@ -88,13 +84,17 @@ class OpenAiCompatibleTranscriptionProvider(
         val seconds = parsed.duration ?: parsed.usage?.seconds
         lastAudioSeconds = seconds
         return Transcript(
-            text = parsed.text.trim(),
+            text = spokenText(parsed),
             languageCode = parsed.language ?: languageCode,
             latencyMillis = System.currentTimeMillis() - startedAt,
             audioSeconds = seconds ?: clip.durationMillis / 1000.0,
             provider = name,
         )
     }
+
+    private fun spokenText(parsed: TranscriptionResponse): String =
+        if (parsed.segments.none { it.isImagined }) parsed.text.trim()
+        else parsed.segments.filterNot { it.isImagined }.joinToString(" ") { it.text.trim() }.trim()
 
     /**
      * One retry when no response came back at all. Live, a minute of talking lost three
@@ -144,8 +144,8 @@ class OpenAiCompatibleTranscriptionProvider(
     companion object {
         private const val ATTEMPTS = 2
 
-        /** Per attempt. Healthy calls took 0.4-6 s live; past this it has stalled, not slowed. */
-        private const val ATTEMPT_TIMEOUT_MILLIS = 10_000L
+        /** Per attempt. Thirty healthy calls in a row took 2.8 s at most; past this it has stalled, not slowed. */
+        private const val ATTEMPT_TIMEOUT_MILLIS = 6_000L
         /** Overridable so the same shape can address a self-hosted or third-party endpoint. */
         const val DEFAULT_BASE_URL = "https://api.openai.com/v1"
     }

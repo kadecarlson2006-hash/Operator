@@ -7,7 +7,7 @@ import com.operator.backend.db.DatabaseGateway
 import com.operator.backend.db.DatabaseHealth
 import com.operator.backend.memory.FakeEmbeddings
 import com.operator.backend.memory.InMemoryMemoryStore
-import com.operator.backend.operatorModule
+import com.operator.backend.openModule
 import com.operator.backend.providers.ProviderRegistry
 import com.operator.backend.usage.UsageTracker
 import com.operator.core.ai.AIProvider
@@ -63,7 +63,7 @@ class DecisionRoutesTest {
             config, OkDb, ProviderRegistry(config), InMemoryMemoryStore(),
             usage = usage, prompts = PromptLibrary(promptDir()), ai = ai, embeddings = FakeEmbeddings(),
         )
-        application { operatorModule(deps) }
+        application { openModule(deps) }
     }
 
     private suspend fun decide(client: io.ktor.client.HttpClient, body: String) =

@@ -1,5 +1,6 @@
 package com.operator.backend.memory
 
+import com.operator.core.wake.WakeWord
 import com.operator.backend.ai.AIProviderException
 import com.operator.backend.ai.EmbeddingProvider
 import com.operator.core.memory.MemoryType
@@ -36,10 +37,15 @@ class MemoryWriteEngine(
 
     /** Returns the fact to store, or null when this is an ordinary question. */
     fun detect(input: String): ExplicitMemoryCommand? {
-        val trimmed = input.trim().removePrefix("Operator,").removePrefix("operator,").trim()
+        val trimmed = WakeWord.stripAddress(input)
         val lower = trimmed.lowercase()
         val phrase = TRIGGERS.firstOrNull { lower.startsWith(it) } ?: return null
-        val content = normalise(trimmed.substring(phrase.length))
+        val rest = trimmed.substring(phrase.length)
+        // "Remembering names is hard" opens with the letters of the command, not the word.
+        if (rest.firstOrNull()?.isLetterOrDigit() == true) return null
+        // "Remember when we went to Paris?" is reminiscing, and "remember what I said?" is a question.
+        if (trimmed.endsWith("?") || (phrase == "remember" && QUESTION_AFTER_REMEMBER.containsMatchIn(rest))) return null
+        val content = normalise(rest)
         if (content.isBlank()) return null
         return ExplicitMemoryCommand(content, phrase)
     }
@@ -118,7 +124,7 @@ class MemoryWriteEngine(
 
     /** Short, in character, and never chatty. */
     private fun confirmation(updated: Boolean, id: String): String {
-        if (updated) return "Already noted, sir."
+        if (updated) return "I had that already."
         val index = (id.hashCode().toLong() and 0xFFFF).toInt() % CONFIRMATIONS.size
         return CONFIRMATIONS[index]
     }
@@ -133,6 +139,7 @@ class MemoryWriteEngine(
     private companion object {
         val log = LoggerFactory.getLogger(MemoryWriteEngine::class.java)
         const val EXPLICIT_IMPORTANCE = 0.8f
+        val QUESTION_AFTER_REMEMBER = Regex("""^\s+(when|what|who|where|why|how|if|whether)\b""", RegexOption.IGNORE_CASE)
         const val EXPLICIT_CONFIDENCE = 0.95f
 
         /** Longest first, so "remember that" wins over "remember". */
@@ -142,7 +149,7 @@ class MemoryWriteEngine(
             "note that", "store this", "store that", "keep in mind that", "keep in mind",
         ).sortedByDescending { it.length }
 
-        val CONFIRMATIONS = listOf("Stored.", "Understood, sir.", "Consider it remembered.", "Noted.")
+        val CONFIRMATIONS = listOf("Stored.", "Understood.", "Consider it remembered.", "Noted.")
         val COMMITMENT_CUES = listOf("promised", "i will", "i'll", "by friday", "by monday", "deadline", "owe", "due")
         val DECISION_CUES = listOf("decided", "we are not", "i am not", "not buying", "chose", "going with")
         val GOAL_CUES = listOf("goal", "aim to", "want to ship", "target")

@@ -37,6 +37,9 @@ import io.ktor.server.plugins.BadRequestException
 import com.operator.backend.decision.ModelDecisionEngine
 import com.operator.backend.decision.decisionRoutes
 import com.operator.backend.providers.ProviderRegistry
+import com.operator.backend.providers.routingPreferences
+import com.operator.backend.security.AccessPolicy
+import com.operator.backend.security.accessGate
 import com.operator.backend.transcription.transcriptionRoutes
 import com.operator.backend.providers.close
 import com.operator.backend.usage.UsageTracker
@@ -202,10 +205,12 @@ class BackendDependencies(
                 ?: InMemoryFeedbackStore()
             val vision: VisionProvider = config.openRouterApiKey
                 ?.takeIf { it.isNotBlank() && !config.operator.visionModelId.isNullOrBlank() }
-                ?.let { OpenRouterVisionProvider(it, config.operator.visionModelId!!) }
+                ?.let { OpenRouterVisionProvider(it, config.operator.visionModelId!!, routing = routingPreferences(config.operator)) }
                 ?: NoVisionProvider
             val embeddings: EmbeddingProvider = if (config.openRouterConfigured && !config.operator.embeddingModelId.isNullOrBlank()) {
-                OpenRouterEmbeddingProvider(config.openRouterApiKey!!, config.operator.embeddingModelId!!)
+                OpenRouterEmbeddingProvider(
+                    config.openRouterApiKey!!, config.operator.embeddingModelId!!, routing = routingPreferences(config.operator),
+                )
             } else {
                 log.info("No embedding model configured; memory retrieval will be lexical and structured only")
                 NoEmbeddingProvider
@@ -220,15 +225,17 @@ private class UnreachableDatabase(private val reason: String) : DatabaseGateway 
 }
 
 /** Ktor module: plugins + routes. Kept free of construction so tests can inject [deps]. */
-fun Application.operatorModule(deps: BackendDependencies) {
+fun Application.operatorModule(deps: BackendDependencies, access: AccessPolicy = AccessPolicy(deps.config.accessToken)) {
     // Milestone 14: reload recent verdicts before serving, so a restart does not hand the user
     // back an Operator that has forgotten every complaint they made.
     launch { deps.primeFeedback() }
 
     install(ContentNegotiation) {
-        json(Json { prettyPrint = true; encodeDefaults = true; explicitNulls = true })
+        // Unknown fields are ignored so that a newer app is understood rather than refused.
+        json(Json { prettyPrint = true; encodeDefaults = true; explicitNulls = true; ignoreUnknownKeys = true })
     }
     install(CallLogging)
+    install(accessGate(access))
     install(StatusPages) {
         exception<MemoryValidationException> { call, cause -> call.respond(HttpStatusCode.BadRequest, mapOf("error" to cause.message)) }
         exception<BadRequestException> { call, cause -> call.respond(HttpStatusCode.BadRequest, mapOf("error" to (cause.cause?.message ?: cause.message ?: "bad request"))) }
@@ -236,9 +243,17 @@ fun Application.operatorModule(deps: BackendDependencies) {
         exception<MemoryNotFoundException> { call, cause -> call.respond(HttpStatusCode.NotFound, mapOf("error" to cause.message)) }
         exception<EntityNotFoundException> { call, cause -> call.respond(HttpStatusCode.NotFound, mapOf("error" to cause.message)) }
         exception<DuplicateMemoryException> { call, cause -> call.respond(HttpStatusCode.Conflict, mapOf("error" to cause.message, "existingId" to cause.existingId)) }
+        // Someone hung up. Not an error, and nobody is left to answer.
+        exception<kotlinx.coroutines.CancellationException> { _, cause -> throw cause }
+        exception<com.operator.backend.providers.ProviderNotConfiguredException> { call, cause ->
+            call.respond(HttpStatusCode.ServiceUnavailable, mapOf("error" to cause.message))
+        }
         exception<Throwable> { call, cause ->
-            LoggerFactory.getLogger("operator-backend").error("Unhandled error", cause)
-            call.respond(HttpStatusCode.InternalServerError, mapOf("error" to (cause.message ?: "internal error")))
+            // The type and place, not the message: a database or provider message can quote what
+            // was being stored or said, or part of a key.
+            LoggerFactory.getLogger("operator-backend")
+                .error("Unhandled {} at {}", cause::class.qualifiedName, cause.stackTrace.firstOrNull { "operator" in it.className } ?: "?")
+            call.respond(HttpStatusCode.InternalServerError, mapOf("error" to "Something went wrong on the Operator computer."))
         }
     }
     routing {

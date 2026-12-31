@@ -336,4 +336,10 @@ class ConversationPolicyTest {
         val asked = DecisionRequest(DecisionTrigger.DIRECT_ADDRESS, "what did you say", recentComments = listOf("The deadline moved to Thursday."))
         assertTrue(p.review(speaking(), asked).shouldSpeak)
     }
+
+    @Test
+    fun `abbreviations are not sentence ends`() {
+        val (p, _) = policy()
+        assertTrue(p.review(speaking("Dr. Smith is at 5 p.m. on St. Patrick's Day. Bring I.D. with you."), ambient()).shouldSpeak)
+    }
 }

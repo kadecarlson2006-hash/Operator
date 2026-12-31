@@ -8,7 +8,7 @@ import com.operator.backend.memory.DEFAULT_USER_ID
 import com.operator.backend.memory.FakeEmbeddings
 import com.operator.backend.memory.InMemoryMemoryStore
 import com.operator.backend.memory.MemorySearch
-import com.operator.backend.operatorModule
+import com.operator.backend.openModule
 import com.operator.backend.providers.ProviderRegistry
 import com.operator.core.ai.AIProvider
 import com.operator.core.ai.AIRequest
@@ -62,7 +62,7 @@ class MemoryAwareAiRoutesTest {
             config, OkDb, ProviderRegistry(config), store,
             prompts = PromptLibrary(promptDir()), ai = ai, embeddings = FakeEmbeddings(),
         )
-        application { operatorModule(deps) }
+        application { openModule(deps) }
         return store
     }
 

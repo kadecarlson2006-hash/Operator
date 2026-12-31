@@ -105,7 +105,10 @@ class MemoryRetrievalEngine(
 
         // 2. Lexical candidates, one pass per significant word so short questions still match.
         significantWords(query).take(MAX_LEXICAL_TERMS).forEach { word ->
-            store.search(userId, MemorySearch(text = word, privacyScopes = scopes, limit = limit * 2)).forEach { m ->
+            // The store matches anywhere in a word, where "hey" finds "they" and brings an unrelated
+            // memory into the answer. Here the word has to start with it.
+            val whole = Regex("\\b${Regex.escape(word)}", RegexOption.IGNORE_CASE)
+            store.search(userId, MemorySearch(text = word, privacyScopes = scopes, limit = limit * 2)).filter { whole.containsMatchIn(it.content) }.forEach { m ->
                 candidates[m.id] = candidates[m.id]?.copy(lexicalHit = true) ?: ScoredMemory(m, 0f, lexicalHit = true)
             }
         }
@@ -212,6 +215,7 @@ class MemoryRetrievalEngine(
             "these", "those", "with", "from", "about", "into", "over", "than", "then", "there", "here", "can",
             "could", "would", "should", "will", "shall", "may", "might", "must", "have", "has", "had", "been",
             "are", "not", "but", "any", "all", "get", "got", "say", "said", "tell", "told", "operator",
+            "someone", "hey", "okay", "please", "just", "know",
         )
     }
 }

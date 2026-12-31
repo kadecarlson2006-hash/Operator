@@ -13,6 +13,7 @@ import com.operator.backend.memory.MemoryRetrievalEngine
 import com.operator.backend.memory.RetrievalTrigger
 import com.operator.core.ai.AIProvider
 import com.operator.core.ai.AIRequest
+import com.operator.core.ai.AIResponse
 import com.operator.core.config.OperatorConfig
 import com.operator.core.decision.ConversationPolicy
 import com.operator.core.decision.DecisionRequest
@@ -78,7 +79,7 @@ class ModelDecisionEngine(
 ) : ResponseDecisionEngine {
 
     private val log = LoggerFactory.getLogger("operator-decision")
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
 
     /** Diagnostics for the last call, so the app can show what happened without guessing. */
     @Volatile
@@ -223,17 +224,28 @@ class ModelDecisionEngine(
             // a reasoning model the thinking is the largest part of the wait that is ours
             // to cut. Separately configurable so accuracy can be traded back.
             reasoningEffort = if (searched) config.searchReasoningEffort else config.decisionReasoningEffort,
+            temperature = DECISION_TEMPERATURE,
         )
+        // One budget for the whole answer. Rewrite, first model and fallback each had their own
+        // minute, so the backend could work for two after the phone had given up on it. The first
+        // model gets most of what is left and the fallback the rest: a late answer is no answer.
+        suspend fun within(share: Double, call: suspend () -> AIResponse): AIResponse {
+            val left = config.answerDeadlineMillis - (clock() - startedAt)
+            return kotlinx.coroutines.withTimeoutOrNull((left * share).toLong().coerceAtLeast(MIN_ATTEMPT_MILLIS)) { call() }
+                ?: throw AIProviderException("no answer in time", retryable = true)
+        }
         val answer = try {
             try {
-                provider.generateWith(OpenRouterCall(fallbacks, search), ask(modelId))
+                within(if (fallbacks.isEmpty()) 1.0 else FIRST_MODEL_SHARE) {
+                    provider.generateWith(OpenRouterCall(fallbacks, search), ask(modelId))
+                }
             } catch (e: AIProviderException) {
                 // OpenRouter's own fallback only covers a request that fails outright. Live, Azure
                 // also failed mid-answer - a 200 whose one choice had finish_reason "error" - on 1
                 // of 8 searched questions, and nothing tried again. Ask the fallback directly, once.
                 val fallback = config.decisionFallbackModelIds.firstOrNull { it != modelId } ?: throw e
                 log.warn("Decision model failed after {} ms, asking {}: {}", clock() - modelStartedAt, fallback, e.message)
-                provider.generateWith(OpenRouterCall(webSearch = search), ask(fallback))
+                within(1.0) { provider.generateWith(OpenRouterCall(webSearch = search), ask(fallback)) }
             }
         } catch (e: AIProviderException) {
             log.warn("Decision model unavailable, staying silent (searched={}, after {} ms): {}", searched, clock() - modelStartedAt, e.message)
@@ -379,6 +391,9 @@ class ModelDecisionEngine(
         }
 
         appendLine()
+        // Always, not only when searching: "what time is it" and "how many days until Christmas"
+        // search nothing, and without this the model had no clock to answer from.
+        if (!inSystemPrompt) appendLine("It is ${now()} where the user is.")
         if (inSystemPrompt) {
             // Search results carry their own dates and the model has no clock; without this it
             // took "today" from whichever forecast day the results happened to lead with. Knowing
@@ -429,7 +444,9 @@ class ModelDecisionEngine(
      */
     private fun proseAnswer(raw: String, request: DecisionRequest): ResponseDecision? {
         if (request.trigger == DecisionTrigger.AMBIENT) return null
-        val text = raw.trim().takeIf { it.isNotEmpty() && '{' !in it } ?: return null
+        val text = salvagedResponse(raw)
+            ?: raw.trim().takeIf { it.isNotEmpty() && '{' !in it && !THINKING_ALOUD.containsMatchIn(it) }
+            ?: return null
         return ResponseDecision(
             shouldSpeak = true,
             category = ResponseCategory.DIRECT_REQUEST,
@@ -439,6 +456,12 @@ class ModelDecisionEngine(
             response = text,
             reasonCode = "PROSE_REPLY",
         )
+    }
+
+    /** The words meant to be spoken, from an object that was cut off or doubled and will not parse. */
+    private fun salvagedResponse(raw: String): String? {
+        val quoted = SPOKEN_FIELD.find(raw)?.groupValues?.get(1) ?: return null
+        return runCatching { json.decodeFromString<String>("\"$quoted\"") }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
     }
 
     /**
@@ -491,6 +514,20 @@ class ModelDecisionEngine(
         // the first live weather question, returning nothing. Output is billed as used, so the
         // headroom costs nothing unless it is needed.
         private const val MAX_OUTPUT_TOKENS = 1_500
+
+        /** Low: this follows a contract and reads back facts. At 0.7 one live reply in four broke it. */
+        private const val DECISION_TEMPERATURE = 0.3
+        private const val FIRST_MODEL_SHARE = 0.65
+        private const val MIN_ATTEMPT_MILLIS = 2_000L
+
+        /** A complete `"response": "..."` string, escapes included. */
+        private val SPOKEN_FIELD = Regex(""""response"\s*:\s*"((?:[^"\\]|\\.)+)"""")
+
+        /** A model talking about the job instead of doing it. Prose is only an answer if it answers. */
+        private val THINKING_ALOUD = Regex(
+            """\b(the user (is|asks|asked|wants|said)|json|shouldSpeak|I (should|need to|must) (respond|reply|answer|output)|as an ai\b)""",
+            RegexOption.IGNORE_CASE,
+        )
 
         private const val SEARCH_QUERY_MAX_TOKENS = 300
         private const val FOLLOW_UP_LINES = 4

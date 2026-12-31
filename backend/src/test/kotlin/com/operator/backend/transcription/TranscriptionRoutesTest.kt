@@ -7,7 +7,7 @@ import com.operator.backend.config.BackendConfig
 import com.operator.backend.db.DatabaseGateway
 import com.operator.backend.db.DatabaseHealth
 import com.operator.backend.memory.InMemoryMemoryStore
-import com.operator.backend.operatorModule
+import com.operator.backend.openModule
 import com.operator.backend.providers.ProviderNotConfiguredException
 import com.operator.backend.providers.ProviderRegistry
 import com.operator.backend.usage.UsageTracker
@@ -66,7 +66,7 @@ class TranscriptionRoutesTest {
             config, OkDb, ProviderRegistry(config), InMemoryMemoryStore(),
             usage = usage, prompts = PromptLibrary(), transcription = stt,
         )
-        application { operatorModule(deps) }
+        application { openModule(deps) }
     }
 
     /** One second of little-endian PCM-16 at 16 kHz. */

@@ -5,7 +5,7 @@ import com.operator.backend.config.BackendConfig
 import com.operator.backend.db.DatabaseGateway
 import com.operator.backend.db.DatabaseHealth
 import com.operator.backend.memory.InMemoryMemoryStore
-import com.operator.backend.operatorModule
+import com.operator.backend.openModule
 import com.operator.backend.providers.ProviderRegistry
 import com.operator.backend.usage.UsageTracker
 import com.operator.core.config.OperatorConfig
@@ -69,7 +69,7 @@ class TTSRoutesTest {
             usage = usage,
             tts = tts,
         )
-        application { operatorModule(deps) }
+        application { openModule(deps) }
 
         val response = client.post("/tts/synthesize") {
             contentType(ContentType.Application.Json)
@@ -90,7 +90,7 @@ class TTSRoutesTest {
         val tts = FakeTts(byteArrayOf(1, 2))
         val config = BackendConfig(operator = OperatorConfig(fastModelId = "unused"))
         application {
-            operatorModule(BackendDependencies(config, OkDb, ProviderRegistry(config), InMemoryMemoryStore(), tts = tts))
+            openModule(BackendDependencies(config, OkDb, ProviderRegistry(config), InMemoryMemoryStore(), tts = tts))
         }
         assertEquals(
             HttpStatusCode.BadRequest,

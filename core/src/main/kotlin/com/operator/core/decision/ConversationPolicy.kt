@@ -236,12 +236,24 @@ class ConversationPolicy(
          * 3.75%-4.00%" counted as four and a one-sentence answer was suppressed as TOO_LONG.
          */
         fun sentenceCount(text: String): Int =
-            SENTENCE_END.findAll(text.trim().trimEnd('.', '!', '?')).count() + 1
+            sentenceEnds(text.trim().trimEnd('.', '!', '?')).count() + 1
+
+        private fun sentenceEnds(text: String): Sequence<MatchResult> = SENTENCE_END.findAll(text).filterNot { end ->
+            val word = text.substring(0, end.range.last + 1).substringAfterLast(' ').trimStart('(', '"', '\'')
+            // "Dr." and "p.m." and "J." are not the end of anything.
+            word.lowercase() in ABBREVIATIONS || INITIALS.matches(word)
+        }
+
+        private val ABBREVIATIONS = setOf(
+            "dr.", "mr.", "mrs.", "ms.", "st.", "jr.", "sr.", "prof.", "vs.", "no.", "approx.", "dept.", "mt.",
+            "ave.", "inc.", "co.", "etc.",
+        )
+        private val INITIALS = Regex("""(?:\p{L}\.)+""")
 
         /** The first [count] sentences, cut at the same boundaries [sentenceCount] counts. */
         fun firstSentences(text: String, count: Int): String {
             if (sentenceCount(text) <= count) return text
-            val end = SENTENCE_END.findAll(text).elementAtOrNull(count - 1) ?: return text
+            val end = sentenceEnds(text).elementAtOrNull(count - 1) ?: return text
             return text.substring(0, end.range.last + 1)
         }
 

@@ -61,3 +61,9 @@ tasks.withType<Test>().configureEach {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
 }
+
+// Prompts travel inside the program. Found only by walking up from the working directory, they were
+// missing whenever it was started from anywhere else, and Operator ran with no instructions.
+tasks.processResources {
+    from(rootProject.layout.projectDirectory.dir("operator-prompts")) { into("operator-prompts") }
+}

@@ -26,7 +26,22 @@ data class TranscriptionResponse(
     /** Only in `verbose_json`; seconds of audio. */
     val duration: Double? = null,
     val usage: TranscriptionUsage? = null,
+    /** Only in `verbose_json`. */
+    val segments: List<TranscriptionSegment> = emptyList(),
 )
+
+@Serializable
+data class TranscriptionSegment(
+    val text: String = "",
+    @SerialName("no_speech_prob") val noSpeechProb: Double? = null,
+    @SerialName("avg_logprob") val avgLogprob: Double? = null,
+) {
+    /**
+     * Whether the model thinks nobody was speaking and is unsure of what it wrote: Whisper's own
+     * rule and its own limits. Given a knock or a breath it writes "Thank you."
+     */
+    val isImagined: Boolean get() = (noSpeechProb ?: 0.0) > 0.6 && (avgLogprob ?: 0.0) < -1.0
+}
 
 @Serializable
 data class TranscriptionUsage(

@@ -74,6 +74,8 @@ data class OperatorConfig(
      * searching "AUS" as spoken - which is how "Austin" came back. Clamped to 0.5-10s.
      */
     val searchRewriteTimeoutMillis: Long = 3_500,
+    /** The most a spoken answer may take to decide, everything included. Past it Operator says it could not. */
+    val answerDeadlineMillis: Long = 15_000,
     /** How many results to pull in. More context, more cost. */
     val webSearchMaxResults: Int = 3,
     /**
@@ -130,6 +132,17 @@ data class OperatorConfig(
     }
 
     companion object {
+        /**
+         * Reads an on/off setting. Anything unrecognised is an error rather than "off": a privacy
+         * setting written as `=1` or `=yes` was silently ignored while its owner believed it was on.
+         */
+        fun flag(key: String, value: String?): Boolean? = when (value?.trim()?.lowercase()) {
+            null, "" -> null
+            "true", "1", "yes", "on" -> true
+            "false", "0", "no", "off" -> false
+            else -> throw IllegalArgumentException("$key must be true or false")
+        }
+
         /** The values OpenRouter accepts for reasoning effort. */
         val REASONING_EFFORTS = setOf("none", "minimal", "low", "medium", "high", "xhigh")
 
@@ -167,13 +180,15 @@ data class OperatorConfig(
                 },
                 visionModelId = str(Keys.VISION_MODEL_ID),
                 embeddingModelId = str(Keys.EMBEDDING_MODEL_ID),
-                webSearchEnabled = str(Keys.WEB_SEARCH_ENABLED)?.toBoolean() ?: defaults.webSearchEnabled,
-                searchQueryRewrite = str(Keys.SEARCH_QUERY_REWRITE)?.toBoolean() ?: defaults.searchQueryRewrite,
+                webSearchEnabled = flag(Keys.WEB_SEARCH_ENABLED, str(Keys.WEB_SEARCH_ENABLED)) ?: defaults.webSearchEnabled,
+                searchQueryRewrite = flag(Keys.SEARCH_QUERY_REWRITE, str(Keys.SEARCH_QUERY_REWRITE)) ?: defaults.searchQueryRewrite,
                 searchRewriteTimeoutMillis = str(Keys.SEARCH_REWRITE_TIMEOUT_MS)?.toLongOrNull()?.coerceIn(500, 10_000)
                     ?: defaults.searchRewriteTimeoutMillis,
+                answerDeadlineMillis = str(Keys.ANSWER_DEADLINE_SECONDS)?.toLongOrNull()?.coerceIn(5, 60)?.times(1_000)
+                    ?: defaults.answerDeadlineMillis,
                 webSearchMaxResults = str(Keys.WEB_SEARCH_MAX_RESULTS)?.toIntOrNull()?.coerceIn(1, 10)
                     ?: defaults.webSearchMaxResults,
-                zeroDataRetention = str(Keys.ZERO_DATA_RETENTION)?.toBoolean() ?: defaults.zeroDataRetention,
+                zeroDataRetention = flag(Keys.ZERO_DATA_RETENTION, str(Keys.ZERO_DATA_RETENTION)) ?: defaults.zeroDataRetention,
                 providerSort = str(Keys.PROVIDER_SORT)?.lowercase()
                     ?.takeIf { it in setOf("latency", "throughput", "price") },
                 openRouterBaseUrl = str(Keys.OPENROUTER_BASE_URL),
@@ -184,7 +199,7 @@ data class OperatorConfig(
                 ttsProvider = str(Keys.TTS_PROVIDER),
                 elevenLabsVoiceId = str(Keys.ELEVENLABS_VOICE_ID),
                 elevenLabsModelId = str(Keys.ELEVENLABS_MODEL_ID),
-                rollingContextSeconds = int(Keys.ROLLING_CONTEXT_SECONDS, defaults.rollingContextSeconds),
+                rollingContextSeconds = int(Keys.ROLLING_CONTEXT_SECONDS, defaults.rollingContextSeconds).coerceAtLeast(10),
                 minCommentIntervalSeconds = int(Keys.MIN_COMMENT_INTERVAL_SECONDS, defaults.minCommentIntervalSeconds),
                 maxCommentsPer5Minutes = int(Keys.MAX_COMMENTS_PER_5_MINUTES, defaults.maxCommentsPer5Minutes),
                 minDecisionIntervalSeconds = int(Keys.MIN_DECISION_INTERVAL_SECONDS, defaults.minDecisionIntervalSeconds),
@@ -210,6 +225,7 @@ data class OperatorConfig(
         const val WEB_SEARCH_ENABLED = "OPERATOR_WEB_SEARCH"
         const val SEARCH_QUERY_REWRITE = "OPERATOR_SEARCH_QUERY_REWRITE"
         const val SEARCH_REWRITE_TIMEOUT_MS = "OPERATOR_SEARCH_REWRITE_TIMEOUT_MS"
+        const val ANSWER_DEADLINE_SECONDS = "OPERATOR_ANSWER_DEADLINE_SECONDS"
         const val WEB_SEARCH_MAX_RESULTS = "OPERATOR_WEB_SEARCH_MAX_RESULTS"
         const val ZERO_DATA_RETENTION = "OPERATOR_ZERO_DATA_RETENTION"
         const val PROVIDER_SORT = "OPERATOR_PROVIDER_SORT"

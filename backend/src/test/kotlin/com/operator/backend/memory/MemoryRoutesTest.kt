@@ -7,7 +7,7 @@ import com.operator.backend.ai.NoEmbeddingProvider
 import com.operator.backend.config.BackendConfig
 import com.operator.backend.db.DatabaseGateway
 import com.operator.backend.db.DatabaseHealth
-import com.operator.backend.operatorModule
+import com.operator.backend.openModule
 import com.operator.backend.providers.ProviderRegistry
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -42,7 +42,7 @@ class MemoryRoutesTest {
         embeddings: EmbeddingProvider = NoEmbeddingProvider,
     ): HttpClient {
         val config = BackendConfig(demoSeedEnabled = demoSeed)
-        application { operatorModule(BackendDependencies(config, OkDb, ProviderRegistry(config), store, embeddings = embeddings)) }
+        application { openModule(BackendDependencies(config, OkDb, ProviderRegistry(config), store, embeddings = embeddings)) }
         return createClient { install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) } }
     }
 

@@ -40,6 +40,7 @@ internal data class VisionRequestBody(
     val messages: List<VisionMessage>,
     @SerialName("max_tokens") val maxTokens: Int? = null,
     val temperature: Double? = null,
+    val provider: com.operator.backend.ai.ProviderPreferences? = null,
 )
 
 /**

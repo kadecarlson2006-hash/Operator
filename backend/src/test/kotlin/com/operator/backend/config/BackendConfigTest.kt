@@ -33,7 +33,7 @@ class BackendConfigTest {
             ),
         )
         val view = c.redacted()
-        assertEquals("set (…cdef)", view["openRouterApiKey"])
+        assertEquals("set", view["openRouterApiKey"])
         assertEquals("set", view["elevenLabsApiKey"])
         assertEquals("jdbc:postgresql://db.internal:5432/operator", view["databaseUrl"])
         assertEquals("vendor/fast", view["fastModelId"])
@@ -105,4 +105,22 @@ class BackendConfigTest {
         assertNull(BackendConfig.findEnvFile(empty))
     }
 
+    @Test
+    fun `a password in the query string is moved out of the url`() {
+        for (raw in listOf("jdbc:postgresql://h:5432/db?user=u&password=p%40ss&sslmode=require", "postgresql://h:5432/db?user=u&password=p%40ss&sslmode=require")) {
+            val c = BackendConfig.fromMap(mapOf(BackendConfig.Keys.DATABASE_URL to raw))
+            assertEquals("p@ss", c.jdbc!!.password)
+            assertEquals("u", c.jdbc!!.user)
+            assertEquals("jdbc:postgresql://h:5432/db?sslmode=require", c.jdbc!!.url)
+            assertFalse(c.redacted().toString().contains("ss&"), "nor shown")
+            assertFalse("p%40ss" in c.redacted().toString() || "p@ss" in c.jdbc.toString())
+        }
+    }
+
+    @Test
+    fun `a password may contain an at sign or a slash`() {
+        val c = BackendConfig.fromMap(mapOf(BackendConfig.Keys.DATABASE_URL to "postgresql://u:a@b:c@h:5432/db"))
+        assertEquals("a@b:c", c.jdbc!!.password)
+        assertEquals("jdbc:postgresql://h:5432/db", c.jdbc!!.url)
+    }
 }

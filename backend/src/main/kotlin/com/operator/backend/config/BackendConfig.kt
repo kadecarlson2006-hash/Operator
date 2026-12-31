@@ -20,6 +20,8 @@ data class BackendConfig(
     val promptVersion: String = "operator-system-v1",
     /** Allows POST /memory/demo-seed. Off by default; on for local development and CI. */
     val demoSeedEnabled: Boolean = false,
+    /** What the phone must present. Null means one is made and kept beside `.env` (ADR-055). */
+    val accessToken: String? = null,
     /** Shared, non-secret Operator settings (model IDs, voice IDs, thresholds). */
     val operator: OperatorConfig = OperatorConfig(),
 ) {
@@ -80,7 +82,8 @@ data class BackendConfig(
                 elevenLabsApiKey = str(Keys.ELEVENLABS_API_KEY),
                 transcriptionApiKey = str(Keys.TRANSCRIPTION_API_KEY),
                 promptVersion = str(Keys.PROMPT_VERSION) ?: defaults.promptVersion,
-                demoSeedEnabled = str(Keys.DEMO_SEED_ENABLED)?.toBoolean() ?: defaults.demoSeedEnabled,
+                demoSeedEnabled = OperatorConfig.flag(Keys.DEMO_SEED_ENABLED, str(Keys.DEMO_SEED_ENABLED)) ?: defaults.demoSeedEnabled,
+                accessToken = str(Keys.ACCESS_TOKEN),
                 operator = OperatorConfig.fromMap(values),
             )
         }
@@ -119,11 +122,8 @@ data class BackendConfig(
 
         private const val MAX_ENV_SEARCH_DEPTH = 6
 
-        private fun mask(secret: String?): String? = when {
-            secret.isNullOrBlank() -> null
-            secret.length <= 8 -> "set"
-            else -> "set (…${secret.takeLast(4)})"
-        }
+        /** Whether, never what: even the last few characters help someone match a leaked key. */
+        private fun mask(secret: String?): String? = if (secret.isNullOrBlank()) null else "set"
     }
 
     object Keys {
@@ -138,26 +138,50 @@ data class BackendConfig(
         const val TRANSCRIPTION_API_KEY = "TRANSCRIPTION_API_KEY"
         const val PROMPT_VERSION = "OPERATOR_PROMPT_VERSION"
         const val DEMO_SEED_ENABLED = "OPERATOR_DEMO_SEED_ENABLED"
+        const val ACCESS_TOKEN = "OPERATOR_ACCESS_TOKEN"
     }
 }
 
 /** A JDBC URL plus credentials, derived from either a libpq-style or a jdbc-style DATABASE_URL. */
 data class JdbcTarget(val url: String, val user: String?, val password: String?) {
-    val redactedUrl: String get() = url
+    /** Where the database is, without the query string: that is where a password can hide. */
+    val redactedUrl: String get() = url.substringBefore('?')
+
+    override fun toString(): String = "JdbcTarget($redactedUrl)"
 
     companion object {
-        private val LIBPQ = Regex("""^postgres(?:ql)?://(?:([^:@/]+)(?::([^@/]*))?@)?([^/:?]+)(?::(\d+))?/([^?]+)(\?.*)?$""")
+        private val LIBPQ = Regex("""^postgres(?:ql)?://(?:([^:@/]+)(?::(.*))?@)?([^/:?]+)(?::(\d+))?/([^?]+)(\?.*)?$""")
 
         fun from(raw: String, userOverride: String?, passwordOverride: String?): JdbcTarget {
-            if (raw.startsWith("jdbc:")) return JdbcTarget(raw, userOverride, passwordOverride)
+            if (raw.startsWith("jdbc:")) return withoutCredentials(raw, userOverride, passwordOverride)
             val m = LIBPQ.matchEntire(raw) ?: throw IllegalArgumentException("Unrecognised DATABASE_URL format")
             val (user, pass, host, port, db, query) = m.destructured
             val url = "jdbc:postgresql://$host${if (port.isNotEmpty()) ":$port" else ""}/$db$query"
-            return JdbcTarget(
-                url = url,
-                user = userOverride ?: user.takeIf { it.isNotEmpty() },
-                password = passwordOverride ?: pass.takeIf { it.isNotEmpty() },
+            return withoutCredentials(
+                url,
+                user = userOverride ?: decode(user).takeIf { it.isNotEmpty() },
+                password = passwordOverride ?: decode(pass).takeIf { it.isNotEmpty() },
             )
         }
+
+        /**
+         * Moves `user` and `password` out of the query string. Left in the URL they were logged at
+         * startup, again by the migration tool, and served by `/health`.
+         */
+        private fun withoutCredentials(url: String, user: String?, password: String?): JdbcTarget {
+            val params = url.substringAfter('?', "").split('&').filter { it.isNotEmpty() }
+            fun value(name: String) = params.firstOrNull { it.substringBefore('=').equals(name, ignoreCase = true) }
+                ?.substringAfter('=', "")?.let(::decode)?.takeIf { it.isNotEmpty() }
+            val kept = params.filterNot { it.substringBefore('=').lowercase() in setOf("user", "password") }
+            return JdbcTarget(
+                url = url.substringBefore('?') + if (kept.isEmpty()) "" else kept.joinToString("&", prefix = "?"),
+                user = user ?: value("user"),
+                password = password ?: value("password"),
+            )
+        }
+
+        /** Percent-decoding only: "+" is a literal plus in a password, not a space. */
+        private fun decode(s: String): String =
+            runCatching { java.net.URLDecoder.decode(s.replace("+", "%2B"), Charsets.UTF_8) }.getOrDefault(s)
     }
 }

@@ -68,7 +68,7 @@ class OpenRouterProvider(
             },
             models = call.fallbacks.takeIf { it.isNotEmpty() },
             maxTokens = request.maxOutputTokens,
-            temperature = temperature,
+            temperature = request.temperature ?: DEFAULT_TEMPERATURE,
             plugins = call.webSearch?.let { listOf(it) },
             provider = providerPreferences,
             reasoning = request.reasoningEffort?.let { ReasoningOptions(effort = it) },
@@ -99,7 +99,7 @@ class OpenRouterProvider(
             json.decodeFromString(ChatCompletionResponse.serializer(), text)
         } catch (e: Exception) {
             log.warn("Unparseable OpenRouter response ({} bytes)", text.length)
-            throw AIProviderException("OpenRouter returned an unreadable response: ${e.message}")
+            throw AIProviderException("OpenRouter returned an unreadable response")
         }
         // A 200 can still carry an error envelope instead of choices.
         val choice = parsed.choices.firstOrNull()
@@ -146,11 +146,10 @@ class OpenRouterProvider(
     @Volatile var providerPreferences: ProviderPreferences? = null
 
     private fun describeError(status: HttpStatusCode, body: String): String {
-        val envelope = runCatching { json.decodeFromString(ErrorEnvelope.serializer(), body) }.getOrNull()?.error
-        // A blank message is not a description: live, a 200 carried an error whose message was
-        // empty and the log read "OpenRouter 200: " with nothing to go on.
-        // Trimmed: OpenRouter pads a slow response with whitespace, which filled the 300 characters.
-        val detail = envelope?.message?.takeIf { it.isNotBlank() } ?: body.trim().take(500).ifBlank { status.description }
+        val detail = ProviderError.describe(body)
+            ?: runCatching { json.decodeFromString(ChatCompletionResponse.serializer(), body) }.getOrNull()
+                ?.choices?.firstOrNull()?.finishReason?.let { "no content, finish_reason=$it" }
+            ?: if (status.isSuccess()) "no content" else status.description
         return "OpenRouter ${status.value}: $detail"
     }
 
@@ -161,6 +160,6 @@ class OpenRouterProvider(
     companion object {
         const val DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
         private val log = LoggerFactory.getLogger(OpenRouterProvider::class.java)
-        private const val temperature = 0.7
+        private const val DEFAULT_TEMPERATURE = 0.7
     }
 }

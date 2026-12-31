@@ -9,6 +9,7 @@ import com.operator.core.ai.AIProvider
 import com.operator.core.ai.AIRequest
 import com.operator.core.ai.AIResponse
 import com.operator.core.audio.PcmClip
+import com.operator.core.config.OperatorConfig
 import com.operator.core.transcription.Transcript
 import com.operator.core.transcription.TranscriptionProvider
 import com.operator.core.tts.TTSProvider
@@ -31,15 +32,7 @@ class ProviderRegistry(config: BackendConfig) {
             baseUrl = config.operator.openRouterBaseUrl?.takeIf { it.isNotBlank() }
                 ?: OpenRouterProvider.DEFAULT_BASE_URL,
         ).apply {
-            // Routing preferences apply to every call: they are about where a request is allowed
-            // to go, not what it asks for (ADR-053). Web search is set per call instead - the
-            // answer path may want it, the decision path runs on every lull and must not.
-            val prefs = ProviderPreferences(
-                dataCollection = if (config.operator.zeroDataRetention) "deny" else null,
-                zdr = if (config.operator.zeroDataRetention) true else null,
-                sort = config.operator.providerSort,
-            )
-            providerPreferences = prefs.takeIf { it.zdr != null || it.sort != null }
+            providerPreferences = routingPreferences(config.operator)
         }
     } else {
         NotConfiguredAIProvider
@@ -98,6 +91,17 @@ class ProviderRegistry(config: BackendConfig) {
         ),
     )
 }
+
+/**
+ * Where any request to OpenRouter is allowed to go (ADR-053): one definition for text, embeddings
+ * and images. Only text used to carry it, so with zero retention switched on the room's
+ * conversation still went out for embedding without it.
+ */
+fun routingPreferences(config: OperatorConfig): ProviderPreferences? = ProviderPreferences(
+    dataCollection = if (config.zeroDataRetention) "deny" else null,
+    zdr = if (config.zeroDataRetention) true else null,
+    sort = config.providerSort,
+).takeIf { it.zdr != null || it.sort != null }
 
 @Serializable
 data class SlotStatus(val provider: String, val configured: Boolean, val detail: String)

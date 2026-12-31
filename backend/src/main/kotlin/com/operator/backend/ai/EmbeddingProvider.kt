@@ -49,6 +49,7 @@ class OpenRouterEmbeddingProvider(
     override val modelId: String,
     engine: HttpClientEngine? = null,
     private val baseUrl: String = OpenRouterProvider.DEFAULT_BASE_URL,
+    private val routing: ProviderPreferences? = null,
 ) : EmbeddingProvider, Closeable {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
@@ -71,16 +72,17 @@ class OpenRouterEmbeddingProvider(
                 header("Authorization", "Bearer $apiKey")
                 header("X-OpenRouter-Title", "Operator")
                 contentType(ContentType.Application.Json)
-                setBody(EmbeddingRequest(model = modelId, input = texts))
+                setBody(EmbeddingRequest(model = modelId, input = texts, provider = routing))
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             throw AIProviderException("Embedding request failed: ${e.message ?: e::class.simpleName}", retryable = true)
         }
         val body = response.bodyAsText()
         if (response.status.value !in 200..299) {
-            val message = runCatching { json.decodeFromString(ErrorEnvelope.serializer(), body).error?.message }.getOrNull()
             throw AIProviderException(
-                "Embeddings ${response.status.value}: ${message ?: body.take(200)}",
+                "Embeddings ${response.status.value}: ${ProviderError.describe(body) ?: response.status.description}",
                 status = response.status.value,
                 retryable = response.status.value >= 500 || response.status.value == 429,
             )
@@ -102,7 +104,7 @@ class OpenRouterEmbeddingProvider(
 }
 
 @Serializable
-internal data class EmbeddingRequest(val model: String, val input: List<String>)
+internal data class EmbeddingRequest(val model: String, val input: List<String>, val provider: ProviderPreferences? = null)
 
 @Serializable
 internal data class EmbeddingResponse(

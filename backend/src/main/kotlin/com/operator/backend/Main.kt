@@ -1,6 +1,8 @@
 package com.operator.backend
 
 import com.operator.backend.config.BackendConfig
+import com.operator.backend.security.AccessPolicy
+import com.operator.backend.security.AccessToken
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import org.slf4j.LoggerFactory
@@ -15,7 +17,8 @@ fun main() {
         ?.let { log.info("Loaded .env from {}", it) }
         ?: log.warn("No .env found (searched the working directory and its parents); using real environment variables only")
     log.info("Config: {}", config.redacted())
+    val accessToken = AccessToken.resolve(config)
     val deps = BackendDependencies.fromConfig(config)
     Runtime.getRuntime().addShutdownHook(Thread { deps.close() })
-    embeddedServer(Netty, port = config.port, host = config.host) { operatorModule(deps) }.start(wait = true)
+    embeddedServer(Netty, port = config.port, host = config.host) { operatorModule(deps, AccessPolicy(accessToken)) }.start(wait = true)
 }

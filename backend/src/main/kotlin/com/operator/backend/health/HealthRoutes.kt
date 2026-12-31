@@ -3,6 +3,7 @@ package com.operator.backend.health
 import com.operator.backend.db.DatabaseGateway
 import com.operator.backend.db.DatabaseHealth
 import com.operator.backend.providers.ProviderStatus
+import com.operator.backend.security.authorized
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
@@ -52,6 +53,8 @@ fun Route.healthRoutes(reporter: HealthReporter) {
     get("/health") {
         val report = reporter.report()
         val code = if (report.status == "ok") HttpStatusCode.OK else HttpStatusCode.ServiceUnavailable
-        call.respond(code, report)
+        // A stranger on the network learns that it is up, which is what the app needs to find it.
+        if (call.authorized) call.respond(code, report)
+        else call.respond(code, mapOf("status" to report.status, "service" to report.service, "version" to report.version))
     }
 }

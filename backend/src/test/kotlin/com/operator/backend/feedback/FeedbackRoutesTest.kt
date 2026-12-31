@@ -7,7 +7,7 @@ import com.operator.backend.db.DatabaseGateway
 import com.operator.backend.db.DatabaseHealth
 import com.operator.backend.memory.FakeEmbeddings
 import com.operator.backend.memory.InMemoryMemoryStore
-import com.operator.backend.operatorModule
+import com.operator.backend.openModule
 import com.operator.backend.providers.ProviderRegistry
 import com.operator.core.ai.AIProvider
 import com.operator.core.ai.AIRequest
@@ -84,7 +84,7 @@ class FeedbackRoutesTest {
             config, OkDb, ProviderRegistry(config), InMemoryMemoryStore(),
             prompts = PromptLibrary(promptDir()), ai = ai, embeddings = FakeEmbeddings(),
         )
-        application { operatorModule(deps) }
+        application { openModule(deps) }
     }
 
     private suspend fun send(client: HttpClient, body: String) =

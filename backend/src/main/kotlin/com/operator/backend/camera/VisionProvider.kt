@@ -1,8 +1,8 @@
 package com.operator.backend.camera
 
 import com.operator.backend.ai.ChatCompletionResponse
-import com.operator.backend.ai.ErrorEnvelope
 import com.operator.backend.ai.AIProviderException
+import com.operator.backend.ai.ProviderError
 import com.operator.core.camera.SceneDescription
 import com.operator.core.camera.VisionConstraints
 import io.ktor.client.HttpClient
@@ -50,6 +50,7 @@ class OpenRouterVisionProvider(
     engine: HttpClientEngine? = null,
     private val baseUrl: String = DEFAULT_BASE_URL,
     private val requestTimeoutMillis: Long = 60_000,
+    private val routing: com.operator.backend.ai.ProviderPreferences? = null,
 ) : VisionProvider, Closeable {
 
     private val log = LoggerFactory.getLogger("operator-vision")
@@ -88,6 +89,7 @@ class OpenRouterVisionProvider(
             ),
             maxTokens = MAX_OUTPUT_TOKENS,
             temperature = 0.2,
+            provider = routing,
         )
 
         val startedAt = System.nanoTime()
@@ -98,6 +100,8 @@ class OpenRouterVisionProvider(
                 contentType(ContentType.Application.Json)
                 setBody(body)
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             throw AIProviderException("Vision request failed: ${e.message ?: e::class.simpleName}", retryable = true)
         }
@@ -106,7 +110,7 @@ class OpenRouterVisionProvider(
         val text = response.bodyAsText()
         if (!response.status.isSuccess()) {
             throw AIProviderException(
-                describeError(response.status, text),
+                "Vision ${response.status.value}: ${ProviderError.describe(text) ?: response.status.description}",
                 status = response.status.value,
                 retryable = response.status.value >= 500 || response.status == HttpStatusCode.TooManyRequests,
             )
@@ -117,11 +121,13 @@ class OpenRouterVisionProvider(
             // Length only. A vision response describes a real room, and a failed parse is not a
             // reason to write that description into a log file.
             log.warn("Unparseable vision response ({} bytes)", text.length)
-            throw AIProviderException("Vision returned an unreadable response: ${e.message}")
+            throw AIProviderException("Vision returned an unreadable response")
         }
         val content = parsed.choices.firstOrNull()?.message?.content
         if (content.isNullOrBlank()) {
-            throw AIProviderException(describeError(response.status, text).ifBlank { "Vision returned no content" })
+            // Never the body itself: on a reply with no content the rest of it can still describe the
+            // room, and this message is both logged and returned.
+            throw AIProviderException(ProviderError.describe(text)?.let { "Vision failed: $it" } ?: "Vision returned no description")
         }
         return SceneDescription(
             text = content.trim(),
@@ -129,11 +135,6 @@ class OpenRouterVisionProvider(
             latencyMillis = latency,
             imageBytes = image.size,
         )
-    }
-
-    private fun describeError(status: HttpStatusCode, body: String): String {
-        val envelope = runCatching { json.decodeFromString(ErrorEnvelope.serializer(), body) }.getOrNull()?.error
-        return "Vision ${status.value}: ${envelope?.message ?: body.take(300).ifBlank { status.description }}"
     }
 
     override fun close() { runCatching { client.close() } }
