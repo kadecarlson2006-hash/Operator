@@ -97,7 +97,7 @@ class ListenControllerTest {
      */
     private suspend fun FakeMic.speakOnce(speechFrames: Int = 30) {
         repeat(ListenController.CALIBRATION_FRAMES + 5) { frames.send(ShortArray(FRAME)) }
-        repeat(speechFrames) { frames.send(ShortArray(FRAME) { i -> (sin(2 * PI * 300 * i / 16000.0) * 0.4 * Short.MAX_VALUE).toInt().toShort() }) }
+        repeat(speechFrames) { n -> frames.send(ShortArray(FRAME) { i -> (sin(2 * PI * 300 * i / 16000.0) * (0.15 + 0.1 * (n % 4)) * Short.MAX_VALUE).toInt().toShort() }) }
         // Past the hangover, read from the controller for the same reason as calibration above.
         repeat(ListenController.HANGOVER_FRAMES + 5) { frames.send(ShortArray(FRAME)) }
     }
@@ -400,6 +400,55 @@ class ListenControllerTest {
         mic.speakOnce(speechFrames = 13) // 260 ms: a short "yes"
         advanceUntilIdle()
         assertEquals(1, backend.uploads.size)
+        controller.stop()
+        mic.frames.close()
+    }
+
+    @Test
+    fun `reopening after a reply hears a follow-up at once`() = runTest {
+        // Operator closes the microphone to speak. Relearning the room on return made it deaf for
+        // a second, exactly when the follow-up comes.
+        var mic = FakeMic()
+        val source = object : MicrophoneSource {
+            override val actualRoute: AudioRoute? = null
+            override fun listen(selection: RouteSelection) = mic.listen(selection)
+        }
+        val backend = FakeBackend()
+        val controller = ListenController(source, backend, this)
+        controller.start(RouteSelection.Default)
+        repeat(ListenController.CALIBRATION_FRAMES + 5) { mic.frames.send(silence()) }
+        advanceUntilIdle()
+        controller.stop()
+        advanceUntilIdle()
+
+        mic = FakeMic()
+        controller.start(RouteSelection.Default)
+        repeat(ListenController.SETTLE_FRAMES + 2) { mic.frames.send(silence()) }
+        repeat(30) { mic.frames.send(speech(0.15f + 0.1f * (it % 4))) }
+        repeat(ListenController.HANGOVER_FRAMES + 5) { mic.frames.send(silence()) }
+        advanceUntilIdle()
+        assertEquals(1, backend.uploads.size)
+        controller.stop()
+        mic.frames.close()
+    }
+
+    @Test
+    fun `a microphone that drops for a moment is picked up again`() = runTest {
+        val mic = FakeMic()
+        var attempts = 0
+        val source = object : MicrophoneSource {
+            override val actualRoute: AudioRoute? = null
+            override fun listen(selection: RouteSelection) =
+                if (++attempts <= 2) flow<ShortArray> { throw IllegalStateException("link lost") } else mic.listen(selection)
+        }
+        val backend = FakeBackend()
+        val controller = ListenController(source, backend, this)
+        controller.start(RouteSelection.Default)
+        mic.speakOnce()
+        advanceUntilIdle()
+        assertEquals(3, attempts)
+        assertEquals(1, backend.uploads.size)
+        assertNull("the error clears once it is heard again", controller.state.value.error)
         controller.stop()
         mic.frames.close()
     }

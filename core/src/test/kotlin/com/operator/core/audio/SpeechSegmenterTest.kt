@@ -13,7 +13,11 @@ class SpeechSegmenterTest {
 
     private fun silence() = ShortArray(FRAME)
 
-    private fun tone(amplitude: Float = 0.4f) =
+    /** Stands in for speech, so its level rises and falls the way syllables do. */
+    private var syllable = 0
+    private fun tone(amplitude: Float = 0.4f): ShortArray = steadyTone(amplitude * (0.4f + 0.6f * (syllable++ % 5) / 4))
+
+    private fun steadyTone(amplitude: Float = 0.4f) =
         ShortArray(FRAME) { i -> (sin(2 * PI * 300 * i / RATE) * amplitude * Short.MAX_VALUE).toInt().toShort() }
 
     private fun segmenter(
@@ -125,6 +129,34 @@ class SpeechSegmenterTest {
         repeat(3) { s.accept(silence()) }
         val second = assertNotNull(s.accept(silence()))
         assertTrue(first.samples.isNotEmpty() && second.samples.isNotEmpty())
+    }
+
+    @Test
+    fun `a buzz is discarded however loud it is`() {
+        val s = segmenter()
+        s.settle()
+        repeat(20) { assertNull(s.accept(steadyTone())) }
+        repeat(10) { assertNull(s.accept(silence()), "a phone vibrating on a table is not speech") }
+    }
+
+    @Test
+    fun `a noise that starts and never stops becomes the room`() {
+        val s = segmenter(maxSegmentMillis = 20_000)
+        s.settle()
+        repeat(150) { assertNull(s.accept(steadyTone(0.1f))) }
+        assertFalse(s.capturing, "three seconds of a fan must not hold the gate open")
+        repeat(20) { assertNull(s.accept(tone(0.9f))) }
+        assertTrue(s.capturing, "and someone speaking over it is still heard")
+    }
+
+    @Test
+    fun `sound is counted, not the pause kept after it`() {
+        val s = SpeechSegmenter(RATE, FRAME, VoiceActivityDetector(hangoverFrames = 35, calibrationFrames = 2), minSpeechMillis = 180)
+        s.settle()
+        repeat(3) { s.accept(tone()) }
+        repeat(60) { assertNull(s.accept(silence()), "60 ms of sound is a click, whatever follows it") }
+        repeat(12) { s.accept(tone()) }
+        assertNotNull((1..60).firstNotNullOfOrNull { s.accept(silence()) }, "240 ms is a short word")
     }
 
     private companion object {

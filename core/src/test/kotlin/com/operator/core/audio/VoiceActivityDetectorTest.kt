@@ -116,4 +116,13 @@ class VoiceActivityDetectorTest {
     private companion object {
         const val FRAME = 320 // 20 ms at 16 kHz
     }
+
+    @Test
+    fun `a room already known needs no relearning`() {
+        val d = VoiceActivityDetector(calibrationFrames = 5, knownNoiseFloor = 0.05f)
+        repeat(5) { assertFalse(d.accept(tone(0.9f)), "the pop of a link coming up is skipped") }
+        assertEquals(0.05f, d.noiseFloor, "and not learned from")
+        repeat(3) { d.accept(tone(0.4f)) }
+        assertTrue(d.speaking)
+    }
 }

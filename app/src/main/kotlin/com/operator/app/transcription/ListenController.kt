@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -31,6 +32,7 @@ enum class ListenStatus(val label: String) {
     LISTENING("Listening"),
     CAPTURING("Capturing speech"),
     TRANSCRIBING("Transcribing"),
+    RECONNECTING("Reconnecting to the microphone"),
     ERROR("Error"),
 }
 
@@ -95,6 +97,10 @@ class ListenController(
      */
     private var queue: Channel<Utterance>? = null
 
+    /** What the room sounded like when the microphone last closed, and through which one. */
+    private class LearnedRoom(val selection: RouteSelection, val noiseFloor: Float, val atMillis: Long)
+    private var room: LearnedRoom? = null
+
     private class Utterance(val clip: PcmClip, val endedAtMillis: Long) {
         /** When the first word was spoken: the clip runs up to the moment the segment closed. */
         val startedAtMillis: Long get() = endedAtMillis - clip.samples.size * 1_000L / clip.sampleRateHz
@@ -131,20 +137,29 @@ class ListenController(
         listenJob = scope.launch {
             // Passed explicitly rather than inherited: this is the one place that knows the frame
             // size, so it is the only place the milliseconds-to-frames arithmetic can be checked.
-            val detector = VoiceActivityDetector(calibrationFrames = CALIBRATION_FRAMES, hangoverFrames = HANGOVER_FRAMES)
+            // Operator closes the microphone to speak and reopens it straight after, which is
+            // exactly when a follow-up comes. Relearning the same room made it deaf for that second.
+            val known = room?.takeIf { it.selection == selection && clock() - it.atMillis < ROOM_REMEMBERED_MILLIS }
+            val detector = VoiceActivityDetector(
+                calibrationFrames = if (known == null) CALIBRATION_FRAMES else SETTLE_FRAMES,
+                hangoverFrames = HANGOVER_FRAMES,
+                knownNoiseFloor = known?.noiseFloor,
+            )
             val segmenter = SpeechSegmenter(
                 sampleRateHz = SAMPLE_RATE_HZ,
                 frameSamples = FRAME_SAMPLES,
                 detector = detector,
+                preRollFrames = PRE_ROLL_FRAMES,
                 minSpeechMillis = MIN_SPEECH_MILLIS,
                 maxSegmentMillis = MAX_SEGMENT_MILLIS,
             )
             try {
-                microphone.listen(selection).collect { frame ->
+                listenWithRetry(selection) { frame ->
                     val segment = segmenter.accept(frame)
                     _state.update {
                         it.copy(
                             level = segmenter.level,
+                            error = if (it.status == ListenStatus.RECONNECTING) null else it.error,
                             route = microphone.actualRoute?.summary ?: it.route,
                             status = when {
                                 it.status == ListenStatus.TRANSCRIBING -> it.status
@@ -165,9 +180,35 @@ class ListenController(
                 Log.w(TAG, "Listening stopped", e)
                 _state.update { it.copy(status = ListenStatus.ERROR, listening = false, error = e.message ?: e::class.simpleName) }
             } finally {
+                if (!detector.calibrating) room = LearnedRoom(selection, detector.noiseFloor, clock())
                 // Anything still being spoken when we stop is not uploaded: the user asked us to stop.
                 segmenter.reset()
                 channel.close()
+            }
+        }
+    }
+
+    /**
+     * Keeps the microphone open through a brief failure. A Bluetooth link drops for a second when
+     * the glasses are taken off or a call ends, and that used to end listening for good while the
+     * notification went on saying Operator was listening.
+     */
+    private suspend fun listenWithRetry(selection: RouteSelection, onFrame: suspend (ShortArray) -> Unit) {
+        var failures = 0
+        while (true) {
+            try {
+                microphone.listen(selection).collect { frame ->
+                    failures = 0
+                    onFrame(frame)
+                }
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (failures == RETRY_DELAYS_MILLIS.size) throw e
+                Log.w(TAG, "Microphone lost, trying again", e)
+                _state.update { it.copy(status = ListenStatus.RECONNECTING, error = e.message ?: e::class.simpleName) }
+                delay(RETRY_DELAYS_MILLIS[failures++])
             }
         }
     }
@@ -287,6 +328,17 @@ class ListenController(
          */
         const val HANGOVER_MILLIS = 700
         const val HANGOVER_FRAMES = HANGOVER_MILLIS / (FRAME_SAMPLES * 1_000 / SAMPLE_RATE_HZ)
+
+        /**
+         * Kept from before the gate opened. At 80 ms the glasses lost "The" from "The blue
+         * package": a soft first word sits below the gate, and 300 ms covers one.
+         */
+        const val PRE_ROLL_FRAMES = 15
+
+        /** Skipped on reopening into a known room, for the pop a link makes as it comes up. */
+        const val SETTLE_FRAMES = 5
+        const val ROOM_REMEMBERED_MILLIS = 60_000L
+        val RETRY_DELAYS_MILLIS = longArrayOf(500, 1_000, 2_000, 4_000)
         const val MAX_SEGMENT_MILLIS = 20_000L
 
         /** Uploads allowed at once. Bounded because each holds an utterance's audio in memory. */

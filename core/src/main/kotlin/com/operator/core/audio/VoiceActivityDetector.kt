@@ -38,6 +38,12 @@ class VoiceActivityDetector(
      * that "Learning the room" is actually visible on screen, which it was not before (risk 33).
      */
     private val calibrationFrames: Int = DEFAULT_CALIBRATION_FRAMES,
+    /**
+     * A floor already learned in this room, when the microphone was only closed for a moment.
+     * [calibrationFrames] are then skipped over rather than learned from, which is worth a few
+     * frames because a microphone that has just opened often begins with a pop.
+     */
+    private val knownNoiseFloor: Float? = null,
 ) {
     init {
         require(activationFactor > 1f) { "activationFactor must be > 1" }
@@ -48,7 +54,11 @@ class VoiceActivityDetector(
         require(calibrationFrames >= 0) { "calibrationFrames must be >= 0" }
     }
 
-    private var noiseFloor = minimumRms
+    private val startingFloor = maxOf(minimumRms, knownNoiseFloor ?: minimumRms)
+
+    /** The level of the room as currently understood. */
+    var noiseFloor = startingFloor
+        private set
     private var consecutiveSpeech = 0
     private var consecutiveSilence = 0
     private var framesSeen = 0
@@ -76,6 +86,10 @@ class VoiceActivityDetector(
         lastRms = rms
         framesSeen++
         if (framesSeen <= calibrationFrames) {
+            if (knownNoiseFloor != null) {
+                lastFrameLoud = false
+                return false
+            }
             // A plain running mean, not the slow exponential decay used later: calibration has
             // only a handful of frames to reach the true level of the room.
             calibrationSum += rms
@@ -108,8 +122,20 @@ class VoiceActivityDetector(
     /** True until the room has been learned; the gate cannot open before this clears. */
     val calibrating: Boolean get() = framesSeen < calibrationFrames
 
+    /**
+     * Accepts [level] as the sound of the room and closes the gate. The floor otherwise adapts only
+     * while the gate is shut, so a fan switched on after calibration held it open indefinitely.
+     */
+    fun learnRoom(level: Float) {
+        noiseFloor = maxOf(minimumRms, level)
+        speaking = false
+        lastFrameLoud = false
+        consecutiveSpeech = 0
+        consecutiveSilence = 0
+    }
+
     fun reset() {
-        noiseFloor = minimumRms
+        noiseFloor = startingFloor
         consecutiveSpeech = 0
         consecutiveSilence = 0
         framesSeen = 0
