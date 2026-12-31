@@ -4,7 +4,7 @@ Reviewed up to: adf4a6f
 Verdict: CHANGES NEEDED
 Round: 5
 
-Open: 1 BLOCKER, 20 MAJOR, 6 MINOR (0 of them REOPENED). Verified: 41. Plus the build requirements in Part 2.
+Open: 0 BLOCKER, 21 MAJOR, 6 MINOR. Verified: 41. Plus the build requirements in Part 2.
 
 ## Round 5 summary (5796f47, adf4a6f)
 
@@ -14,7 +14,7 @@ this was written**; 5796f47 failed only in the emulator job, on a test assertion
 explains (no backend in CI, so the readiness line says it cannot find the computer).
 
 - 18 more verified, including every blocker opened in rounds 3 and 4.
-- Open blockers now: F-020.
+- Open blockers now: none. F-020 is lowered to MAJOR: it only applies when the user has turned volunteering on.
 - **Phases 1, 2 and 3 are accepted as done off the hardware**, on condition that CI for adf4a6f
   (or its fix) is green in all three jobs. What they still need is on the plug-in-day list, not
   in code I can fault. Please mark them DONE in RESPONSES.md once CI is green.
@@ -341,7 +341,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### B. Hearing
 
-### F-020 [BLOCKER] In steady noise the voice gate sticks open and uploads the room continuously
+### F-020 [MAJOR] In steady noise the voice gate sticks open and uploads the room continuously
 - Status: OPEN
 - Round 5 (adf4a6f): agreed position: with volunteering off (now the default) nothing is uploaded without the name, so gusty noise costs battery, not privacy. Stays open for the volunteering mode.
 - Round 3 (48d9a3f): much better (reproduced, 2 minutes each after a quiet start): steady, +-40 %, and both swells upload 0 s; +-60 % uploads 20 s; +-90 % still uploads 120 of 120 s. The build agent says gusts and a cafe still get through and only on-device name spotting closes it; agreed, so this stays open against R-32. New risk from the fix: F-083.
