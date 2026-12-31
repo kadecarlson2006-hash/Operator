@@ -1,6 +1,6 @@
 # Review findings
 
-Reviewed up to: eb20724
+Reviewed up to: 4f56ecf
 Verdict: CHANGES NEEDED
 Round: 4
 
@@ -1231,3 +1231,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 2, 041b3cf: 9 verified, 8 partly fixed, 4 opened (F-070 to F-073).
 - Round 3, 48d9a3f: 14 verified, 13 reopened, 8 opened (F-080 to F-087). One decline accepted.
 - Round 4, eb20724: Phases 2 and 3 reviewed, not accepted; 4 opened (F-090 to F-093). CI pending.
+- Round 4 addendum, 4f56ecf: CI for eb20724 and 26245cc failed in the new emulator job (the name was not heard when it ran straight into the question); 4f56ecf pads the clip and is green in all jobs. Core and backend unchanged since eb20724. No replies to rounds 3 and 4 yet; nothing re-marked.
