@@ -3,8 +3,8 @@
 | Phase | State | Review up to |
 |---|---|---|
 | 1 "Hey Operator" | READY FOR RE-REVIEW, not accepted yet | this commit |
-| 2 Hearing | IN PROGRESS | |
-| 3 One START button | not started | |
+| 2 Hearing | READY FOR REVIEW | the commit that adds ADR-056 |
+| 3 One START button | IN PROGRESS | |
 | 4 Speed, right day at night | not started | |
 | 5 Glasses camera | not started | |
 | 7 Conversation engine | not started | |
@@ -58,7 +58,9 @@ error through the phone's own voice when the backend is unreachable is still OPE
 ### F-011 -> FIXED `fffcc3c`; ambient retrieval on the labelled window is still OPEN
 ### F-020 -> PARTLY here
 Noise varying by 40% and slow swells now upload nothing (four seconds without a real dip is the room).
-Wind gusts and a cafe do dip and still get through; only spotting the name on the phone closes that.
+Wind gusts and a cafe do dip and still become clips, but with Active Operator off they now stay on
+the phone: `core/wake/NameGate.kt`, `app/wake/OnDeviceNameSpotter.kt`, ADR-056. The spotter has only
+been run on synthetic voices in Python, never on a phone.
 
 ### F-021, F-031, F-036 -> FIXED `da6a74a`
 START while speaking, listening resuming when the glasses return, mute outside the screen.

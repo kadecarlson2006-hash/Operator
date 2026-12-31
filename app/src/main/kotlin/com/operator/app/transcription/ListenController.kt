@@ -26,7 +26,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 enum class ListenStatus(val label: String) {
     IDLE("Idle"),
@@ -59,6 +62,8 @@ data class ListenState(
     val dropped: Int = 0,
     /** Sounds this session judged to be the room, not a voice. */
     val discardedAsNoise: Int = 0,
+    /** Things said that were not for Operator, and so were never sent. */
+    val keptOnPhone: Int = 0,
     val route: String? = null,
     val error: String? = null,
 )
@@ -95,6 +100,9 @@ class ListenController(
     private val maxTranscripts: Int = 10,
     /** True while the phone is making a sound of its own that the microphone should not take in. */
     private val ignoring: () -> Boolean = { false },
+    /** Whether an utterance may leave the phone: the clip, and when it was spoken from and to. */
+    private val admits: (PcmClip, Long, Long) -> Boolean = { _, _, _ -> true },
+    private val admitOn: CoroutineContext = EmptyCoroutineContext,
 ) : ListeningSession {
     private val _state = MutableStateFlow(ListenState())
     val state: StateFlow<ListenState> = _state.asStateFlow()
@@ -150,6 +158,13 @@ class ListenController(
                 for ((utterance, result) in inOrder) deliver(utterance, result.await())
             }
             for (utterance in channel) {
+                // One at a time and before anything is queued: whether this one may go can depend
+                // on the name having been in the one before it.
+                val admitted = withContext(admitOn) { admits(utterance.clip, utterance.startedAtMillis, utterance.endedAtMillis) }
+                if (!admitted) {
+                    _state.update { it.copy(keptOnPhone = it.keptOnPhone + 1) }
+                    continue
+                }
                 permits.acquire()
                 inOrder.send(utterance to async { try { upload(utterance) } finally { permits.release() } })
             }

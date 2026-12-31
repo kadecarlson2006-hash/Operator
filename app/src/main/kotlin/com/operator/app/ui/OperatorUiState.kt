@@ -33,6 +33,8 @@ data class OperatorUiState(
     val listen: ListenState = ListenState(),
     /** From START to STOP, including while the microphone is closed for Operator to speak. */
     val inSession: Boolean = false,
+    /** Whether this phone can listen for the name without sending anything. */
+    val namesSpottedOnPhone: Boolean = false,
     /** Milestone 11: the rolling conversation window, oldest first. In memory only. */
     val transcript: List<TranscriptEntry> = emptyList(),
     /** Milestone 12: what the decision stage last decided, and why. */

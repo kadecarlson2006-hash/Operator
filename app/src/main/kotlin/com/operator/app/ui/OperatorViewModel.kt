@@ -105,6 +105,7 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
             ask = ai.ask,
             listen = ai.listen,
             inSession = ai.voice.inSession,
+            namesSpottedOnPhone = container.nameSpotter != null,
             transcript = ai.transcript,
             speech = ai.voice.speech,
             decision = ai.voice.decision,

@@ -26,6 +26,9 @@ import com.operator.app.permissions.BluetoothPermission
 import com.operator.app.permissions.MicrophonePermission
 import com.operator.app.remote.RemoteControlCoordinator
 import com.operator.app.transcription.ListenController
+import com.operator.app.wake.OnDeviceNameSpotter
+import com.operator.core.wake.NameGate
+import com.operator.core.wake.NameSpotter
 import com.operator.core.audio.AudioLoopbackController
 import com.operator.core.audio.AudioPlayer
 import com.operator.core.audio.AudioRecorder
@@ -143,9 +146,19 @@ class OperatorContainer(app: Application) {
     /** Sounds for an assistant worn rather than watched. */
     private val cues = CuePlayer(appScope, audioRouteMonitor, selectionSupplier = ::audioSelection)
 
+    /** Whether what is heard is meant for Operator: the name, the pause after it, and follow-ups. */
+    private val conversation = ConversationTracker()
+
+    /** Listens for the name without sending anything. Null when this phone cannot. */
+    val nameSpotter: NameSpotter? = OnDeviceNameSpotter.load(app.assets)
+
+    private val nameGate = NameGate(nameSpotter, hearsEverything = ::volunteering, attentive = conversation::attentive)
+
+    private fun volunteering(): Boolean = ambient.enabled
+
     /** Milestone 8: open microphone, gated by voice-activity detection before anything is sent. */
     private val continuousMicrophone = ContinuousMicrophone(app, audioRouteMonitor, communicationLink)
-    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, ignoring = { cues.sounding })
+    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, ignoring = { cues.sounding }, admits = nameGate::admits, admitOn = Dispatchers.Default)
 
     /**
      * Milestone 10 decides *who holds the microphone*; Milestone 11's TranscriptionService keeps
@@ -160,9 +173,6 @@ class OperatorContainer(app: Application) {
         selectionSupplier = ::audioSelection,
         audioAllowed = { stateManager.current.let { !it.muted && it.isProcessing } },
     )
-
-    /** Whether what is heard is meant for Operator: the name, the pause after it, and follow-ups. */
-    private val conversation = ConversationTracker()
 
     /**
      * Milestone 12: whether Operator says anything at all. Speech goes through the coordinator so

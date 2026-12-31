@@ -1,4 +1,5 @@
 import java.util.Properties
+import javax.inject.Inject
 
 // :app — the Android application. AGP 9 provides built-in Kotlin, so no kotlin-android plugin.
 plugins {
@@ -63,11 +64,21 @@ android {
         buildConfigField("String", "OPERATOR_RECORD_TEST_DURATION_MILLIS", stringField("OPERATOR_RECORD_TEST_DURATION_MILLIS"))
     }
 
+    defaultConfig {
+        // Phones, and the emulator CI uses. The other two would add 45 MB for devices nobody has.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+    }
+
+    packaging {
+        // Interfaces for other languages that ship in the same library.
+        jniLibs.excludes += listOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
     }
 
     buildFeatures {
@@ -85,8 +96,67 @@ android {
     }
 }
 
+// The model that spots "Operator" on the phone: fetched rather than committed, and checked, because a
+// release file can be replaced under the same name.
+val wakeModel: Configuration by configurations.creating
+val wakeLibraryVersion = "1.13.8"
+val wakeLibrary: Configuration by configurations.creating
+
+abstract class UnpackWakeModel @Inject constructor(
+    private val archives: ArchiveOperations,
+    private val files: FileSystemOperations,
+) : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val archive: ConfigurableFileCollection
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val library: ConfigurableFileCollection
+    @get:Input abstract val archiveSha256: Property<String>
+    @get:Input abstract val librarySha256: Property<String>
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun unpack() {
+        verify(library.singleFile, librarySha256.get())
+        verify(archive.singleFile, archiveSha256.get())
+        files.sync {
+            from(archives.tarTree(archives.bzip2(archive.singleFile))) {
+                include("**/tokens.txt", "**/*-chunk-16-left-64.int8.onnx")
+                eachFile { path = "wake/" + name.replace(Regex("-epoch.*"), ".onnx") }
+            }
+            into(output)
+            includeEmptyDirs = false
+        }
+    }
+
+    private fun verify(file: File, expected: String) {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        check(actual == expected) { "${file.name} is not the file this project was tested with (sha256 $actual)" }
+    }
+}
+
+val unpackWakeModel = tasks.register<UnpackWakeModel>("unpackWakeModel") {
+    archive.from(wakeModel)
+    library.from(wakeLibrary)
+    archiveSha256.set("f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a")
+    librarySha256.set("633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96")
+}
+
+androidComponents.onVariants { variant ->
+    variant.sources.assets?.addGeneratedSourceDirectory(unpackWakeModel, UnpackWakeModel::output)
+}
+
 dependencies {
     implementation(project(":core"))
+    implementation("k2-fsa:sherpa-onnx:$wakeLibraryVersion@aar")
+    wakeLibrary("k2-fsa:sherpa-onnx:$wakeLibraryVersion@aar")
+    wakeModel("k2-fsa:sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01:kws-models@tar.bz2")
     if (metaSdkEnabled) {
         implementation(project(":glasses-meta"))
     }

@@ -490,4 +490,17 @@ class ListenControllerTest {
         advanceUntilIdle()
         assertTrue(window.entries().isEmpty())
     }
+
+    @Test
+    fun `what is not for Operator is never uploaded`() = runTest {
+        val mic = FakeMic()
+        val backend = FakeBackend()
+        val controller = ListenController(mic, backend, this, admits = { _, _, _ -> false })
+        controller.start(RouteSelection.Default)
+        mic.speakOnce()
+        advanceUntilIdle()
+        assertTrue(backend.uploads.isEmpty())
+        assertEquals(1, controller.state.value.keptOnPhone)
+        controller.stop()
+    }
 }

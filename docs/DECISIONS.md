@@ -777,3 +777,21 @@ browser is also "this machine".
 This is an access token for one home backend, not a provider key, and those still never enter the
 app (ADR-005). Traffic is still plain HTTP on the home network. Using Operator away from home needs
 an encrypted path first.
+
+## ADR-056: Nothing leaves the phone until it hears the name
+
+**Status:** Accepted (2026-12-31), pending a run on the phone
+
+Everything said near the user used to be uploaded to be transcribed, only to look for "Operator" in
+it. A small keyword model on the phone now checks each finished utterance first. One is sent when the
+name is in it, within 8 s of the name, or when it could be a reply to an answer.
+
+Active Operator is the exception: it comments on the room, so it has to hear the room. The Listen
+panel says which of the two is happening. With it off, a question also arrives without the
+conversation before it, so "who's right?" has nothing to go on. That is the cost of the privacy.
+
+The engine is sherpa-onnx 1.13.8 with its GigaSpeech keyword model, both Apache 2.0, fetched by the
+build at pinned checksums. It adds roughly 65 MB of native code for two processor types. On synthetic
+voices it heard the name in 80/80 clips, 78/80 at Bluetooth quality and 75/80 in noise. A miss means
+saying the name again; if real use misses more, lower the threshold in `assets/wake/keywords.txt`. If
+the model cannot load, everything is sent as before, because a name that does nothing is worse.

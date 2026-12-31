@@ -387,7 +387,11 @@ private fun ListenPanel(state: OperatorUiState, actions: OperatorActions) {
             Spacer(Modifier.height(8.dp))
         }
         Text(
-            "Speech is detected on the phone; only complete utterances are sent. Silence never leaves the device.",
+            when {
+                state.ambient.enabled -> "Active Operator is on, so what is said around you is sent to be transcribed."
+                state.namesSpottedOnPhone -> "Nothing you say leaves the phone until it hears \"Operator\"."
+                else -> "This phone cannot listen for the name itself, so what is said around you is sent to be transcribed."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = OperatorColors.CreamDim,
         )
@@ -404,6 +408,7 @@ private fun ListenPanel(state: OperatorUiState, actions: OperatorActions) {
         )
         listen.route?.let { KeyValueRow("ACTUAL INPUT", it) }
         KeyValueRow("UTTERANCES", listen.utterances.toString())
+        if (listen.keptOnPhone > 0) KeyValueRow("KEPT ON PHONE", listen.keptOnPhone.toString())
         if (listen.discardedAsNoise > 0) KeyValueRow("IGNORED AS NOISE", listen.discardedAsNoise.toString())
         if (listen.dropped > 0) KeyValueRow("LOST, NETWORK TOO SLOW", listen.dropped.toString(), valueColor = OperatorColors.Alert)
 

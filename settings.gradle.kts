@@ -42,6 +42,21 @@ dependencyResolutionManagement {
     repositories {
         mavenCentral()
         google()
+        // The on-phone name spotter publishes its library and model as GitHub release files.
+        exclusiveContent {
+            forRepository {
+                ivy {
+                    name = "SherpaOnnxReleases"
+                    url = uri("https://github.com/k2-fsa/sherpa-onnx/releases/download")
+                    patternLayout {
+                        artifact("v[revision]/[module]-[revision].[ext]")
+                        artifact("[revision]/[module].[ext]")
+                    }
+                    metadataSources { artifact() }
+                }
+            }
+            filter { includeGroup("k2-fsa") }
+        }
         if (metaSdkEnabled) {
             maven {
                 name = "MetaWearablesDAT"
