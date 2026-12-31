@@ -1,10 +1,29 @@
 # Review findings
 
-Reviewed up to: 48d9a3f
+Reviewed up to: eb20724
 Verdict: CHANGES NEEDED
-Round: 3
+Round: 4
 
-Open: 8 BLOCKER, 28 MAJOR, 5 MINOR (13 of them REOPENED). Verified: 23. Plus the build requirements in Part 2.
+Open: 9 BLOCKER, 30 MAJOR, 6 MINOR (13 of them REOPENED). Verified: 23. Plus the build requirements in Part 2.
+
+## Round 4 summary (b3a234f, 922af55, 9dcaaa0, eb20724)
+
+These four commits were pushed before round 3 could be read, so there are no round 3 replies yet
+and no statuses changed. Core and backend tests pass on eb20724. **CI for eb20724 was still
+running when this was written** (the new emulator job included); 9dcaaa0 is green, b3a234f failed
+and was fixed.
+
+- **Phase 2 (hearing):** the design is right and I could find no hole in the gate logic itself:
+  name in the clip, 8 s after it, or a live follow-up window. Not accepted yet because of F-090
+  (the default bypasses it), F-091, F-020 and F-083. ADR-056 is honest that it has never run on a
+  phone.
+- **Phase 3 (START):** one button, permissions asked together, settings and address remembered,
+  discovery signed with the pairing token and bound to the sender (I tried a replayed and a
+  relayed answer on paper; both are refused), memories survive without a database, start script.
+  Not accepted yet because of F-090, F-084 and F-085. The emulator test is a real improvement;
+  it asserts ACTIVE after START, which is the behaviour F-090 objects to.
+- Requirements check: R-22 partly met (talkativeness, personality and address persist; "was
+  listening" does not, by design). R-32 met in part: see F-092.
 
 ## Round 3 summary (fffcc3c, da6a74a, 48d9a3f)
 
@@ -912,6 +931,68 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: one table-driven test that every route refuses without the token (through the
   real module), and a failing-without-the-fix test for each line above.
 
+
+### I. New in round 4 (b3a234f, 922af55, 9dcaaa0, eb20724): Phases 2 and 3
+
+### F-090 [BLOCKER] The first START switches on "comment on the room", which sends every sentence in the room and turns the name gate off
+- Status: OPEN
+- Commit: eb20724   File: app/.../di/OperatorContainer.kt (`prepareToStart`: `ambient.setEnabled(settings.volunteers ?: true)`,
+  `stateManager.activate()`); core/.../wake/NameGate.kt (`hearsEverything`)
+- What goes wrong (traced; the emulator test asserts ACTIVE after START): ADR-056 is headed
+  "Nothing leaves the phone until it hears the name". On a fresh install START sets mode ACTIVE and
+  Active Operator on, so `NameGate.admits` returns true for everything: every utterance from
+  anyone near the user is uploaded and transcribed, and Operator may speak up unasked in the
+  mode its own comment describes as the one that "will talk over a room containing other people"
+  and costs most. The private path only exists for a user who finds the Active Operator chip in
+  the Decision panel and turns it off. The owner asked for an assistant that is "respectful of
+  privacy" and knows "when to stay silent"; R-43 sets the default to "Only when asked".
+- Suggested fix: `settings.volunteers ?: false`, and a first-START mode that does not volunteer.
+  Speaking up unasked is a choice the user makes once, in plain words, knowing it sends the room.
+  The readiness line should say which of the two is happening.
+
+### F-091 [MAJOR] Two name detectors must both succeed, so misses multiply
+- Status: OPEN
+- Commit: eb20724   File: core/.../wake/NameGate.kt; core/.../conversation/ConversationTracker.kt
+- What goes wrong (traced; rates are the build agent's own synthetic numbers): an utterance is
+  answered only if the on-phone spotter hears the name (78/80 at Bluetooth quality, 75/80 in
+  noise) **and** the transcriber then writes something `WakeWord` accepts. When the spotter is
+  right and the transcript says "Hey operate her, what's the weather", the clip is uploaded and
+  judged ambient: silence, after the phone itself heard the name. When the spotter misses, the
+  user gets nothing at all, not even a count they would see.
+- Suggested fix: carry "the phone heard the name in this clip" with the utterance and let the
+  tracker treat it as addressed when the transcript has no name (strip the first few words up to
+  the mangled name, or send as is). Log both detectors' verdicts per utterance on the diagnostics
+  screen so plug-in day can measure each.
+
+### F-092 [MAJOR] The spotter only runs after the sentence has ended, so the chime is no faster
+- Status: OPEN
+- Commit: eb20724   File: app/.../wake/OnDeviceNameSpotter.kt (`hears(clip)`); ListenController (`admits`)
+- What goes wrong (traced): the model is a streaming one but is fed the finished clip, after the
+  700 ms pause. The acknowledgement still waits for upload and transcription, so "Hey Operator"
+  followed by a pause gets its chime 2 s or more later. R-31/R-32 ask for a chime within 300 ms of
+  the name. Not a regression, but the main benefit of having the model on the phone is unused.
+- Suggested fix: feed frames to one long-lived stream as they are captured; on a hit, chime at
+  once and open the gate. Keep the per-clip check as the fallback.
+
+### F-093 [MINOR] Smaller items from round 4
+- Status: OPEN
+- Commit: eb20724
+- If the model cannot load, everything is uploaded as before. That is a privacy downgrade the
+  user should see on the START panel, not only in a diagnostics row.
+- `OnDeviceNameSpotter.load` builds the model during container construction, on the main thread
+  inside `Application.onCreate`. HW for how long it takes; move it off the main thread.
+- The model's licence: sherpa-onnx is Apache 2.0. I could not confirm from here that the
+  GigaSpeech-trained keyword model carries the same terms (the corpus has its own). Fine for
+  personal use; record the source of the "Apache 2.0" statement in ADR-056.
+- "This phone is not paired. Install the app again from your computer." is the only way to pair
+  (the token is compiled in). See F-084; pairing by code or QR belongs in Phase 8.
+- `MemoryFile.moveInto` drops links to people and projects and inactive memories when a database
+  appears. Say so where the user will see it, or carry them.
+- The app build now downloads two release files from GitHub. Checksums are pinned, which is
+  right; note in the README that a first build needs the network.
+- b3a234f failed CI and was fixed by 9dcaaa0; fine, noted only because intermediate commits are
+  not proven.
+
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
 
@@ -1149,3 +1230,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 1, 25fae9d: baseline. 52 findings opened, Part 2 requirements added.
 - Round 2, 041b3cf: 9 verified, 8 partly fixed, 4 opened (F-070 to F-073).
 - Round 3, 48d9a3f: 14 verified, 13 reopened, 8 opened (F-080 to F-087). One decline accepted.
+- Round 4, eb20724: Phases 2 and 3 reviewed, not accepted; 4 opened (F-090 to F-093). CI pending.
