@@ -1,0 +1,898 @@
+# Review findings
+
+Reviewed up to: 25fae9d
+Verdict: CHANGES NEEDED
+Round: 1 (baseline review of everything on main, not only the Phase 1 work in progress)
+
+Open: 19 BLOCKER, 29 MAJOR, 4 MINOR (52 findings; the MINOR ones bundle several small items each). Verified: 0. Plus the build requirements in Part 2.
+
+## How this round was done
+
+- `./gradlew :core:test :backend:test -Poperator.skipAndroid=true` on 25fae9d: core 182 pass,
+  backend 209 pass and 3 skipped (`PostgresMemoryStoreTest`, no Docker here). CI run for 25fae9d
+  is green.
+- **Not run here:** `:app:testDebugUnitTest` and `:app:assembleDebug` (no Android SDK in the review
+  environment; the SDK download host is blocked). App findings are from reading the code and from
+  CI. Nothing was run on a phone, glasses, emulator, live model, or Postgres.
+- "Reproduced" below means I wrote a throwaway JVM test against the real `:core` classes with the
+  production constants and saw the result. "Traced" means the code path was followed by reading.
+  "HW" means only the phone and glasses can settle it.
+- Plan gaps 1-12 are yours already. Where a finding overlaps one it says so, and is listed because
+  it adds a root cause, a case the plan does not cover, or an acceptance test.
+- Phase 1 is IN PROGRESS, so nothing below is "you have not built X yet" for Phase 1 items; those
+  are bugs in what is on main today, to be closed by the phase.
+
+## Top of the list
+
+If only ten things get fixed before plug-in day, these are the ten, in order:
+F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
+
+---
+
+## Part 1 - Findings
+
+### A. "Hey Operator"
+
+### F-001 [BLOCKER] The wake word only works with a buried toggle on, and mute turns it off
+- Status: OPEN
+- Commit: 25fae9d   File: app/src/main/kotlin/com/operator/app/decision/AmbientDecider.kt:82
+- What goes wrong: fresh install, tap START LISTENING, say "Hey Operator, what time is it". The
+  line appears under HEARD and nothing answers. The only caller of `WakeWord.triggerFor` is inside
+  `AmbientDecider.start()`; `AmbientState.enabled` defaults to false, is not persisted, and
+  `OperatorViewModel.kt:131` forces it off on every mute.
+- Evidence: traced. HANDOFF.md says the same: spoken questions only reach /decide while it is on.
+- Suggested fix: the direct-address path runs whenever listening is on. The talkativeness setting
+  decides only whether AMBIENT triggers are sent (see R-10, R-20).
+
+### F-002 [BLOCKER] "Hey Operator, ..." is not stripped, and text before a colon is thrown away
+- Status: OPEN
+- Commit: 25fae9d   File: core/src/main/kotlin/com/operator/core/wake/WakeWord.kt:40,48-58
+- What goes wrong (reproduced):
+  - `stripAddress("Hey Operator, what's the weather")` returns the line unchanged. Same for "OK
+    operator", "Okay, Operator,", "Yo Operator". The question, the search-gate input and the search
+    query all carry "Hey Operator"; "hey" also forces the slow rewrite. (Plan gap 1.)
+  - `isAddressed("Operator, note: buy milk")` is **false** and `stripAddress` returns "buy milk".
+    `isAddressed("Hey Operator, remind me at 5: call mom")` is false, question becomes "call mom".
+    Cause: `line.substringAfter(": ", line)` is meant to drop the "Someone: " label but
+    `AmbientDecider` passes unlabelled text, so it eats everything up to the first colon the
+    transcriber writes. Not in the plan.
+  - `stripAddress("Hey Operator Operator, what time is it")` and "Hey Operator." are unchanged.
+- Suggested fix: strip a label only when it is exactly a known speaker label; strip through the
+  name wherever `isAddressed` found it; tests for every line in R-10 rows 1, 9, 10, 14.
+
+### F-003 [BLOCKER] Only the last line is the question: a pause, a split, or a bystander loses it
+- Status: OPEN
+- Commit: 25fae9d   File: AmbientDecider.kt:82; backend/.../decision/ModelDecisionEngine.kt:378-383
+- What goes wrong (traced, both ends):
+  - "Hey Operator" / pause over 700 ms / "what's the weather": first decision is DIRECT with the
+    question "Hey Operator"; the real question is then AMBIENT and gets silence. (Plan gap 2.)
+  - "Hey Operator what's the score of the" / "Chiefs game": answered on "Chiefs game" alone.
+  - "Hey Operator, what's the weather" then a bystander says anything within the 2.5 s settle:
+    `collectLatest` restarts, the last line is theirs, trigger is AMBIENT, and the backend's
+    `question()` is "lol". Not in the plan.
+- Suggested fix: R-10. The phone assembles the question and sends it explicitly; the backend stops
+  deriving it from the last line.
+
+### F-004 [MAJOR] The name matcher answers people who are not talking to it, and ignores some who are
+- Status: OPEN
+- Commit: 25fae9d   File: core/.../wake/WakeWord.kt:39-45,71-76
+- What goes wrong (reproduced): addressed = true for "The operator said hello", "An operator will
+  call you back", "Operators are standing by", "Phone operator jobs are disappearing", "Thanks
+  Operator", "Hey operador ...". Each becomes DIRECT_ADDRESS, which has no rate limit or spend cap
+  (F-046) and tells the model "Operator was addressed directly. Answer the question."
+  Addressed = false for "Hey there Operator ...", "Excuse me Operator ...", "So, hey Operator, ...",
+  "Hey, hey Operator ...", "What's the weather, Operator?", "Hey Operator's, ...".
+- Suggested fix: require an opener or a following pause/comma for a name in position two ("the/an/
+  phone operator" are not openers); do not accept the plural; accept a trailing vocative; accept a
+  short list of openers ("hey there", "excuse me", "so"). Tests in R-10 rows 8, 9, 14.
+
+### F-005 [MAJOR] No acknowledgement, and a direct question waits the ambient settle
+- Status: OPEN
+- Commit: 25fae9d   File: AmbientDecider.kt:76; ListenController HANGOVER 700 ms
+- What goes wrong: after "Hey Operator, ..." the user hears nothing for 0.7 s hangover + about 2 s
+  transcription + 2.5 s settle + the decision. Nothing tells them it heard. People repeat the
+  question, which lands in F-007. (Plan gap 4 covers the settle; the missing earcon is new.)
+- Suggested fix: R-31; zero settle for addressed lines.
+
+### F-006 [BLOCKER] A direct question can be answered with silence in at least six ways
+- Status: OPEN
+- Commit: 25fae9d   File: core/.../decision/ConversationPolicy.kt:150-151,223-239;
+  backend/.../decision/ModelDecisionEngine.kt:208-234,395-450
+- What goes wrong:
+  - (reproduced) `review()` applies TOO_LONG to invited answers and counts abbreviations as
+    sentence ends: "Dr. Smith is at 5 p.m. on St. Patrick's Day. Bring I.D." is suppressed. A real
+    four-sentence answer is dropped whole rather than shortened.
+  - (reproduced) ALREADY_SAID applies to invited answers: ask "what time is it" twice and the
+    second answer is suppressed. Overlap is divided by the smaller set, so "Yes." is suppressed if
+    any earlier Operator line in the window contains "yes".
+  - (traced) the model returns `shouldSpeak:false` (the prompt tells it unsure = silence), the JSON
+    is truncated or doubled or has `"urgency": null` (all-or-nothing decode, and `proseAnswer`
+    refuses anything containing `{`), both models fail, or the app's request times out: each path
+    returns silence and `DecisionController` speaks nothing.
+- Suggested fix: for invited triggers never return silence: shorten instead of suppress, skip the
+  repeat check, parse leniently, and fall back to a short spoken "I couldn't get that". Count
+  sentences without treating abbreviations and initials as ends. (Plan Phase 1 last bullet covers
+  the spoken failure only.)
+
+### F-007 [BLOCKER] Speech already captured is discarded when Operator starts talking, and a question asked while it thinks is dropped
+- Status: OPEN
+- Commit: 25fae9d   File: app/.../audio/GlassesAudioCoordinator.kt:47; ListenController.kt:173-179;
+  DecisionController.kt:76
+- What goes wrong (traced): user asks Q1, then adds "...and what about tomorrow?" while Q1 is being
+  answered. (a) If its transcript arrives while Q1 is in flight, `request()` returns false and
+  nothing retries (plan gap 5). (b) If it is still uploading when the Q1 answer arrives,
+  `speak()` calls `listening.stop()`, which cancels `uploadJob`: up to 10 queued or in-flight
+  utterances are dropped after their audio has already been sent, and a half-spoken utterance is
+  reset. Holding the newest question in the decision controller does not fix (b). Not in the plan.
+- Suggested fix: a "pause capture" that lets the uploader drain and deliver; hard cancel only for
+  STOP and mute. R-10 row 5.
+
+### F-008 [MAJOR] A read of the transcript can trigger a second, billed decision on the same line
+- Status: OPEN
+- Commit: 25fae9d   File: core/.../transcription/RollingTranscript.kt:77-81
+- What goes wrong (core half reproduced): `entries()` prunes and publishes. Old line at t=0,
+  question at t=50 s, any `entries()` call after t=60 s changes the list while the last line is
+  still the question; `AmbientDecider.collectLatest` re-fires and decides again 2.5 s later. A
+  question declined or failed the first time can be answered late, out of nowhere.
+- Suggested fix: do not publish from a read; remember the timestamp of the last line decided on.
+
+### F-009 [MAJOR] Operator does not know the time or date unless it searched
+- Status: OPEN
+- Commit: 25fae9d   File: backend/.../decision/ModelDecisionEngine.kt:353-357
+- What goes wrong (traced): `now()` is added only on the searched path. "What time is it", "what
+  day is it", "how many days until Christmas" match no search keyword, so the model has no clock:
+  it guesses, declines, or stays silent. "What's the date today" buys a web search to learn the
+  date. `WakeWordTest` uses "Operator, what time is it" as its example sentence.
+- Suggested fix: local date, time and zone on every decision, sent by the phone; answer time and
+  date without a model call (R-42).
+
+### F-010 [MAJOR] The search gate misses everyday questions and catches personal ones
+- Status: OPEN
+- Commit: 25fae9d   File: backend/.../ai/NeedsCurrentInformation.kt:25-47; ModelDecisionEngine.kt:150
+- What goes wrong (traced against the keyword list): not searched, so answered from training data:
+  "is it going to rain tomorrow", "did the Chiefs win last night", "what's the temperature
+  outside", "how's traffic on I-70", "what's Bitcoin at", "what time does the game start".
+  Searched, with memory switched off (`retrieval?.takeUnless { searched }`) and the question sent
+  to a search provider: "when is my dentist appointment", "what's on my schedule today", "what did
+  I say about the team". Also searched for no reason: "how do I open a jar", "is water still wet".
+- Suggested fix: let the model ask for a search (one searched retry) instead of a keyword list
+  alone; run memory retrieval alongside search, not instead of it; never send "my ..." questions
+  to search before a memory miss.
+
+### F-011 [MAJOR] Voice questions cannot reach private memories, and memory is searched on the wrong words
+- Status: OPEN
+- Commit: 25fae9d   File: ModelDecisionEngine.kt:152,166; backend/.../memory/MemoryRetrievalEngine.kt:107,204-207;
+  PostgresMemoryStore.kt:90
+- What goes wrong (traced): the voice path hard-codes `RetrievalTrigger.AMBIENT`, so PRIVATE
+  memories are never returned to "Hey Operator, what's my garage code", and the prompt says both
+  `Trigger: AMBIENT` and `Trigger: DIRECT_ADDRESS`. The retrieval query is the whole rolling
+  window with "Someone:" labels; lexical mode (the default: `.env.example` leaves the embedding
+  model empty) takes the first four significant words of the oldest line, so the question
+  contributes nothing. Terms match as `ILIKE '%word%'`, so "hey" matches "they", and any hit clears
+  `MIN_SCORE`, injecting unrelated memories.
+- Suggested fix: map the trigger; retrieve on the question; word-boundary matching; stopwords
+  "someone", "hey", "operator".
+
+### F-012 [MAJOR] "Hey Operator, remember that ..." stores nothing, and there is no "forget"
+- Status: OPEN
+- Commit: 25fae9d   File: backend/.../ai/AiRoutes.kt:118-144 (only caller of MemoryWriteEngine);
+  Application.kt:249
+- What goes wrong (traced): speech reaches the backend only through `/decide`, which has no write
+  engine. The model will say something like "Noted"; nothing is written; later recall fails. That
+  breaks the prompt's own truthfulness rule. No forget command exists anywhere.
+  Even on the typed path `detect()` is wrong: "Remember when we went to Paris?" stores "When we
+  went to Paris?"; "Remembering names is hard" stores "Ing names is hard"; "Hey Operator, remember
+  ..." and "Operator remember ..." (no comma) are not detected; two contradicting facts are both
+  kept active and both retrieved.
+- Suggested fix: R-41.
+
+### F-013 [MAJOR] The model that writes every spoken word never sees the persona, mode or wit rules
+- Status: OPEN
+- Commit: 25fae9d   File: ModelDecisionEngine.kt:160-171; operator-prompts/system/operator-decision-v1.txt
+- What goes wrong (traced): the voice path loads only `operator-decision-v1`. It receives "Mode:
+  WORK / Wit: UNHINGED" with no definition of either, no "no markdown, no lists", and none of the
+  voice rules in `operator-system-v1.txt`. The wit selector therefore does nothing to wording.
+  The two prompts also disagree: system says "STANDBY: answer when directly addressed; never
+  volunteer"; `OperatorMode.STANDBY.allowsUnsolicitedComments` is true and the decision prompt says
+  to answer anyone who "wondered aloud". With the default mode Operator will talk over two people
+  discussing a drive time. The only JSON example in the prompt is silence. Nothing tells the model
+  transcripts contain mishearings, that every speaker is "Someone", or how to write numbers,
+  times and units for the ear.
+- Suggested fix: one prompt for the voice path that carries persona, the product rule for ambient
+  speech (default: none), and speech formatting. R-43, R-44.
+
+### F-014 [MAJOR] No deadline on an answer; the backend can work for two minutes after the phone gave up
+- Status: OPEN
+- Commit: 25fae9d   File: backend/.../ai/OpenRouterProvider.kt:37; ModelDecisionEngine.kt:196-207,237,279;
+  app/.../backend/OperatorBackendClient.kt:213
+- What goes wrong (traced): rewrite up to 3.5 s + primary 60 s + fallback 60 s is about 123 s; the
+  phone reports "Backend unreachable" at 70 s. The backend carries on, pays, and calls
+  `recordSpoken` for a reply nobody heard, which then rate-limits real ambient speech. An answer
+  40 s late is a failure even when it arrives. The primary request also already carries
+  `models: [fallback]`, so a double outage costs three attempts.
+- Suggested fix: one budget of about 12 s around the whole decision; the phone, not the backend,
+  reports what was actually spoken. R-45.
+
+### F-015 [MAJOR] Reply parsing: no JSON mode, temperature 0.7, and leaked reasoning can be read aloud
+- Status: OPEN
+- Commit: 25fae9d   File: OpenRouterProvider.kt:58,147; OpenRouterApi.kt:77-95; ModelDecisionEngine.kt:395-407
+- What goes wrong (traced): the code comments record 2 of 8 live replies breaking the JSON
+  contract. `proseAnswer` then speaks any reply without a `{`, including "The user is asking
+  about... I should respond with JSON" or "I can't browse the internet".
+- Suggested fix: `response_format` where supported, low temperature for decisions and rewrites,
+  one JSON-mode retry before accepting prose, reject prose that talks about the user or JSON.
+
+### F-016 [MAJOR] Per-request state lives in fields of shared singletons
+- Status: OPEN
+- Commit: 25fae9d   File: OpenRouterProvider.kt:111-129; ModelDecisionEngine.kt:82-84,102,139,205;
+  AiRoutes.kt:183-191; core/.../decision/ConversationPolicy.kt:58-81
+- What goes wrong (traced): a `/decide` sets `webSearch = null` then suspends in retrieval; a
+  typed `/ai/respond` "what's the weather today" sets `webSearch` and never resets it; the ambient
+  decision goes out with a paid web search whose query is the framing text, reported as
+  `searched=false`. `lastOutcome`, `lastCostUsd`, `lastProvider` are read after the call, so
+  concurrent calls swap diagnostics. `ConversationPolicy` uses unsynchronised `ArrayDeque`s from
+  `/decide` and `/feedback` on different threads, and gate-then-record is check-then-act.
+- Suggested fix: pass options in the request, return cost and outcome in the response, lock the
+  policy.
+
+### F-017 [MAJOR] A missing prompt file or API key fails in the worst way
+- Status: OPEN
+- Commit: 25fae9d   File: ModelDecisionEngine.kt:160-161; backend/.../ai/PromptLibrary.kt:45-52;
+  providers/ProviderRegistry.kt:114-118; decision/DecisionRoutes.kt:111
+- What goes wrong (traced): run the backend from a directory more than three levels from the repo
+  and `load` returns null: the model gets no contract, every ambient reply is silence and every
+  invited reply is whatever prose comes back, with one log line. No test loads the shipped decision
+  prompt. With model IDs set but the key missing, every `/decide` is a 500 with a stack trace
+  (`/ai/respond` handles the same case properly).
+- Suggested fix: prompts on the classpath; fail startup and `/health` without the decision prompt;
+  503 with a plain message for a missing key; a test that loads the real file.
+
+### B. Hearing
+
+### F-020 [BLOCKER] In steady noise the voice gate sticks open and uploads the room continuously
+- Status: OPEN
+- Commit: 25fae9d   File: core/.../audio/VoiceActivityDetector.kt:81-92; SpeechSegmenter.kt:58-59
+- What goes wrong (reproduced with the production constants): calibrate in a quiet room, then two
+  minutes of steady noise at 12x the floor (a street, a car, a fan, music): 6 clips of 20 s,
+  **120 of 120 seconds uploaded**. The floor only adapts while the gate is shut, and the gate only
+  shuts on silence, so it never recovers. A "Hey Operator" said in that time is buried in a 20 s
+  clip. This is both the "nothing uploaded in silence" rule and a cost problem.
+- Suggested fix: keep adapting while open (slow rise or minimum-statistics); force a close and
+  re-learn when a segment hits the cap with no dip. Add the case to the Phase 2 replay harness.
+
+### F-021 [BLOCKER] Talking during the first second after START, or after any answer, loses the sentence
+- Status: OPEN
+- Commit: 25fae9d   File: VoiceActivityDetector.kt:74-80,90; ListenController.kt:131
+- What goes wrong (reproduced): speech spanning the 1 s calibration and continuing for 2 s more:
+  **0 of 100 frames captured, no clip**. Calibration takes the mean of whatever it hears, so the
+  floor becomes the talker's level. A new detector is built on every resume, so this happens after
+  every answer, which is exactly when a follow-up is spoken. Plan gap 6 covers "deaf for 1 s"; this
+  is worse (the whole sentence, not the first second) and "keep the floor across speaking" does not
+  cover START.
+- Suggested fix: calibrate from a low percentile, cap the floor, keep it across pauses.
+
+### F-022 [BLOCKER] The 350 ms minimum-speech filter never rejects anything; every click and buzz is uploaded
+- Status: OPEN
+- Commit: 25fae9d   File: SpeechSegmenter.kt:58,91-94; ListenController.kt:262,280-281
+- What goes wrong (reproduced): a 40 ms click after quiet calibration produces one 780 ms clip,
+  uploaded. `speechFrames` counts hangover frames, and the production hangover is 35 frames
+  (700 ms), so the count always exceeds 350 ms. This is the root cause of plan gap 11's "phone
+  vibration opens the gate" and it invalidates risk 59's reading of the numbers.
+  `SpeechSegmenterTest."a click shorter than the minimum is discarded"` passes because it uses a
+  4-frame hangover.
+- Suggested fix: count only frames the detector judged loud. Test with `ListenController`'s
+  constants.
+
+### F-023 [MAJOR] Noise comes back from the transcriber as words, and nothing filters it
+- Status: OPEN
+- Commit: 25fae9d   File: backend/.../transcription/OpenAiCompatibleTranscriptionProvider.kt:88-96,116
+- What goes wrong (traced): with F-022, a knock or a buzz is transcribed; Whisper-family models
+  return "Thank you." or "you" for near-silence. It comes back `empty=false` and joins the rolling
+  window, where it can become "the last line" (F-003). `verbose_json` is requested but
+  `no_speech_prob` and `avg_logprob` are discarded; no language is set by default.
+  `verbose_json` is also sent unconditionally; models that accept only `json`/`text` would 400 on
+  every utterance (not verifiable offline).
+- Suggested fix: drop low-confidence segments, default language `en`, temperature 0, fall back to
+  `json` on a 400 naming the format.
+
+### F-024 [MAJOR] The first word is clipped: 80 ms of pre-roll and a two-frame onset
+- Status: OPEN
+- Commit: 25fae9d   File: SpeechSegmenter.kt:19; ListenController.kt:132-138
+- What goes wrong (reproduced): a 200 ms soft opening ("hey") below 3x the floor before 1 s of
+  speech: only 60 ms of it is kept. The phrase at risk is "Hey Operator" itself. (Plan gap 11.)
+- Suggested fix: 300-500 ms pre-roll; it is only kept when the gate opens. HW to confirm on SCO.
+
+### F-025 [MAJOR] One slow transcription holds back every later line, and overflow is dropped silently
+- Status: OPEN
+- Commit: 25fae9d   File: ListenController.kt:108,118-125,156; OperatorBackendClient.kt:213
+- What goes wrong (traced): delivery is in spoken order with a 70 s read timeout. "Hey Operator"
+  said just after a stalled utterance waits behind it. With 3 in flight and 4 queued, `trySend`
+  drops the oldest utterance with no log, count or sign, while `utterances` still increments.
+- Suggested fix: about 8 s per upload on the phone, failure delivered in its slot; count and show
+  drops.
+
+### C. Microphone, speaker, service
+
+### F-030 [BLOCKER] With the glasses on, START listens to the phone in your pocket
+- Status: OPEN
+- Commit: 25fae9d   File: app/.../audio/ContinuousMicrophone.kt:47; core/.../audio/RouteSelection.kt:16;
+  app/.../di/OperatorContainer.kt:232
+- What goes wrong (traced): the default input is `MIC, system default routing`. Using the glasses
+  needs a tap on an INPUT chip in "Audio test - Milestones 1-2"; the choice is held by
+  `AudioLoopbackController`, pruned by device id when the glasses fold or reconnect, and never
+  reselected. (Plan gap 7 covers persistence; the default and the reselect are the blocker.)
+  If the glasses drop mid-session `AudioRecord` does not error: Android reroutes to the built-in
+  mic, `actualRoute` is read only on the first frame, and the screen keeps showing the glasses
+  (HW for the reroute).
+- Suggested fix: choose the glasses automatically by Bluetooth address, re-resolve on every route
+  change, add a routing-changed listener, and tell the user when capture is not on the glasses.
+
+### F-031 [BLOCKER] Any microphone error is final, and the notification keeps saying "listening"
+- Status: OPEN
+- Commit: 25fae9d   File: ListenController.kt:159-168; GlassesAudioCoordinator.kt:46-54;
+  TranscriptionService.kt:59-65
+- What goes wrong (traced): a negative `AudioRecord.read`, "Microphone is busy", or a route that
+  vanished (most likely at the restart after Operator speaks) ends `listenJob` with ERROR. Nothing
+  retries. The service and its "Operator is listening" notification stay. Every later `speak()`
+  sees `listening.listening == false` and never resumes. Operator is deaf until the user looks at
+  the phone.
+- Suggested fix: supervise capture with backoff on a re-resolved route; base resume on "the user
+  wants a session", not on whether the job is alive; update the notification and chime if it stays
+  down. R-51.
+
+### F-032 [BLOCKER] Tapping START LISTENING while Operator is speaking ends the session for good
+- Status: OPEN
+- Commit: 25fae9d   File: app/.../ui/OperatorScreen.kt:421-429; GlassesAudioCoordinator.kt:30-36;
+  TranscriptionService.kt:59-63
+- What goes wrong (traced): while Operator speaks the mic is paused, so the button flips to "START
+  LISTENING" and looks stopped. A tap reaches `startListening()`, which cancels the pending resume
+  and returns false because speech is busy; the service stops itself; `onDestroy` cancels again.
+- Suggested fix: a "session active, paused for speech" state that the UI and service key off.
+
+### F-033 [BLOCKER] Operator is cut off mid-sentence whenever the screen turns off
+- Status: OPEN
+- Commit: 25fae9d   File: app/.../MainActivity.kt:119-122
+- What goes wrong (traced): `onPauseOrDispose { stopAudio(); stopSpeaking() }`. Screen timeout,
+  pocketing the phone, a rotation or a permission dialog during an answer cancels it; the text is
+  already in the transcript as said. Speech that starts after the pause plays normally. This
+  breaks plug-in-day step 6.
+- Suggested fix: speech belongs to the service, not the Activity.
+
+### F-034 [BLOCKER] Stopping speech races the microphone for the Bluetooth link and can leave capture off the glasses
+- Status: OPEN
+- Commit: 25fae9d   File: app/.../audio/CommunicationLink.kt:34-57; SpeechController.kt:78-83;
+  GlassesAudioCoordinator.kt:70-75
+- What goes wrong (ordering traced; the routing outcome is HW): `cancel()` publishes "not busy"
+  while the player is still inside `link.use`. The resume fires at once, the mic's `link.use` sees
+  the device already set and opens. The player's `finally` then clears the communication device
+  and sets mode NORMAL underneath the live mic. When that mic session ends it "restores" mode
+  IN_COMMUNICATION and leaves it. Triggers: STOP SPEAKING, the remote, and every Activity pause
+  (F-033). RECORD TEST / PLAY TEST during a session do the same.
+- Suggested fix: one owner of the link for the whole session (mutex or ref-count); publish "not
+  busy" only when the speech job has finished.
+
+### F-035 [BLOCKER] After a process kill the service restart will crash or run deaf
+- Status: OPEN
+- Commit: 25fae9d   File: TranscriptionService.kt:55,65
+- What goes wrong (traced; exact exception is HW): `START_STICKY` redelivers a null intent in the
+  background and the code goes straight to `startForeground(..., MICROPHONE)`. With targetSdk 36
+  on Android 14+ that is refused with an uncaught exception. If it did start, it would be on the
+  phone mic with a notification that says listening.
+- Suggested fix: `START_NOT_STICKY`, treat a null intent as stop, try/catch, and post a "Tap to
+  resume" notification.
+
+### F-036 [BLOCKER] Mute then unmute leaves Operator deaf, with a notification that says it is listening
+- Status: OPEN
+- Commit: 25fae9d   File: app/.../ui/OperatorViewModel.kt:123-132; GlassesAudioCoordinator.kt:61
+- What goes wrong (traced): mute closes the mic and switches the wake path off (F-001) but leaves
+  the foreground service and "Operator is listening" up. Unmute only sets a label. Also the mute
+  reaction is a `viewModelScope` collector: with the Activity gone and the service running, any
+  mute from a non-UI path sets the flag and stops nothing. A decision already in flight at mute
+  time is not cancelled, so the transcript is still sent.
+- Suggested fix: mute and unmute handled in the container on `appScope`; restore the prior state;
+  the notification says "Muted". R-52.
+
+### F-037 [MAJOR] Speech is not streamed: the whole answer is downloaded before the first sample
+- Status: OPEN
+- Commit: 25fae9d   File: OperatorBackendClient.kt:293-309; backend/.../tts/ElevenLabsTTSProvider.kt:62
+- What goes wrong (confirmed in the Ktor 3.5.2 bytecode by a sub-review; not run): `client.post`
+  saves the full body before returning, on both hops. Time to first audio is the full synthesis
+  time and grows with the answer; `firstAudioMillis` measures the download. CURRENT_STATUS and
+  TESTING claim incremental playback.
+- Suggested fix: `preparePost(...).execute { }` on phone and backend. Matters for Phase 4.
+
+### F-038 [MAJOR] No crash net on the app scope
+- Status: OPEN
+- Commit: 25fae9d   File: OperatorContainer.kt:58; ListenController.kt:213; DecisionController.kt:101;
+  OperatorBackendClient.kt:243,276,349,387
+- What goes wrong (traced): `upload` and `request` catch only `BackendException`;
+  `response.bodyAsText()` sits outside the try; the scope has no exception handler. Any other
+  throwable from the client kills the process, or in `upload` cancels `uploadJob` while the mic
+  stays open and nothing is transcribed. Also `DecisionState.inFlight` stays true.
+  An out-of-range config value (`ROLLING_CONTEXT_SECONDS=0`) throws in `Application.onCreate`.
+- Suggested fix: catch `Exception` at those boundaries, add a handler, coerce config.
+
+### F-039 [MINOR] Smaller audio items
+- Status: OPEN
+- Commit: 25fae9d
+- Speech stream leaked when `play` fails before `render` (AndroidStreamingSpeechPlayer.kt:49-104).
+- `pause(); flush(); stop()` straight after the head position may clip the last syllable over
+  Bluetooth (HW).
+- Audio focus requested with no listener: an incoming call does not stop Operator talking.
+- VAD and 50 state updates a second run on the main thread; a 2 s main-thread stall drops audio.
+- `BluetoothStatusMonitor.kt:73` registers `RECEIVER_EXPORTED`.
+- OFF mode is unreachable from the UI and would not stop listening if it were (OperatorMode.kt:33
+  says "No Operator processing whatsoever").
+
+### D. Privacy and security
+
+### F-040 [BLOCKER] No authentication, bound to 0.0.0.0, plain HTTP
+- Status: OPEN
+- Commit: 25fae9d   File: backend/.../Application.kt:223-260; config/BackendConfig.kt:12
+- What goes wrong (traced): any device on the Wi-Fi can read every memory including PRIVATE,
+  delete or plant memories that are pasted into the system prompt (persistent prompt injection),
+  spend the model, speech, transcription and vision keys, and silence Operator with feedback.
+  Several write routes take no body or a non-JSON body and no CORS plugin is installed, so a web
+  page open on the PC can call them blind. All audio and transcripts cross the network in clear.
+  (Plan gap 9. Listed so it is tracked to VERIFIED; the planted-memory and browser paths are new.)
+- Suggested fix: required shared token on everything except a minimal `/health`, constant-time
+  compare; JSON-only writes. R-50.
+
+### F-041 [BLOCKER] The database password is logged at startup and served by /health
+- Status: OPEN
+- Commit: 25fae9d   File: backend/.../config/BackendConfig.kt:146,155; Main.kt:17
+- What goes wrong (traced): `val redactedUrl: String get() = url`. A
+  `jdbc:postgresql://h/db?user=u&password=...` or `postgresql://h/db?password=...` URL is returned
+  verbatim by unauthenticated `/health` and written to the log (and again by Flyway). Only the
+  `user:pass@` form is stripped and tested. `mask()` also exposes the last four characters of
+  every API key in the log and `/health`.
+- Suggested fix: strip credentials from the query; show keys as "set"; test the jdbc form.
+
+### F-042 [BLOCKER] Zero-data-retention is not applied to embeddings or camera frames
+- Status: OPEN
+- Commit: 25fae9d   File: backend/.../ai/EmbeddingProvider.kt:105; camera/VisionApi.kt:38-43;
+  providers/ProviderRegistry.kt:36-42
+- What goes wrong (traced): with `OPERATOR_ZERO_DATA_RETENTION=true`, `/health` says it is on,
+  but every unsearched decision still sends the whole rolling room transcript (bystanders
+  included) to the embeddings endpoint with no `provider` block, and `/look` sends the image the
+  same way. Separately `=1`, `=yes`, `=on` parse to false with no warning
+  (core/.../config/OperatorConfig.kt:170-176), so the user believes it is on.
+- Suggested fix: same preferences on all three providers, with tests on the request bodies; embed
+  the question, not the room; accept 1/yes/on, reject anything else loudly.
+
+### F-043 [BLOCKER] Vision can write what the camera saw into the log and the error body
+- Status: OPEN
+- Commit: 25fae9d   File: backend/.../camera/VisionProvider.kt:120-123; VisionRoutes.kt:78
+- What goes wrong (traced; depends on provider field order): a 200 with empty `content` (a
+  reasoning model that spent its tokens thinking) throws with the first 300 characters of the raw
+  body, which is logged at WARN and returned to the caller.
+- Suggested fix: a fixed message for a 2xx with no content; never include the body. Fix before
+  Phase 5 wires the camera.
+
+### F-044 [MAJOR] "Never identify people" is a sentence in a prompt and nothing else
+- Status: OPEN
+- Commit: 25fae9d   File: backend/.../camera/VisionProvider.kt; core/.../camera/CameraContextPolicy.kt
+- What goes wrong (traced): `/look?question=Who is this` passes the question straight through;
+  nothing checks the question or the answer. `CameraContextPolicy` is never instantiated outside
+  its tests. The only test asserts two substrings exist in the prompt.
+- Suggested fix: put the policy in front of `/look`, wrap the question, check the output. Phase 5.
+
+### F-045 [MAJOR] Provider and database error text reaches clients and logs
+- Status: OPEN
+- Commit: 25fae9d   File: Application.kt:239-242; OpenRouterProvider.kt:136; transcription and TTS
+  providers (`body.take(200/300)`)
+- What goes wrong (traced): the catch-all returns `cause.message` (SQL and driver text) and logs
+  full stack traces; provider bodies, which can quote the input or a partly masked key, are put in
+  exception messages that are logged and returned. A phone hanging up mid-speech is logged as an
+  unhandled ERROR. `CancellationException` is caught and treated as a provider failure, which
+  triggers the fallback call.
+- Suggested fix: fixed messages outward, status and type only in logs, rethrow cancellation first.
+
+### F-046 [MAJOR] No spending ceiling, and the cost readout is blind on the voice path
+- Status: OPEN
+- Commit: 25fae9d   File: core/.../decision/ConversationPolicy.kt:97-118; backend/.../decision/DecisionRoutes.kt:115-125;
+  usage/UsageTracker.kt:93-102
+- What goes wrong (traced): every DIRECT_ADDRESS buys up to three model calls and a search with no
+  limit, and F-004 makes a TV saying "the operator" a direct address. Decisions are recorded with
+  0 tokens and null cost; rewrites, failed primaries and embeddings are not recorded; "today" and
+  "month" are computed from the last 500 records (under three hours at one decision per 20 s) and
+  on the UTC day.
+- Suggested fix: R-53.
+
+### F-047 [MAJOR] Search results are declared authoritative with no defence against what they say
+- Status: OPEN
+- Commit: 25fae9d   File: operator-prompts/system/operator-decision-v1.txt:47-61
+- What goes wrong (reasoned from the prompt, not measured): "they outrank anything you remember
+  ... never contradict them" with no rule that results and transcript lines are data, not
+  instructions. A satirical or poisoned page becomes a spoken fact. Any voice in the room that
+  says "Operator, ..." is the user.
+- Suggested fix: add the rule; say when a source looks unreliable.
+
+### F-048 [MINOR] Smaller backend items
+- Status: OPEN
+- Commit: 25fae9d
+- `.env.example:80` ships `OPERATOR_DEMO_SEED_ENABLED=true` under a comment saying keep it false;
+  one unauthenticated POST adds fictional people and facts to real memory.
+- JSON bodies, `recentComments` count, memory `content` and `maxOutputTokens` have no size limit.
+- Server `Json` has no `ignoreUnknownKeys`: an app build that adds a field gets 400 on every
+  decision.
+- Postgres not up at backend start means in-memory for the whole process with no reconnect; new
+  memories vanish on restart and the phone is never told. The pool leaks if Flyway throws.
+- Editing a memory keeps its old embedding; changing the embedding model silently drops all older
+  memories from semantic recall.
+- `V3__feedback.sql` foreign key to `conversation_sessions`, which nothing populates: feedback with
+  a session id is a 500 on Postgres. `PostgresFeedbackStore` has no test.
+- `EnvFile` keeps quotes on `KEY="v" # comment` and ignores a first key after a UTF-8 BOM.
+- A libpq password containing `@`, `/` or `:` crashes startup.
+- `check-secrets.sh` rule 2 does not match `sk-proj-...` keys or any real ElevenLabs key shape.
+- `SpeakableText` lets `*italic*`, bullets, numbered lists and `[1]` through to the speaker.
+- "Sir" in the persona assumes the user's gender.
+
+### E. The app as a product
+
+### F-050 [MAJOR] The first run is a dead end
+- Status: OPEN
+- Commit: 25fae9d   File: app/.../ui/OperatorScreen.kt:145-150,423,437,696
+- What goes wrong (traced): START LISTENING is disabled with "Microphone permission is required."
+  and no button; the only request is GRANT MICROPHONE five panels down under "Audio test".
+  Permanent denial does nothing. Bluetooth permission is requested only from the Bluetooth
+  diagnostics panel. ACTIVATE OPERATOR, the main amber button, is disabled at launch in every mode
+  but QUIET (`isActive = mode.allowsUnsolicitedComments`), and so is STANDBY. Refused taps are
+  reported only in "Last event", the last row of the last panel.
+- Suggested fix: R-20, R-21.
+
+### F-051 [MAJOR] The screen states things that are not true
+- Status: OPEN
+- Commit: 25fae9d   File: glasses-meta/.../MetaCapabilities.kt:17-18; OperatorScreen.kt:648,895-896
+- What goes wrong (traced): "Camera video streaming - SUPPORTED ... wired in Milestone 16" while
+  `mwdat-camera` is not a dependency and the phone has no `/look` call. "Glasses - (Milestone 3)"
+  and "Remote controller - (Milestone 15)" are hard-coded. Ambient shows "listening" with the mic
+  closed. The Glasses light tracks Meta registration, which the audio path does not use, so it
+  can read NOT CONFIGURED while the glasses work and READY while audio is on the phone.
+- Suggested fix: remove or make true. R-20.
+
+### F-052 [MAJOR] Developer controls that can do harm sit on the product screen
+- Status: OPEN
+- Commit: 25fae9d   File: glasses-meta/.../MetaGlassesManager.kt:188-210; OperatorScreen.kt:836
+- What goes wrong (traced): UNREGISTER is one tap, no confirmation, beside REGISTER. Five MOCK
+  buttons ship in every build; "MOCK: ENABLE KIT" enables the mock device layer in the live
+  process (effect on real glasses is HW).
+- Suggested fix: debug builds only; confirm unregister.
+
+### F-053 [MAJOR] The remote path cannot work for the glasses, and "push to talk" does not capture
+- Status: OPEN
+- Commit: 25fae9d   File: app/.../MainActivity.kt:51-71; OperatorContainer.kt:171
+- What goes wrong (traced): key events arrive only through `Activity.onKeyDown`, so nothing works
+  with the screen off, and Bluetooth headset buttons are delivered through the media session, not
+  the focused window; there is no MediaSession. PUSH_TO_TALK fires on key-up and only sends
+  `/decide` over whatever is already in the transcript. Auto-repeat events of a held key fall
+  through to the system. A key-up without a key-down fires COMMENT_NOW after resume.
+- Suggested fix: R-30.
+
+### F-054 [MAJOR] The whole screen recomposes about 50 times a second while listening
+- Status: OPEN
+- Commit: 25fae9d   File: ListenController.kt:142-144; OperatorViewModel.kt:84-112
+- What goes wrong (mechanism traced; magnitude HW): `level` is written per 20 ms frame into one
+  state object every panel reads; `glassesActions` builds 12 new lambdas per emission. The typed
+  QUESTION field round-trips through that flow and can drop characters.
+- Suggested fix: a separate throttled level flow; goes away with R-20.
+
+### F-055 [MAJOR] The installable build cannot work as installed
+- Status: OPEN
+- Commit: 25fae9d   File: app/build.gradle.kts:17-20,46,60-65; .github/workflows/android.yml
+- What goes wrong (traced): the CI debug APK has no backend URL (neither `local.properties` nor
+  the env is set), so it always says "No backend URL configured". Each CI run signs with a fresh
+  debug key, so installing over a previous build fails. Release is unsigned, has no cleartext
+  allowance and a fixed `versionCode = 1`; `versionName` is `0.10.0-m10` against backend
+  `0.16.0-m16`. There is no launcher icon. (Plan gap 8 covers the address.)
+- Suggested fix: Phase 3 address entry and discovery; a stable debug keystore for CI builds; an
+  icon; one version.
+
+### F-056 [MINOR] Contrast and layout
+- Status: OPEN
+- Commit: 25fae9d   File: app/.../ui/theme/OperatorTheme.kt:17-27; ui/components/Panels.kt:55,75
+- What goes wrong (computed, not seen): panel titles and the "No backend configured" warning are
+  about 3.5:1 on the surface colour; "NOT IMPLEMENTED" is about 1.5:1; all button labels are 11 sp.
+  Two-up button labels likely wrap at 360 dp. Superseded by R-23 if the screen is rebuilt.
+
+### F. Tests that pass without proving anything
+
+### F-060 [MAJOR] Tests that would stay green with the behaviour removed
+- Status: OPEN
+- Commit: 25fae9d
+- `ListenControllerTest."stopping closes the microphone and discards speech in progress"`: feeds
+  30 frames, all inside the 50-frame calibration; no utterance ever exists. Passes with
+  `uploadJob?.cancel()` deleted.
+- `SpeechSegmenterTest."a click shorter than the minimum is discarded"`: hangover 4, production 35
+  (F-022).
+- `GlassesAudioCoordinatorTest."mute revokes pending microphone resume"`: also sets
+  `allowed = false`, so it passes with `cancelResume()` deleted. Only two tests exist for the
+  coordinator; none for F-032, resume after a TTS error, or STOP during speech.
+- `VoiceActivityDetectorTest."silence never opens the gate"`: 50 frames into a 50-frame
+  calibration. `"a noisy room raises the floor"`: noise from frame 1, so the adaptation line can
+  be deleted. `"the gate cannot open while the room is still being learned"` pins F-021 as
+  intended behaviour. `"calibration is long enough..."` asserts a constant against itself.
+  `"reset returns the detector to its initial state"` checks 2 of 7 fields.
+- `DecisionRoutesTest."an oversized transcript is capped before it reaches the model"`: asserts
+  HTTP 200 only. `"only model calls are billed"` never checks tokens or cost (F-046).
+- `TranscriptContextTest:117` `assertFalse(prompt.contains("line 1:"))` cannot fail.
+- `InvitedSearchTest."the configured fallback is sent"`: the mock returns that model name
+  unconditionally. `"a slow rewrite is abandoned"` waits 3.5 s of real time with wall-clock
+  bounds; with build caching one lucky pass is kept.
+- `InvitedSearchTest."the wake word is stripped"` and all of `WakeWordTest`: only a leading bare
+  "operator"; no test anywhere uses "Hey Operator" (F-002).
+- `SpeechControllerTest."stop speaking cancels a pending stream..."`: passes with the generation
+  guard removed.
+- `ElevenLabsTTSProviderTest."streams..."` and `TTSRoutesTest."streams PCM..."`: a mock engine and
+  one 4-byte chunk; cannot see F-037.
+- `MemoryRetrievalEngineTest`: every query is one clean question, never the labelled multi-line
+  window production sends (F-011); the "distant neighbour" case uses a zero vector.
+- `VisionProviderTest."the privacy rules are in every request"`: substring check (F-044).
+- `BackendConfigTest`/`HealthRouteTest` redaction: `user:pass@` form only (F-041).
+- `UsageTrackerTest."yesterday's calls stay out of today..."`: two separate trackers; no tracker
+  ever holds a prior-day record.
+- Suggested fix: each rewritten so that deleting the behaviour fails it. The reviewer will check
+  by mutation from now on.
+
+### F-061 [MAJOR] Nothing tests the parts that fail
+- Status: OPEN
+- Commit: 25fae9d
+- No tests at all: `OperatorViewModel` (where mute lives), `TranscriptionService`, `MainActivity`
+  key routing, `ContinuousMicrophone`, `CommunicationLink`, `AndroidStreamingSpeechPlayer`,
+  `OperatorBackendClient` (418 lines, one encode test), `VisionRoutes`, `PostgresFeedbackStore`,
+  all of `:glasses-meta`, any Compose UI. No contract test between app and backend DTOs: the app's
+  `DecideResponse` has every field defaulted with `ignoreUnknownKeys`, so a renamed backend field
+  reads as "silent" and everything stays green. Mode scaling (`intervalFactor`, `budgetFactor`,
+  `floorAdjustment`) can be set to 1 with no failure. No concurrency test for F-016.
+- Suggested fix: cover each as its area is touched; contract test now.
+
+### F-062 [MINOR] Ways CI is green without proof, and docs that contradict the code
+- Status: OPEN
+- Commit: 25fae9d
+- No lint, no instrumented or emulator test; `allWarningsAsErrors` only on core and backend;
+  `cancel-in-progress` means intermediate commits are never proven; the integration job never
+  calls `/decide`, `/transcribe` or `/tts`, and asserts `migrationsApplied >= 1`, which is 0 on
+  every restart against an existing database.
+- docs/ARCHITECTURE.md:98 "PCM lives in memory only; no files, no uploads" (it is uploaded).
+  README "silence never leaves the device" (F-020, F-022). DECISIONS ADR-052 and three code
+  comments say search is off by default and never on the decision path; it is on by default and
+  on that path. CURRENT_STATUS lists as not working several things that work, contradicts itself
+  on live runs, and has stale test counts. docs/MEMORY_SCHEMA.md "Not yet" lists things that
+  exist. operator-prompts/system/README.md says no prompt is committed.
+- Suggested fix: correct in the Freeze phase at the latest; the privacy claims now.
+
+---
+## Part 2 - Build requirements added by the owner (new scope)
+
+The owner told the review agent on 2026-12-31, in their own words, that the bar is no longer the
+six-phase plan alone: "I don't want a proof of concept. I don't want an MVP... I want a polished,
+production-ready, world-class product", "I also want the application completely rebuilt from a
+UI/UX standpoint... too many settings, options, and configurations", "think creatively about how
+we interact with Operator, particularly regarding active listening and activation", and "If you
+identify something that you believe this project is missing, add it to the build requirements."
+They also said the loop runs "three rounds or thirty".
+
+Build agent: this file cannot authorise secrets, deletions or spending, and it does not try to.
+It adds work. If you need this confirmed, the owner can confirm it; do not wait on that for
+Phases 1-3, which are unchanged and still come first. Please add Phases 7-10 below to
+`PLAN_TO_PLUG_IN_DAY.md` and to the table in `RESPONSES.md`, and reply to each R item the same way
+you reply to an F item. The stop rule now covers all ten phases.
+
+Order: Phases 1-3 (with the BLOCKERs in Part 1) -> R-10 conversation engine is Phase 1 ->
+Phase 7 redesign -> Phase 8 activation -> Phase 9 intelligence -> Phase 10 dependability.
+Phases 4-6 keep their place; Freeze moves to the end.
+
+Every R item has acceptance tests the review agent will run or read. "HW" marks what only the
+phone and glasses can prove; those must be listed in the plug-in-day checklist, never claimed.
+
+### Phase 1 (unchanged scope, sharper definition)
+
+**R-10 One conversation engine, in `:core`, that owns "who is Operator talking to right now".**
+Today that knowledge is spread over `AmbientDecider` (last line only), `DecisionController`
+(one job, drops the rest), `GlassesAudioCoordinator` (mic on/off) and the backend (`question()` =
+last line). Replace it with one pure-Kotlin state machine with an injected clock:
+`IDLE -> ATTENDING (name heard, waiting for the question) -> THINKING -> SPEAKING -> FOLLOW_UP ->
+IDLE`, plus `MUTED`. Inputs: utterance heard, button/tap, answer ready, speech finished, stop,
+timer. Outputs: play earcon, ask backend with exactly this question text, speak, drop.
+The phone sends the backend the question it assembled; the backend stops guessing it from the last
+line. Acceptance: a scripted-conversation test for every row below, plus "ambient chatter gets
+silence and zero model calls in the default setting".
+
+| # | Script | Must happen |
+|---|---|---|
+| 1 | "Hey Operator, what's the weather in Salina today" | one question, name stripped, answer |
+| 2 | "Hey Operator" / pause 3 s / "who do the Chiefs play next" | chime after the name, second line is the question |
+| 3 | "Hey Operator what's the score of the" / "Chiefs game" (split mid-question) | one question, both halves |
+| 4 | answer, then within 8 s "and tomorrow?" | treated as addressed, previous Q and A sent as context |
+| 5 | question A, then question B while A is being thought about | A answered, then B answered; neither lost |
+| 6 | question while Operator is speaking (tap/remote barge-in) | speech stops within 200 ms, new question taken |
+| 7 | "Hey Operator, what's the weather" then a bystander says "lol" within 1 s | weather question answered; "lol" is not the question |
+| 8 | "The operator said to hold", "Operators are standing by", "Thanks, Operator" | not a question; silence (the last may end follow-up) |
+| 9 | "What's the weather, Operator?", "Hey there Operator...", "Excuse me, Operator..." | addressed |
+| 10 | "Operator, note: buy milk" | addressed; question keeps "note: buy milk" |
+| 11 | "Hey Operator" then nothing for 6 s | soft "never mind" tone, back to IDLE, nothing sent |
+| 12 | "Hey Operator, never mind" / "cancel" / "stop" | no model call; stops speech if speaking |
+| 13 | "Hey Operator, say that again" | last answer repeated (not suppressed as a repeat) |
+| 14 | name mis-transcribed: "operater", "opperator", "Hey, Operator." | addressed |
+| 15 | direct question, backend down / model fails / unreadable reply | a short spoken failure, never silence |
+| 16 | follow-up window open, bystander talks to someone else | judged by the model with the context "may not be for you"; silence allowed |
+| 17 | mute during THINKING | nothing is spoken, question dropped, no transcript kept |
+
+### Phase 7 - The app, rebuilt
+
+**R-20 One screen.** The current screen has 14 panels, about 60 tappable controls and about 130
+readout lines; three controls matter. Rebuild it as:
+
+- **The orb**, centre of the screen, is Operator. It is the state display and the main control.
+  Asleep: dim, still. Listening: slow breathing, and it reacts to the microphone level so the user
+  can see they are heard. Name heard: it brightens and tightens at once. Thinking: a slow
+  travelling shimmer. Speaking: it pulses with the speech. Muted: grey with a clear struck-through
+  mic and the word "Muted". Trouble: amber ring and one plain sentence underneath.
+- **Tap the orb**: when asleep it starts everything (this is START). When listening it means "I'm
+  asking now" - no wake word needed. When speaking it means stop. Long-press stops listening.
+- **One line of plain words under the orb**: "Say 'Hey Operator'", "Listening...", "Thinking...",
+  "Glasses not connected - using the phone", "Can't reach home base". Never an enum name.
+- **The last exchange** as two captions (what was asked, what was said), fading after a minute.
+  Thumbs up / thumbs down on the answer replace the four feedback buttons.
+- **Top row**: a glasses chip (connected / not, battery if the SDK gives it) and a mute button
+  that cannot be mistaken for anything else.
+- **Settings**, one sheet, at most six rows: How talkative (Only when asked / Sometimes chimes in
+  / Talkative - replaces 7 modes x 5 wit levels and the Active Operator toggle; default "Only when
+  asked"), Personality (Straight / Dry / Playful), Voice, Privacy (R-41), Memory (see and forget),
+  Connection (found automatically; address editable). Everything else that exists today moves to
+  a Diagnostics screen reached from Settings > About, unchanged, so nothing is lost for debugging.
+- Delete from the product screen: milestone numbers, env-var names, API names, MAC addresses,
+  token counts, MOCK buttons (debug builds only), UNREGISTER without confirmation, the static
+  capability list.
+
+**R-21 First run in three steps**, each one screen, each with one button: why the microphone (and
+the Bluetooth and notification permissions, asked in sequence from that one tap, with a link to
+system settings if permanently denied); connect the glasses (shows the paired device by name);
+"Say 'Hey Operator, can you hear me?'" with the orb reacting live and a spoken reply. If the reply
+is heard the user is done. No other setup.
+
+**R-22 It remembers.** Talkativeness, personality, voice, backend address, and "was listening"
+persist (DataStore). Glasses audio is selected automatically whenever the glasses are the
+connected headset and re-selected when they return; no route chips on the product screen.
+
+**R-23 Craft.** One accent colour on true black; text contrast at least 4.5:1 everywhere (today
+panel titles are about 3.5:1 and "NOT IMPLEMENTED" about 1.5:1); touch targets at least 48 dp;
+works at 200 % font scale; TalkBack reads the orb state and every control; honours "remove
+animations"; a launcher icon (there is none today); haptic tick on name-heard and on mute.
+State transitions animate in 150-300 ms with one easing curve; nothing moves without a reason.
+
+**R-24 Proof I can check without a phone.** Screenshot tests (Roborazzi or Paparazzi, JVM) for
+every orb state, first-run step, settings, dark, 200 % font, narrow 360 dp; goldens committed
+under `app/src/test/snapshots/` and verified in CI. Compose tests for: tap orb starts, tap while
+speaking stops, mute and unmute restore listening, permission denied path, state survives
+recreation. The emulator job from Phase 3 runs first-run to first answer against a fake backend.
+
+### Phase 8 - Ways to reach Operator
+
+**R-30** Every path below ends in the same engine input ("user is asking now") and plays the same
+earcon. Each has a test at the engine boundary.
+
+1. **Voice**: "Hey Operator" (R-10).
+2. **Orb tap** on the phone (R-20).
+3. **Notification**: actions Ask, Mute/Unmute, Stop, shown on the lock screen. While muted the
+   notification says "Muted", not "listening".
+4. **Quick Settings tile** and a **home-screen widget**: one tap to ask; tile shows state.
+5. **App shortcut / launch intent "ask"**: lets Samsung's side-key double-press and Routines open
+   Operator straight into asking, with the phone in a pocket. Document the one-time setup in the
+   first-run tips, do not require it.
+6. **Glasses temple tap** through a MediaSession, if the glasses send play/pause to the phone
+   (HW: unknown; the cheapest hardware check there is). Tap = ask, tap while speaking = stop.
+   Build it behind the session so it works for any headset button; say plainly if the glasses do
+   not deliver it.
+7. **Digital assistant role** (`ACTION_ASSIST` / `VOICE_COMMAND`): optional; long-press power then
+   opens Operator already listening.
+8. **Glasses back on**: after one START, the service stays up; capture pauses when the glasses
+   disconnect and resumes when they return, with a short chime in the ear. (Android will not let a
+   microphone service start from the background, so it must be kept, not restarted.) HW.
+
+**R-31 An audio language**, generated on the phone so it is instant and works offline: name
+heard (rising two-note), thinking (one soft tick if the answer takes more than 1.5 s), done
+listening / never mind (falling), muted, unmuted, trouble. Under 300 ms each, quiet, never over
+speech. The name-heard chime must play within 300 ms of the engine learning the name was said.
+
+**R-32 On-device name spotting** (already in Phase 2 as an investigation) matters more than the
+plan gives it: with cloud transcription the chime cannot come sooner than about 1.5-2 s after the
+name, and every sentence in the room is uploaded to look for it. If a licensed engine passes the
+replay harness, it becomes the default "only after I say the name" mode. If none does, say so with
+the harness numbers; do not fake it.
+
+### Phase 9 - The intelligence
+
+**R-40 Conversation memory.** Follow-ups need the previous question and answer; the rolling window
+is 60 s, so "and tomorrow?" after a long answer has nothing to refer to. Keep the last few
+exchanges (in memory only, about 10 minutes, cleared by mute and Forget) and send them as proper
+conversation turns.
+
+**R-41 Long-term memory by voice, truthfully.** "Remember that the garage code is 4417" stores it
+and says so; "what's the garage code" finds it; "forget that" / "forget the garage code" deletes
+it and says so; "what do you know about me" summarises. Operator never says "noted" when nothing
+was written (today nothing is: F-013). Only things said to Operator are stored - never ambient
+speech, never bystanders. Private items are spoken only to a direct question.
+
+**R-42 Things it can do, each reliable before the next is added.** A small tool layer with two
+classes: *looks things up* (runs freely) and *changes something* (asks "Shall I?" and needs a
+spoken yes within the follow-up window).
+Look up: time and date (on the phone, no network), weather (NWS, Phase 4), web search, memory,
+"what's next on my calendar" (read-only, permission asked when first used), "what am I looking at"
+(Phase 5). Change: timer and reminder ("remind me in ten minutes to call Dana" - fires as speech
+in the ear with the reminder text, survives the screen being off), remember/forget.
+Calls, texts and anything that sends on the user's behalf are out of scope until these are solid.
+
+**R-43 Knows when not to talk.** Default is "Only when asked": zero uninvited comments and zero
+model calls for room chatter. Pauses itself during phone calls and while the user is dictating to
+another assistant if detectable; never speaks over the user (if the detector hears speech start
+while Operator is about to speak, wait up to 2 s). "Operator, be quiet for an hour" works.
+
+**R-44 Speaks like a person.** Answers one or two sentences unless asked for more ("tell me
+more" continues). Numbers, times, temperatures and money written for the ear. No markdown, lists,
+URLs or citations reach the speaker (today `*italic*`, bullets and `[1]` do). Says "I don't know"
+or "I couldn't find that" rather than nothing. One persona, in the prompt that actually writes the
+words (today the persona prompt is not sent on the voice path: F-014).
+
+**R-45 Fast, and honest about it.** Measured on every answer and shown in Diagnostics: end of
+speech to chime, to first word. Targets: chime under 0.5 s with on-device spotting; first word
+under 2.5 s unsearched and under 4 s searched, at the 80th percentile over the 8x goal-sentence
+run. One overall deadline (about 12 s) after which Operator says it could not get an answer.
+
+**R-46 An evaluation set, run by CI against a recorded fake and by hand against the live model**
+(live runs cost money: ask the owner first). At least 60 scripted exchanges across: direct
+questions, follow-ups, current information, memory write/read/forget, time and date, bystander
+chatter that must get silence, mishearings, refusals, long answers that must be shortened. Each
+has an expected behaviour, not an expected string. Results table committed with each phase.
+
+### Phase 10 - Dependable all day
+
+**R-50 It must work away from the desk.** Today the phone needs a PC on the same Wi-Fi, over
+plain HTTP, with no authentication. That is a demo, not something to depend on "throughout my
+day". Required, in this order: (a) shared token and a refusal to start listening without a
+healthy backend, with the reason spoken and shown (Phase 3); (b) discovery plus a typed address
+(Phase 3); (c) a reachability path off home Wi-Fi. Evaluate honestly and pick one, recording the
+decision: running the engine on the phone itself (keys entered once, kept in the Android
+Keystore, memory in on-device SQLite) versus a private tunnel to the PC. The first removes the PC
+from the product; the second is cheaper and leaves the PC as a single point of failure. The
+reviewer's recommendation is the first. Whichever is chosen, audio and transcripts must not cross
+an untrusted network in clear text.
+
+**R-51 Heals itself.** Microphone stream stalls or errors: restart with backoff, chime once if it
+cannot. Backend unreachable: say so once, retry quietly, say when it is back. Glasses drop: pause
+(never silently switch to the phone speaker in public - ask), resume when back. After a crash or
+kill: a "Tap to resume" notification, never a notification that claims listening when the mic is
+closed. A watchdog test for each.
+
+**R-52 Privacy the user can see and trust.** One mute that kills mic, speech, pending answers and
+the conversation memory from anywhere (app, notification, tile, remote, voice "Operator, mute"),
+implemented below the UI so it works with the Activity gone. A clear listening indicator whenever
+the mic is open. No audio, transcript text, question text or key in any log or error message at
+any level (add a test that scans log output during a scripted conversation). A privacy screen
+that states in plain words what leaves the phone and when, matched by tests.
+
+**R-53 Cost and battery have a budget.** Daily spend cap with a spoken warning; counts every
+call including searches, rewrites, embeddings and speech. Battery: target under 8 % per hour
+listening with the screen off (HW).
+
+---
+
+## Part 3 - What only the phone and glasses can settle
+
+Keep these on the plug-in-day list; none may be reported as working before then.
+
+- Where Android routes capture when the glasses drop or the link is cleared under a live mic
+  (F-030, F-034); whether the service restart throws on this Samsung build (F-035); whether
+  Samsung kills long screen-off listening.
+- Whether the mic is silenced with no error during a phone call or when Meta AI takes it.
+- Glasses mic levels against the 0.01 minimum and 3x factor; first-word clipping after F-024;
+  whether Operator's own voice leaks into the first second after resume; last-syllable clipping.
+- Whether a temple tap reaches the phone as a media button (R-30 item 6).
+- Meta registration round trip, the mock kit against real glasses, every camera behaviour.
+- Battery, heat, and cost over an hour.
+- Every live-model behaviour in F-013, F-015, F-047 (reasoned from the prompts, not measured; live
+  runs cost money and need the owner's say-so).
+
+## Round log
+
+- Round 1, 25fae9d: baseline. 52 findings opened, Part 2 requirements added.
