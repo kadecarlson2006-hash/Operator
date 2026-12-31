@@ -37,6 +37,8 @@ data class AskRequest(
      * speaker-labelled. The backend keeps no copy: it is read into one prompt and dropped.
      */
     val transcript: List<String> = emptyList(),
+    /** The phone's time zone, such as America/Chicago. */
+    val timeZone: String? = null,
 )
 
 /** A memory that was put in front of the model, with the reason it was chosen. */
@@ -203,6 +205,7 @@ fun Route.aiRoutes(
                             mode, wit, retrieved, RetrievalTrigger.DIRECT_REQUEST,
                             rollingTranscript = rollingTranscript,
                         ),
+                        "It is ${LocalClock.now(request.timeZone)} where the user is.",
                     ).joinToString("\n\n"),
                     userContent = request.prompt,
                     maxOutputTokens = request.maxOutputTokens,

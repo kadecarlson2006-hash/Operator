@@ -555,4 +555,67 @@ class InvitedSearchTest {
         kotlin.test.assertEquals("Paris.", answer("""{"shouldSpeak":true,"category":"DIRECT_REQUEST","urgency":null,"response":"Paris."}""").response)
         assertFalse(answer("The user is asking about France. I should respond with JSON.").shouldSpeak)
     }
+
+    @Test
+    fun `a very long answer cut off part way is still read, and a refusal to speak is respected`(): Unit = runBlocking {
+        suspend fun answer(reply: String) = engineReplying(reply).decide(spoken("Someone: operator what's the capital of France"))
+        val long = "Paris is the capital. " + "a".repeat(6_000)
+        assertTrue(answer("""{"shouldSpeak":true,"response":"$long","conf""").shouldSpeak)
+        assertFalse(answer("""{"shouldSpeak":true,"response":"$long""").shouldSpeak)
+        assertFalse(answer("""{"shouldSpeak":false,"response":"I would have said Paris.","conf""").shouldSpeak)
+    }
+
+    @Test
+    fun `real answers are not mistaken for thinking aloud, and leaks are caught`(): Unit = runBlocking {
+        suspend fun speaks(reply: String) = engineReplying(reply).decide(spoken("Someone: operator what's the capital of France")).shouldSpeak
+        listOf("JSON stands for JavaScript Object Notation.", "As an AI, I don't have a favourite colour.").forEach { assertTrue(speaks(it), it) }
+        listOf(
+            "User asks for the capital of France. Answer: Paris.",
+            "Okay, the question is about the weather in Salina. Let me check the results. It is 72 degrees.",
+            "The user is asking about France.", "I should respond with JSON.",
+        ).forEach { assertFalse(speaks(it), it) }
+    }
+
+    /** Models that take this long, in virtual time. */
+    private fun slow(firstMillis: Long, fallbackMillis: Long, asked: MutableList<String>, deadlineMillis: Long = 15_000) = ModelDecisionEngine(
+        provider = object : com.operator.core.ai.AIProvider {
+            override suspend fun generate(request: com.operator.core.ai.AIRequest): com.operator.core.ai.AIResponse {
+                asked += request.modelId
+                kotlinx.coroutines.delay(if (request.modelId == "v/first") firstMillis else fallbackMillis)
+                return com.operator.core.ai.AIResponse(text = speaks, modelId = request.modelId)
+            }
+        },
+        policy = ConversationPolicy(0, 100, 0, 1_000),
+        prompts = PromptLibrary(promptDir()),
+        config = OperatorConfig(decisionModelId = "v/first", decisionFallbackModelIds = listOf("v/second"), answerDeadlineMillis = deadlineMillis),
+        clock = { 0L },
+    )
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a slow first model is joined, not cut off, and there is a limit to all of it`() = kotlinx.coroutines.test.runTest {
+        val question = spoken("Someone: operator tell me a joke")
+        suspend fun asked(first: Long, second: Long): Pair<String?, List<String>> {
+            val models = mutableListOf<String>()
+            val result = slow(first, second, models).decideWithOutcome(question)
+            return result.outcome.modelId.takeIf { result.decision.shouldSpeak } to models
+        }
+        kotlin.test.assertEquals("v/first" to listOf("v/first"), asked(first = 9_000, second = 1_000))
+        kotlin.test.assertEquals("v/first" to listOf("v/first", "v/second"), asked(first = 11_400, second = 4_000))
+        kotlin.test.assertEquals("v/second" to listOf("v/first", "v/second"), asked(first = 60_000, second = 2_000))
+        val from = testScheduler.currentTime
+        kotlin.test.assertNull(asked(first = 60_000, second = 60_000).first)
+        kotlin.test.assertEquals(15_000, testScheduler.currentTime - from)
+    }
+
+    @Test
+    fun `today is where the phone is`(): Unit = runBlocking {
+        val sent = mutableListOf<String>()
+        // Far enough apart that the two are never on the same clock.
+        for (zone in listOf("Pacific/Kiritimati", "Pacific/Pago_Pago")) {
+            engineWith(sent).decide(spoken("Someone: operator tell me a joke").copy(timeZone = zone))
+            val today = java.time.LocalDate.now(java.time.ZoneId.of(zone)).dayOfWeek.name.lowercase().replaceFirstChar { it.uppercase() }
+            assertTrue("It is $today, " in userMessage(sent.last()), "$zone: ${userMessage(sent.last())}")
+        }
+    }
 }

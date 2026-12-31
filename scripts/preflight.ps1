@@ -94,6 +94,9 @@ try {
         try { Add-Type -AssemblyName System.Net.Http -ErrorAction SilentlyContinue } catch { }
         $client = [System.Net.Http.HttpClient]::new()
         $client.Timeout = [TimeSpan]::FromSeconds(5)
+        if (Test-Path ".operator-token") {
+            $client.DefaultRequestHeaders.Authorization = [System.Net.Http.Headers.AuthenticationHeaderValue]::new("Bearer", (Get-Content ".operator-token" -Raw).Trim())
+        }
         $response = $client.GetAsync("$BaseUrl/health").GetAwaiter().GetResult()
         $body = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
         $client.Dispose()
@@ -112,7 +115,9 @@ try {
     if ($health) {
         Ok "Backend $($health.version) is up (status: $($health.status))"
 
-        if ($health.database.reachable) {
+        if (-not $health.providers) {
+            Bad "It does not recognise this folder's .operator-token. Is it running from another folder?"
+        } elseif ($health.database.reachable) {
             Ok "Database reachable - pgvector $($health.database.pgvector), $($health.database.migrationsApplied) migrations"
         } elseif ($health.database.configured) {
             Bad "DATABASE_URL is set but unreachable: $($health.database.error)"
@@ -140,7 +145,8 @@ try {
             # reach a native executable; a file sidesteps the question entirely.
             $firstCall = @'
     Set-Content -Path ask.json -Encoding ascii -Value '{"prompt":"Say hello in one short sentence."}'
-    curl.exe -s -X POST __BASE__/ai/respond -H "Content-Type: application/json" -d "@ask.json"
+    $auth = "Authorization: Bearer $(Get-Content .operator-token)"
+    curl.exe -s -X POST __BASE__/ai/respond -H $auth -H "Content-Type: application/json" -d "@ask.json"
 '@
             Write-Host "  Ready. Try:" -ForegroundColor Gray
             Write-Host $firstCall.Replace("__BASE__", $BaseUrl) -ForegroundColor Gray

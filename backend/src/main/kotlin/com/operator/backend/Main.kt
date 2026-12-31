@@ -7,6 +7,7 @@ import com.operator.backend.security.AccessToken
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import org.slf4j.LoggerFactory
+import kotlin.system.exitProcess
 
 fun main() {
     val log = LoggerFactory.getLogger("operator-backend")
@@ -20,6 +21,12 @@ fun main() {
     log.info("Config: {}", config.redacted())
     val accessToken = AccessToken.resolve(config)
     val deps = BackendDependencies.fromConfig(config)
+    // Refuse rather than run: every answer would sound wrong, and nothing would say why.
+    deps.missingPrompts().takeIf { it.isNotEmpty() }?.let { missing ->
+        log.error("Instructions not found: {}. Check OPERATOR_PROMPT_VERSION in .env.", missing.joinToString())
+        deps.close()
+        exitProcess(1)
+    }
     val discovery = DiscoveryResponder.start(accessToken, config.port)
     Runtime.getRuntime().addShutdownHook(Thread { discovery?.close(); deps.close() })
     embeddedServer(Netty, port = config.port, host = config.host) { operatorModule(deps, AccessPolicy(accessToken)) }.start(wait = true)

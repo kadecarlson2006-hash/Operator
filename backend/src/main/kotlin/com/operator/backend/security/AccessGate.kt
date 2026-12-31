@@ -5,7 +5,6 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.createApplicationPlugin
-import io.ktor.server.plugins.origin
 import io.ktor.server.request.header
 import io.ktor.server.request.path
 import io.ktor.server.response.respond
@@ -22,29 +21,21 @@ import java.security.SecureRandom
  * one that is then pasted into Operator's instructions, and spend the model and voice credit. A
  * caller must present the shared token.
  *
- * The one exception is a program on this same machine, so the test scripts need no setup. A web
- * page open in this machine's browser is also "this machine", so a request carrying an Origin, or
- * addressed to any name but localhost, does not qualify.
+ * There is no exception for this same machine. Behind a tunnel or a forwarded port every caller in
+ * the world arrives from 127.0.0.1, and the Host header that would tell them apart is theirs to
+ * choose. The test scripts read the token from the file instead.
  */
 open class AccessPolicy(private val token: String?) {
 
-    open fun allows(remoteAddress: String, hostHeader: String?, origin: String?, authorization: String?): Boolean {
+    open fun allows(authorization: String?): Boolean {
         val presented = authorization?.takeIf { it.startsWith(SCHEME, ignoreCase = true) }?.substring(SCHEME.length)?.trim()
-        if (presented != null) return token != null && sameSecret(presented, token)
-        return remoteAddress in LOOPBACK && origin == null && hostName(hostHeader) in LOOPBACK
+        return presented != null && token != null && sameSecret(presented, token)
     }
 
     private fun sameSecret(a: String, b: String) = MessageDigest.isEqual(a.toByteArray(), b.toByteArray())
 
-    private fun hostName(header: String?): String? = when {
-        header == null -> null
-        header.startsWith("[") -> header.substringBefore(']').drop(1)
-        else -> header.substringBefore(':')
-    }
-
     private companion object {
         const val SCHEME = "Bearer "
-        val LOOPBACK = setOf("127.0.0.1", "::1", "0:0:0:0:0:0:0:1", "localhost")
     }
 }
 
@@ -58,12 +49,7 @@ private val OPEN_PATHS = setOf("/", "/health")
 
 fun accessGate(policy: AccessPolicy) = createApplicationPlugin("OperatorAccessGate") {
     onCall { call ->
-        val allowed = policy.allows(
-            remoteAddress = call.request.origin.remoteAddress,
-            hostHeader = call.request.header(HttpHeaders.Host),
-            origin = call.request.header(HttpHeaders.Origin),
-            authorization = call.request.header(HttpHeaders.Authorization),
-        )
+        val allowed = policy.allows(call.request.header(HttpHeaders.Authorization))
         call.attributes.put(AUTHORIZED, allowed)
         if (!allowed && call.request.path() !in OPEN_PATHS) {
             call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "This phone is not paired with Operator. Install the app again from this computer."))
@@ -83,18 +69,31 @@ object AccessToken {
     private const val BYTES = 24
     private val log = LoggerFactory.getLogger("operator-backend")
 
-    fun resolve(config: BackendConfig, directory: File = BackendConfig.homeDirectory()): String {
-        config.accessToken?.let { return it }
-        val file = File(directory, FILE_NAME)
-        file.takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+    /**
+     * @param buildDirectory where the app build looks. The token in use is always written there,
+     *   wherever it came from: one set in `.env` used to stay there, and the app it was meant to
+     *   pair was built with none.
+     */
+    fun resolve(
+        config: BackendConfig,
+        directory: File = BackendConfig.homeDirectory(),
+        buildDirectory: File = BackendConfig.projectRoot() ?: directory,
+    ): String {
+        val home = File(directory, FILE_NAME)
+        val token = config.accessToken ?: read(home)
+            ?: ByteArray(BYTES).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
+        setOf(home, File(buildDirectory, FILE_NAME)).filter { read(it) != token }.forEach { save(token, it) }
+        return token
+    }
 
-        val made = ByteArray(BYTES).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
+    private fun read(file: File): String? = file.takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun save(token: String, file: File) {
         runCatching {
-            file.writeText(made + "\n")
+            file.writeText(token + "\n")
             file.setReadable(false, false)
             file.setReadable(true, true)
-        }.onSuccess { log.info("Made an access token for the phone in {}", file.absolutePath) }
-            .onFailure { log.warn("Could not save an access token to {}; it will change on restart", file.absolutePath) }
-        return made
+        }.onSuccess { log.info("Wrote the phone's access token to {}. Build and install the app again to pair it.", file.absolutePath) }
+            .onFailure { log.warn("Could not write the access token to {}; the app cannot be paired from there", file.absolutePath) }
     }
 }

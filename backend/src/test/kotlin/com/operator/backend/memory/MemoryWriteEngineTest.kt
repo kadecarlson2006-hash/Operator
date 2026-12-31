@@ -112,4 +112,17 @@ class MemoryWriteEngineTest {
         assertEquals("The gate sticks when it rains", e.detect("Hey Operator, remember that the gate sticks when it rains")?.content)
         assertEquals("When it rains the gate sticks", e.detect("remember that when it rains the gate sticks")?.content)
     }
+
+    @Test
+    fun `polite and written requests are commands, reminiscing is not`() {
+        val e = MemoryWriteEngine(InMemoryMemoryStore(), com.operator.backend.ai.NoEmbeddingProvider)
+        mapOf(
+            "can you remember that the gate sticks?" to "The gate sticks",
+            "Please remember that the gate sticks" to "The gate sticks",
+            "I want you to remember that the gate sticks" to "The gate sticks",
+            "Remember: buy milk" to "Buy milk",
+        ).forEach { (said, kept) -> assertEquals(kept, e.detect(said)?.content, said) }
+        listOf("remember that time we went to Paris", "can you remember that guy's name?", "can you remember what I said?")
+            .forEach { kotlin.test.assertNull(e.detect(it), it) }
+    }
 }

@@ -113,6 +113,12 @@ class DecisionController(
         if (answeringQuestion) job?.cancel()
     }
 
+    /** Muted: nothing being worked out now, asked for or not, may be said later. */
+    fun abandon() {
+        pending = null
+        job?.cancel()
+    }
+
     private fun start(trigger: String, question: String?): Boolean {
         if (!backend.configured) {
             _state.update { it.copy(error = "No backend URL configured. Set OPERATOR_BACKEND_URL in local.properties.") }

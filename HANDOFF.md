@@ -42,7 +42,7 @@ To test without the user, from the repo root with OPENROUTER_API_KEY set:
 
     OPERATOR_DECISION_MODEL_ID=openai/gpt-5.6-luna OPERATOR_ZERO_DATA_RETENTION=true \
       OPERATOR_PROVIDER_SORT=latency ./gradlew :backend:run -Poperator.skipAndroid=true &
-    curl -s localhost:8080/decide -H 'Content-Type: application/json' -d \
+    curl -s localhost:8080/decide -H "Authorization: Bearer $(cat .operator-token)" -H 'Content-Type: application/json' -d \
       '{"trigger":"DIRECT_ADDRESS","mode":"ACTIVE","transcript":["Someone: operator did you see the rams aaron donald isn'"'"'t traveling to AUS with the rest of the team"]}'
 
 Pass = searched true, and the response says Donald stayed home from Melbourne, with a reason.
@@ -467,7 +467,7 @@ cd C:\Users\Vector\Operator
 .\scripts\preflight.ps1                       # config, database, provider slots
 .\gradlew.bat :backend:run "-Poperator.skipAndroid=true"
 .\scripts\decide-drill.ps1 -OutFile run2.csv  # stage 6 backend, ~2 min
-curl.exe -s http://localhost:8080/usage
+curl.exe -s http://localhost:8080/usage -H "Authorization: Bearer $(Get-Content .operator-token)"
 ```
 
 Tests: `./gradlew :core:test :backend:test -Poperator.skipAndroid=true` - 391 run, 3 skip

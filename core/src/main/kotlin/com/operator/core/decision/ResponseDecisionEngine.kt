@@ -30,6 +30,8 @@ data class DecisionRequest(
      * someone else may have spoken since, and a question split by a pause spans two lines.
      */
     val question: String? = null,
+    /** Where the user is, as an IANA zone name from their phone. Null means wherever the backend is. */
+    val timeZone: String? = null,
 )
 
 enum class DecisionTrigger { AMBIENT, DIRECT_ADDRESS, COMMENT_NOW }

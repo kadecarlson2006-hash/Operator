@@ -46,6 +46,10 @@ $ErrorActionPreference = "Stop"
 try { Add-Type -AssemblyName System.Net.Http -ErrorAction SilentlyContinue } catch { }
 $client = [System.Net.Http.HttpClient]::new()
 $client.Timeout = [TimeSpan]::FromSeconds(60)
+$tokenFile = Join-Path (Split-Path -Parent $PSScriptRoot) ".operator-token"
+if (Test-Path $tokenFile) {
+    $client.DefaultRequestHeaders.Authorization = [System.Net.Http.Headers.AuthenticationHeaderValue]::new("Bearer", (Get-Content $tokenFile -Raw).Trim())
+}
 
 function Invoke-Decide($payload) {
     $json = $payload | ConvertTo-Json -Depth 6 -Compress

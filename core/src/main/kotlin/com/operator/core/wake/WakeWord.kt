@@ -91,7 +91,7 @@ object WakeWord {
         var bare = false
         val after = ArrayDeque<String>()
         for (sentence in sentences.asReversed()) {
-            val end = openingAddressEnd(sentence, name)
+            val end = openingAddressEnd(sentence, name) ?: thankedThenAsked(sentence, name)
             if (end == null) {
                 if (!isThanksTo(sentence, name)) after.addFirst(sentence)
                 continue
@@ -129,8 +129,17 @@ object WakeWord {
                 return if (touching && next.value.lowercase() in TALKED_ABOUT) null else end
             }
             if (word.value.lowercase() !in OPENERS) return null
+            // "Hey there Operator" calls it; "there Operator goes again" is about it.
+            if (word.value.equals("there", ignoreCase = true) && word.range.first == sentence.indexOfFirst { it.isLetterOrDigit() }) return null
         }
         return null
+    }
+
+    /** "Thanks Operator, what about tomorrow?" Only when something follows the thanks. */
+    private fun thankedThenAsked(sentence: String, name: String): Int? {
+        val called = WORD.findAll(sentence).take(MAX_OPENERS + 1).firstOrNull { matches(it.value, name) } ?: return null
+        if (!THANKS.matches(sentence.substring(0, called.range.first).trim().trimEnd(','))) return null
+        return (called.range.last + 1).takeIf { end -> sentence.substring(end).any { it.isLetterOrDigit() } }
     }
 
     private fun isThanksTo(sentence: String, name: String): Boolean {

@@ -31,6 +31,8 @@ data class DecideRequest(
     val sessionId: String? = null,
     /** What was asked, name removed, when the trigger is an address. Null falls back to the last line. */
     val question: String? = null,
+    /** The phone's time zone, such as America/Chicago. */
+    val timeZone: String? = null,
 )
 
 @Serializable
@@ -136,6 +138,7 @@ fun Route.decisionRoutes(
             recentComments = body.recentComments.map { it.take(MAX_TRANSCRIPT_LINE_CHARS) },
             muted = body.muted,
             question = question,
+            timeZone = body.timeZone,
         )
         val (decision, outcome) = try {
             if (engine is ModelDecisionEngine) engine.decideWithOutcome(request)

@@ -768,11 +768,10 @@ The windows and the 1.5 s joining pause are estimates, not measurements.
 **Status:** Accepted (2026-12-31)
 
 Every backend route but a minimal `/health` needs a shared token. The backend makes one on first
-start and keeps it in `.operator-token` beside `.env` (git-ignored); the app build reads the same
-file, so installing from that computer pairs the phone with nothing to copy. A program on the same
-machine needs no token, so the scripts still work; a request with an `Origin` header, or addressed
-to any name but localhost, is not treated as local, because a web page open in that machine's
-browser is also "this machine".
+start and keeps it in `.operator-token` beside `.env` and in the project folder (git-ignored); the
+app build reads it there, so installing from that computer pairs the phone with nothing to copy. One
+set as `OPERATOR_ACCESS_TOKEN` is written to the same place. Nothing is exempt, not even this
+machine: behind a tunnel every caller arrives from 127.0.0.1. The scripts read the token file.
 
 This is an access token for one home backend, not a provider key, and those still never enter the
 app (ADR-005). Traffic is still plain HTTP on the home network. Using Operator away from home needs
@@ -785,6 +784,8 @@ an encrypted path first.
 Everything said near the user used to be uploaded to be transcribed, only to look for "Operator" in
 it. A small keyword model on the phone now checks each finished utterance first. One is sent when the
 name is in it, within 8 s of the name, or when it could be a reply to an answer.
+
+It is never on unless the user turned it on: the first START answers to the name only.
 
 Active Operator is the exception: it comments on the room, so it has to hear the room. The Listen
 panel says which of the two is happening. With it off, a question also arrives without the

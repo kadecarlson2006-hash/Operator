@@ -6,6 +6,7 @@ import com.operator.backend.ai.FollowUp
 import com.operator.backend.ai.NeedsCurrentInformation
 import com.operator.backend.ai.OpenRouterCall
 import com.operator.backend.ai.WebSearchOptions
+import com.operator.backend.ai.LocalClock
 import com.operator.backend.ai.PromptLibrary
 import com.operator.backend.ai.QueryNeedsRewrite
 import com.operator.backend.ai.generateWith
@@ -25,6 +26,11 @@ import com.operator.core.wake.WakeWord
 import com.operator.core.tts.SpeakableText
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 
@@ -157,7 +163,7 @@ class ModelDecisionEngine(
         val searchQuery = if (searched && config.searchQueryRewrite) {
             asked
                 ?.takeIf { continued != null || QueryNeedsRewrite.judge(it) }
-                ?.let { rewriteForSearch(it, modelId, fallbacks, continued) }
+                ?.let { rewriteForSearch(request, it, modelId, fallbacks, continued) }
         } else {
             null
         }
@@ -174,7 +180,9 @@ class ModelDecisionEngine(
         // The trade is real: "what did I say about the Rams game" would want both. Search is the
         // better bet there, since the memory would have to have been stored deliberately.
         val retrieved = retrieval?.takeUnless { searched }?.let {
-            runCatching {
+            // Capped, because this comes out of the same budget and an answer without a memory beats
+            // an apology with one.
+            try { withTimeoutOrNull(RETRIEVAL_MILLIS) {
                 // A question looks up what it asks about, and may be answered from private memories;
                 // a moment nobody asked about looks at the conversation, and may not (ADR-026).
                 if (invited && asked != null) {
@@ -182,7 +190,9 @@ class ModelDecisionEngine(
                 } else {
                     it.retrieve(request.recentTranscript, mode = request.mode, trigger = RetrievalTrigger.AMBIENT)
                 }
-            }.getOrElse { e ->
+            } } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 log.warn("Memory retrieval failed during decision, continuing without it: {}", e.message)
                 null
             }
@@ -227,26 +237,17 @@ class ModelDecisionEngine(
             temperature = DECISION_TEMPERATURE,
         )
         // One budget for the whole answer. Rewrite, first model and fallback each had their own
-        // minute, so the backend could work for two after the phone had given up on it. The first
-        // model gets most of what is left and the fallback the rest: a late answer is no answer.
-        suspend fun within(share: Double, call: suspend () -> AIResponse): AIResponse {
-            val left = config.answerDeadlineMillis - (clock() - startedAt)
-            return kotlinx.coroutines.withTimeoutOrNull((left * share).toLong().coerceAtLeast(MIN_ATTEMPT_MILLIS)) { call() }
-                ?: throw AIProviderException("no answer in time", retryable = true)
-        }
+        // minute, so the backend could work for two after the phone had given up on it.
+        val left = (config.answerDeadlineMillis - (clock() - startedAt)).coerceAtLeast(MIN_ATTEMPT_MILLIS)
         val answer = try {
-            try {
-                within(if (fallbacks.isEmpty()) 1.0 else FIRST_MODEL_SHARE) {
-                    provider.generateWith(OpenRouterCall(fallbacks, search), ask(modelId))
-                }
-            } catch (e: AIProviderException) {
-                // OpenRouter's own fallback only covers a request that fails outright. Live, Azure
-                // also failed mid-answer - a 200 whose one choice had finish_reason "error" - on 1
-                // of 8 searched questions, and nothing tried again. Ask the fallback directly, once.
-                val fallback = config.decisionFallbackModelIds.firstOrNull { it != modelId } ?: throw e
-                log.warn("Decision model failed after {} ms, asking {}: {}", clock() - modelStartedAt, fallback, e.message)
-                within(1.0) { provider.generateWith(OpenRouterCall(webSearch = search), ask(fallback)) }
-            }
+            withTimeoutOrNull(left) {
+                answerFrom(
+                    fallback = fallbacks.firstOrNull(),
+                    patienceMillis = (left - FALLBACK_RESERVE_MILLIS).coerceAtLeast(left / 2),
+                    first = { provider.generateWith(OpenRouterCall(fallbacks, search), ask(modelId)) },
+                    second = { provider.generateWith(OpenRouterCall(webSearch = search), ask(it)) },
+                )
+            } ?: throw AIProviderException("no answer in time", retryable = true)
         } catch (e: AIProviderException) {
             log.warn("Decision model unavailable, staying silent (searched={}, after {} ms): {}", searched, clock() - modelStartedAt, e.message)
             // Report what was attempted even though it failed. Leaving these at zero made a failed
@@ -297,6 +298,44 @@ class ModelDecisionEngine(
     }
 
     /**
+     * The first model's answer, or the fallback's when that one fails or is slow.
+     *
+     * OpenRouter's own fallback only covers a request that fails outright. Live, Azure also failed
+     * mid-answer - a 200 whose one choice had finish_reason "error" - on 1 of 8 searched questions.
+     *
+     * A slow first model is joined by the fallback rather than cut off: searched answers have
+     * taken 8.4 s, and cancelling one at 7.8 s threw away an answer that was about to arrive.
+     */
+    private suspend fun answerFrom(
+        fallback: String?,
+        patienceMillis: Long,
+        first: suspend () -> AIResponse,
+        second: suspend (String) -> AIResponse,
+    ): AIResponse = coroutineScope {
+        suspend fun attempt(call: suspend () -> AIResponse): kotlin.Result<AIResponse> =
+            try { kotlin.Result.success(call()) } catch (e: AIProviderException) { kotlin.Result.failure(e) }
+
+        if (fallback == null) return@coroutineScope first()
+        val waiting = mutableListOf(async { attempt(first) })
+        val early = withTimeoutOrNull(patienceMillis) { waiting[0].await() }
+        early?.onSuccess { return@coroutineScope it }
+        early?.let { waiting.clear() }
+        log.warn("Decision model {}, asking {}", early?.exceptionOrNull()?.message ?: "is slow", fallback)
+        waiting += async { attempt { second(fallback) } }
+
+        var failure: Throwable? = null
+        while (waiting.isNotEmpty()) {
+            val (done, result) = select { waiting.forEach { w -> w.onAwait { w to it } } }
+            waiting -= done
+            result.onSuccess { answer ->
+                waiting.forEach { it.cancel() }
+                return@coroutineScope answer
+            }.onFailure { failure = it }
+        }
+        throw checkNotNull(failure)
+    }
+
+    /**
      * Turns what was said into something a search engine can use.
      *
      * People talk to Operator in shorthand. Live, "did you see the rams aaron donald isn't
@@ -309,19 +348,19 @@ class ModelDecisionEngine(
      * words as spoken: a worse search is better than none. The query is not logged - it is
      * transcript, and transcript logging is minimal by default.
      */
-    private suspend fun rewriteForSearch(asked: String, modelId: String, fallbacks: List<String>, continued: String?): String? {
+    private suspend fun rewriteForSearch(request: DecisionRequest, asked: String, modelId: String, fallbacks: List<String>, continued: String?): String? {
         val startedAt = clock()
         // Capped: past this the rewrite has cost more than it can save, and the words as spoken
         // are searched instead of waiting for it. Too tight a cap is worse than none - it pays
         // the wait and still searches the shorthand (see searchRewriteTimeoutMillis).
         val raw = try {
-            kotlinx.coroutines.withTimeoutOrNull(config.searchRewriteTimeoutMillis) {
+            withTimeoutOrNull(config.searchRewriteTimeoutMillis) {
                 // No search here: this writes the query the searched call will use.
                 provider.generateWith(
                     OpenRouterCall(fallbacks),
                     AIRequest(
                         modelId = modelId,
-                        systemPrompt = SEARCH_QUERY_PROMPT.replace("{today}", today()),
+                        systemPrompt = SEARCH_QUERY_PROMPT.replace("{today}", today(request)),
                         userContent = if (continued == null) asked else "Earlier:\n$continued\n\nSaid now:\n$asked",
                         maxOutputTokens = SEARCH_QUERY_MAX_TOKENS,
                         reasoningEffort = "minimal",
@@ -343,14 +382,10 @@ class ModelDecisionEngine(
     }
 
     /** Today's date where the user is, spelled out so "today" and "tonight" resolve correctly. */
-    private fun today(): String = localNow("EEEE, MMMM d, yyyy")
+    private fun today(request: DecisionRequest): String = LocalClock.now(request.timeZone, LocalClock.DATE, clock(), zone)
 
     /** The date and the hour: at 11pm "today's weather" means what is left of it, which is tonight. */
-    private fun now(): String = localNow("EEEE, MMMM d, yyyy, h:mm a")
-
-    private fun localNow(pattern: String): String =
-        java.time.Instant.ofEpochMilli(clock()).atZone(zone)
-            .format(java.time.format.DateTimeFormatter.ofPattern(pattern, java.util.Locale.US))
+    private fun now(request: DecisionRequest): String = LocalClock.now(request.timeZone, LocalClock.DATE_AND_TIME, clock(), zone)
 
     /**
      * The user message. When searching it is the question and nothing else.
@@ -393,12 +428,12 @@ class ModelDecisionEngine(
         appendLine()
         // Always, not only when searching: "what time is it" and "how many days until Christmas"
         // search nothing, and without this the model had no clock to answer from.
-        if (!inSystemPrompt) appendLine("It is ${now()} where the user is.")
+        if (!inSystemPrompt) appendLine("It is ${now(request)} where the user is.")
         if (inSystemPrompt) {
             // Search results carry their own dates and the model has no clock; without this it
             // took "today" from whichever forecast day the results happened to lead with. Knowing
             // the hour was not enough on its own: at 11pm Thursday it still called Friday "today".
-            appendLine("It is ${now()} where the user is. Name days relative to that: late in the evening, today's weather is tonight's, and the next day is tomorrow.")
+            appendLine("It is ${now(request)} where the user is. Name days relative to that: late in the evening, today's weather is tonight's, and the next day is tomorrow.")
             appendLine(
                 if (question != null) {
                     "The user message is a web search query Operator wrote from what was said; the user never saw it, so never correct it. Answer what was said, from the search results."
@@ -461,8 +496,17 @@ class ModelDecisionEngine(
 
     /** The words meant to be spoken, from an object that was cut off or doubled and will not parse. */
     private fun salvagedResponse(raw: String): String? {
-        val quoted = SPOKEN_FIELD.find(raw)?.groupValues?.get(1) ?: return null
-        return runCatching { json.decodeFromString<String>("\"$quoted\"") }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+        // It may have been about to say nothing, and said why.
+        if (CHOSE_SILENCE.containsMatchIn(raw)) return null
+        val opening = SPOKEN_FIELD.find(raw) ?: return null
+        // By hand: a pattern for "anything up to the closing quote" recurses once a character, and
+        // overflowed the stack on exactly the long answers this exists for.
+        var end = opening.range.last + 1
+        while (end < raw.length && raw[end] != '"') end += if (raw[end] == '\\') 2 else 1
+        if (end >= raw.length) return null
+        val quoted = raw.substring(opening.range.last + 1, end)
+        return runCatching { json.decodeFromString<String>("\"$quoted\"") }.getOrNull()?.trim()
+            ?.takeIf { it.isNotEmpty() && !THINKING_ALOUD.containsMatchIn(it) }
     }
 
     /**
@@ -518,15 +562,21 @@ class ModelDecisionEngine(
 
         /** Low: this follows a contract and reads back facts. At 0.7 one live reply in four broke it. */
         private const val DECISION_TEMPERATURE = 0.3
-        private const val FIRST_MODEL_SHARE = 0.65
+
+        /** What the first model leaves for the fallback to join it with. */
+        private const val FALLBACK_RESERVE_MILLIS = 5_000L
+        private const val RETRIEVAL_MILLIS = 2_500L
         private const val MIN_ATTEMPT_MILLIS = 2_000L
 
-        /** A complete `"response": "..."` string, escapes included. */
-        private val SPOKEN_FIELD = Regex(""""response"\s*:\s*"((?:[^"\\]|\\.)+)"""")
+        /** Up to the opening quote of the words to speak. */
+        private val SPOKEN_FIELD = Regex(""""response"\s*:\s*"""")
+        private val CHOSE_SILENCE = Regex(""""shouldSpeak"\s*:\s*false""")
 
         /** A model talking about the job instead of doing it. Prose is only an answer if it answers. */
         private val THINKING_ALOUD = Regex(
-            """\b(the user (is|asks|asked|wants|said)|json|shouldSpeak|I (should|need to|must) (respond|reply|answer|output)|as an ai\b)""",
+            """\bthe user (is|asks|asked|wants|said)\b|^\W*user (asks|asked|wants|said)\b|\bshouldSpeak\b""" +
+                """|\bI (should|need to|must) (respond|reply|answer|output)\b|\b(respond|reply|output) (with|in|as) (a |the )?json\b""" +
+                """|\bthe question is (about|asking)\b|\blet me (check|look at|think)\b""",
             RegexOption.IGNORE_CASE,
         )
 

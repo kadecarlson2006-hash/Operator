@@ -116,9 +116,12 @@ data class BackendConfig(
         /** Where this installation keeps its files: beside `.env`, or else the project root, or else here. */
         fun homeDirectory(): File =
             loadedEnvFile?.let { File(it).parentFile }
-                ?: generateSequence(File(".").absoluteFile.normalize()) { it.parentFile }
-                    .firstOrNull { File(it, "settings.gradle.kts").isFile }
+                ?: projectRoot()
                 ?: File(".").absoluteFile.normalize()
+
+        /** The folder the app is built from, when this is running inside it. */
+        fun projectRoot(): File? = generateSequence(File(".").absoluteFile.normalize()) { it.parentFile }
+            .firstOrNull { File(it, "settings.gradle.kts").isFile }
 
         /** `.env` in the working directory or any parent, nearest first. */
         internal fun findEnvFile(start: File = File(".").absoluteFile): File? =
@@ -157,6 +160,8 @@ data class JdbcTarget(val url: String, val user: String?, val password: String?)
     override fun toString(): String = "JdbcTarget($redactedUrl)"
 
     companion object {
+        /** Greedy, because a password may itself contain an "@". */
+        private val USER_INFO = Regex("""^jdbc:[^/]*//(.*@)""")
         private val LIBPQ = Regex("""^postgres(?:ql)?://(?:([^:@/]+)(?::(.*))?@)?([^/:?]+)(?::(\d+))?/([^?]+)(\?.*)?$""")
 
         fun from(raw: String, userOverride: String?, passwordOverride: String?): JdbcTarget {
@@ -175,15 +180,19 @@ data class JdbcTarget(val url: String, val user: String?, val password: String?)
          * Moves `user` and `password` out of the query string. Left in the URL they were logged at
          * startup, again by the migration tool, and served by `/health`.
          */
-        private fun withoutCredentials(url: String, user: String?, password: String?): JdbcTarget {
+        private fun withoutCredentials(raw: String, user: String?, password: String?): JdbcTarget {
+            // "//name:secret@host" too. The driver does not read it there, but people write it.
+            val inHost = USER_INFO.find(raw.substringBefore('?'))
+            val url = if (inHost == null) raw else raw.removeRange(inHost.groups[1]!!.range)
+            val named = inHost?.groupValues?.get(1)?.dropLast(1)?.let { it.substringBefore(':') to it.substringAfter(':', "") }
             val params = url.substringAfter('?', "").split('&').filter { it.isNotEmpty() }
             fun value(name: String) = params.firstOrNull { it.substringBefore('=').equals(name, ignoreCase = true) }
                 ?.substringAfter('=', "")?.let(::decode)?.takeIf { it.isNotEmpty() }
             val kept = params.filterNot { it.substringBefore('=').lowercase() in setOf("user", "password") }
             return JdbcTarget(
                 url = url.substringBefore('?') + if (kept.isEmpty()) "" else kept.joinToString("&", prefix = "?"),
-                user = user ?: value("user"),
-                password = password ?: value("password"),
+                user = user ?: value("user") ?: named?.first?.let(::decode)?.takeIf { it.isNotEmpty() },
+                password = password ?: value("password") ?: named?.second?.let(::decode)?.takeIf { it.isNotEmpty() },
             )
         }
 

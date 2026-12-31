@@ -28,6 +28,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -44,6 +45,8 @@ data class AskRequest(
     val wit: String? = null,
     /** The rolling conversation window (Milestone 11), oldest line first. */
     val transcript: List<String> = emptyList(),
+    /** So "today" is the user's today. */
+    val timeZone: String? = null,
 )
 
 /** A memory the backend put in front of the model, with the reason it chose it. */
@@ -124,6 +127,8 @@ private data class DecideRequest(
     val muted: Boolean = false,
     val sessionId: String? = null,
     val question: String? = null,
+    /** So "today" is the user's today. */
+    val timeZone: String? = null,
 )
 
 /** Milestone 14: what the user thought of something Operator said. */
@@ -310,7 +315,7 @@ class OperatorBackendClient(
         mode: String?,
         wit: String?,
         transcript: List<String>,
-    ): AskResponse = post("/ai/respond", "Asking") { jsonBody(AskRequest(prompt, tier, sessionId, mode, wit, transcript)) }
+    ): AskResponse = post("/ai/respond", "Asking") { jsonBody(AskRequest(prompt, tier, sessionId, mode, wit, transcript, java.util.TimeZone.getDefault().id)) }
 
     override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?): TranscribeResponse =
         post("/transcribe?sampleRateHz=$sampleRateHz&channels=$channels${sessionId?.let { "&sessionId=$it" } ?: ""}", "Transcription") {
@@ -327,9 +332,9 @@ class OperatorBackendClient(
         muted: Boolean,
         sessionId: String?,
         question: String?,
-    ): DecideResponse = post("/decide", "Deciding") {
-        jsonBody(DecideRequest(trigger, transcript, mode, wit, recentComments, muted, sessionId, question))
-    }
+    ): DecideResponse = withTimeoutOrNull(DECIDE_TIMEOUT_MILLIS) { post<DecideResponse>("/decide", "Deciding") {
+        jsonBody(DecideRequest(trigger, transcript, mode, wit, recentComments, muted, sessionId, question, java.util.TimeZone.getDefault().id))
+    } } ?: throw BackendException("That took too long to answer.")
 
     override suspend fun sendFeedback(
         comment: String,
@@ -398,6 +403,8 @@ class OperatorBackendClient(
 
     private companion object {
         const val TAG = "OperatorBackendClient"
+        /** Past the longest deadline the backend can be given (25 s), so its own apology arrives first. */
+        const val DECIDE_TIMEOUT_MILLIS = 30_000L
         const val PROBE_TIMEOUT_MILLIS = 2_000L
     }
 }

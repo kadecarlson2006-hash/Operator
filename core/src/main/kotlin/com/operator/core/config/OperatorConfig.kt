@@ -184,7 +184,7 @@ data class OperatorConfig(
                 searchQueryRewrite = flag(Keys.SEARCH_QUERY_REWRITE, str(Keys.SEARCH_QUERY_REWRITE)) ?: defaults.searchQueryRewrite,
                 searchRewriteTimeoutMillis = str(Keys.SEARCH_REWRITE_TIMEOUT_MS)?.toLongOrNull()?.coerceIn(500, 10_000)
                     ?: defaults.searchRewriteTimeoutMillis,
-                answerDeadlineMillis = str(Keys.ANSWER_DEADLINE_SECONDS)?.toLongOrNull()?.coerceIn(5, 60)?.times(1_000)
+                answerDeadlineMillis = str(Keys.ANSWER_DEADLINE_SECONDS)?.toLongOrNull()?.coerceIn(5, 25)?.times(1_000)
                     ?: defaults.answerDeadlineMillis,
                 webSearchMaxResults = str(Keys.WEB_SEARCH_MAX_RESULTS)?.toIntOrNull()?.coerceIn(1, 10)
                     ?: defaults.webSearchMaxResults,
@@ -200,11 +200,11 @@ data class OperatorConfig(
                 elevenLabsVoiceId = str(Keys.ELEVENLABS_VOICE_ID),
                 elevenLabsModelId = str(Keys.ELEVENLABS_MODEL_ID),
                 rollingContextSeconds = int(Keys.ROLLING_CONTEXT_SECONDS, defaults.rollingContextSeconds).coerceAtLeast(10),
-                minCommentIntervalSeconds = int(Keys.MIN_COMMENT_INTERVAL_SECONDS, defaults.minCommentIntervalSeconds),
-                maxCommentsPer5Minutes = int(Keys.MAX_COMMENTS_PER_5_MINUTES, defaults.maxCommentsPer5Minutes),
-                minDecisionIntervalSeconds = int(Keys.MIN_DECISION_INTERVAL_SECONDS, defaults.minDecisionIntervalSeconds),
-                maxDecisionsPer5Minutes = int(Keys.MAX_DECISIONS_PER_5_MINUTES, defaults.maxDecisionsPer5Minutes),
-                recordTestDurationMillis = long(Keys.RECORD_TEST_DURATION_MILLIS, defaults.recordTestDurationMillis),
+                minCommentIntervalSeconds = int(Keys.MIN_COMMENT_INTERVAL_SECONDS, defaults.minCommentIntervalSeconds).coerceAtLeast(0),
+                maxCommentsPer5Minutes = int(Keys.MAX_COMMENTS_PER_5_MINUTES, defaults.maxCommentsPer5Minutes).coerceAtLeast(0),
+                minDecisionIntervalSeconds = int(Keys.MIN_DECISION_INTERVAL_SECONDS, defaults.minDecisionIntervalSeconds).coerceAtLeast(0),
+                maxDecisionsPer5Minutes = int(Keys.MAX_DECISIONS_PER_5_MINUTES, defaults.maxDecisionsPer5Minutes).coerceAtLeast(0),
+                recordTestDurationMillis = long(Keys.RECORD_TEST_DURATION_MILLIS, defaults.recordTestDurationMillis).coerceIn(1_000, 30_000),
             )
         }
     }

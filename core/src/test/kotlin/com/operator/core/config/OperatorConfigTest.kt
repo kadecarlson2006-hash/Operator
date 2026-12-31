@@ -114,4 +114,11 @@ class OperatorConfigTest {
         assertFalse(zdr("no"))
         assertFailsWith<IllegalArgumentException> { zdr("enabled please") }
     }
+
+    @Test
+    fun `a nonsense number is corrected, not a crash as the app opens`() {
+        val c = OperatorConfig.fromMap(mapOf("MIN_COMMENT_INTERVAL_SECONDS" to "-1", "MAX_COMMENTS_PER_5_MINUTES" to "-1", "OPERATOR_RECORD_TEST_DURATION_MILLIS" to "5"))
+        assertEquals(0, c.minCommentIntervalSeconds)
+        assertEquals(1_000L, c.recordTestDurationMillis)
+    }
 }

@@ -6,16 +6,21 @@ Requires OPERATOR_DEMO_SEED_ENABLED=true on the backend for the demo-seed step.
 Only the standard library is used so it runs on any CI runner or workstation.
 """
 import json
+import os
+import pathlib
 import sys
 import urllib.error
 import urllib.request
 
 BASE = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://localhost:8080"
+TOKEN_FILE = pathlib.Path(__file__).resolve().parents[2] / ".operator-token"
+TOKEN = os.environ.get("OPERATOR_ACCESS_TOKEN") or (TOKEN_FILE.read_text().strip() if TOKEN_FILE.is_file() else "")
 
 
 def call(method, path, body=None, expect=None):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(BASE + path, data=data, method=method)
+    req.add_header("Authorization", f"Bearer {TOKEN}")
     if data is not None:
         req.add_header("Content-Type", "application/json")
     try:

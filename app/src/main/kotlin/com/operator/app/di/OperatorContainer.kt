@@ -280,7 +280,7 @@ class OperatorContainer(app: Application) {
     /** Mute means forgetting the exchange too: nothing asked before it may be answered after it. */
     private fun abandonConversation() {
         conversation.reset()
-        decision.cancelQuestion()
+        decision.abandon()
     }
 
     /**

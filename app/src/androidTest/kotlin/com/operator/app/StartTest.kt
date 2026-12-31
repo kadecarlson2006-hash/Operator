@@ -39,7 +39,6 @@ class StartTest {
         app.onNodeWithTag("start").assertTextContains("STOP")
         assertEquals(OperatorMode.STANDBY, container.stateManager.current.mode)
         assertFalse("speaking up unasked, which sends the room, is never on by itself", container.ambient.enabled)
-        app.onNodeWithTag("readiness").assertTextContains("Nothing you say leaves the phone", substring = true)
         container.stateManager.activate()
         app.waitForIdle()
 

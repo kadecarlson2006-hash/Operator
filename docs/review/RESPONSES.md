@@ -3,8 +3,8 @@
 | Phase | State | Review up to |
 |---|---|---|
 | 1 "Hey Operator" | READY FOR RE-REVIEW, not accepted yet | this commit |
-| 2 Hearing | READY FOR REVIEW | the commit that adds ADR-056 |
-| 3 One START button | READY FOR REVIEW | the commit that adds `StartPanel.kt` |
+| 2 Hearing | READY FOR RE-REVIEW | this commit |
+| 3 One START button | READY FOR RE-REVIEW | this commit |
 | 4 Speed, right day at night | not started | |
 | 5 Glasses camera | not started | |
 | 7 Conversation engine | not started | |
@@ -23,6 +23,41 @@
 - `core/audio/SpeechSegmenter.kt`: minimum speech counts sound only. The 700 ms pause allowance used
   to count, so a 40 ms click was uploaded.
 - Not testable here: chime volume and route on the glasses; the 8 s and 1.5 s windows in real talk.
+
+## Round 3 and 4 responses (reviewed at `48d9a3f` and `4f56ecf`)
+
+"Phone" is `5796f47`; "here" is this commit. Its emulator job failed on an assertion of mine, not the
+app: with no backend in CI the readiness line rightly says it cannot find the computer.
+
+| Finding | Reply | Notes |
+|---|---|---|
+| F-080 | FIXED here | Scanned by hand. Test: a 6,000-character reply |
+| F-081 | FIXED here | A slow first model is joined by the fallback, not cut off; the first answer wins. Costs a second call only then |
+| F-082 | FIXED phone | `WholeSamples`, tested with 4097, 1, 0, 3 bytes. Also 8 s to start, 8 s for a stall, and the stream is closed when the player fails early |
+| F-083 | FIXED phone | A sound about to be discarded is kept if a reply is expected or the phone hears the name in it. Real headset audio is HW |
+| F-084 | FIXED here | The token in use is always written where the app build reads it. Pairing by code: Phase 8 |
+| F-085 | FIXED here | No exemption. Scripts, CI and TESTING.md present the token |
+| F-086 | PARTLY phone, here | Done: thanks then a question, "there operator", line breaks and more abbreviations, mute cancels any decision in flight, mode OFF in the notification. Open: a split question whose second half starts a new sentence, "7 p.m. It", cue clipping |
+| F-087 | PARTLY phone, here | Every registered route is refused without the token, through the real module. Tests for the upload cap, loss counter, stop twice, deadline, headset return. Open: `TranscriptionService`, container wiring, `CuePlayer`, `CommunicationLink`, transcription filter |
+| F-090 | FIXED phone | Off unless the user turned it on; first START is STANDBY. The START panel says which is happening. Emulator test asserts it |
+| F-091 | FIXED phone | The phone's verdict travels with the utterance. It counts only when the line opens like an address and then asks, because the spotter also fires on "the opera tonight". Heard-by-phone count on the Listen panel |
+| F-092 | OPEN | Agreed. Phase 9 with R-31 |
+| F-093 | PARTLY phone | The START panel says when the phone cannot spot the name. Open: loading off the main thread, model licence source, links dropped by `moveInto`, README note |
+| F-006 | FIXED here | Through F-080 |
+| F-009 | FIXED here | The phone sends its time zone, on both paths |
+| F-012 | PARTLY here | "Remember:", "please", "can you", "I want you to" store; "that time we" does not. Forgetting: R-41 |
+| F-014 | FIXED here | Memory lookup is capped at 2.5 s inside the same budget; the phone gives up at 30 s; the deadline has a test. Open: `recordSpoken` for replies the phone never spoke |
+| F-015 | PARTLY here | `shouldSpeak:false` is respected, salvaged text is filtered, your false rejections and leaks are test cases. JSON mode: Phase 4 |
+| F-017 | FIXED here | A missing prompt stops the backend with the reason, and `/health` lists it |
+| F-025 | FIXED phone | Failures counted separately; a STOP is not a loss |
+| F-031 | FIXED phone | A microphone that has worked is retried every 15 s for as long as the session lasts, with the route chosen afresh; the notification says it cannot hear |
+| F-034 | FIXED phone | A second stop waits for the first. Link itself untested off hardware |
+| F-037 | FIXED phone | With F-082 |
+| F-038 | FIXED here | Numbers are corrected instead of thrown |
+| F-040 | FIXED here | With F-084, F-085 |
+| F-041 | FIXED here | `//name:secret@host` is moved out of the URL |
+| F-042 | OPEN | You are right that transcription sends no preference. Whether OpenRouter's transcription endpoint accepts one is UNKNOWN TO VERIFY, its documentation is unreachable from here, and I will not send a field I cannot show is honoured. Until then: account-level setting |
+| F-020 | OPEN | Agreed: closed only while Operator is not volunteering, which is now the default |
 
 ## Round 2 responses (reviewed at `041b3cf`)
 

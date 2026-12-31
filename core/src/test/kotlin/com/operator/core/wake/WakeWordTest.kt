@@ -151,4 +151,13 @@ class WakeWordTest {
         assertEquals("what's the weather?", WakeWord.stripAddress("Hey Operator, what's the weather? Hey Operator."))
         assertTrue(WakeWord.isBareAddress("That's wild. Hey Operator."))
     }
+
+    @Test
+    fun `thanks then a question is a question, and talk about Operator is not`() {
+        assertEquals("what about tomorrow?", WakeWord.stripAddress("Thanks Operator, what about tomorrow?"))
+        assertTrue(WakeWord.isAddressed("Thanks Operator, what about tomorrow?"))
+        assertFalse(WakeWord.isAddressed("Thanks, Operator."))
+        assertFalse(WakeWord.isAddressed("There operator goes again"))
+        assertTrue(WakeWord.isAddressed("Hey there Operator, what time is it"))
+    }
 }

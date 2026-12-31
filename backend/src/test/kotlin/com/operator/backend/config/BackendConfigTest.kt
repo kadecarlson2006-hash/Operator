@@ -123,4 +123,12 @@ class BackendConfigTest {
         assertEquals("a@b:c", c.jdbc!!.password)
         assertEquals("jdbc:postgresql://h:5432/db", c.jdbc!!.url)
     }
+
+    @Test
+    fun `a password written before the host is used and never shown`() {
+        val c = BackendConfig(databaseUrl = "jdbc:postgresql://operator:se@cret@localhost:5432/operator?sslmode=disable")
+        assertEquals("jdbc:postgresql://localhost:5432/operator?sslmode=disable", c.jdbc!!.url)
+        assertEquals("operator" to "se@cret", c.jdbc!!.user to c.jdbc!!.password)
+        assertFalse("cret" in c.redacted().toString())
+    }
 }

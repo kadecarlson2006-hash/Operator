@@ -172,12 +172,16 @@ class BackendDependencies(
         recentlyUnwanted = (recentlyUnwanted + item.comment).takeLast(MAX_UNWANTED_IN_PROMPT)
     }
 
+    /** Instructions that should be there and are not. Without them a model answers as nobody in particular. */
+    fun missingPrompts(): List<String> =
+        listOf(config.promptVersion, ModelDecisionEngine.DEFAULT_PROMPT_VERSION).filter { prompts.load(it) == null }
+
     val health = HealthReporter(
         version = BACKEND_VERSION,
         promptVersion = config.promptVersion,
         database = database,
         providers = providers.status,
-        redactedConfig = config.redacted(),
+        redactedConfig = config.redacted() + ("missingPrompts" to missingPrompts().joinToString("|").ifEmpty { "none" }),
         memoryBackend = memory.backendName,
     )
 

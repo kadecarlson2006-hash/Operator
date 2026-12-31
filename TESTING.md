@@ -75,6 +75,13 @@ Watch the first lines of output for:
 
 ```
 Loaded .env from C:\Users\Vector\Operator\.env
+Requests need the token the backend made on its first start. Once in each PowerShell window, from the
+project folder:
+
+```powershell
+$auth = "Authorization: Bearer $(Get-Content .operator-token)"
+```
+
 ```
 
 If it says `No .env found (searched the working directory and its parents)`, stop and fix that
@@ -146,7 +153,7 @@ downstream — memory, decisions, Active Operator — assumes this shape is righ
 
 ```powershell
 Set-Content -Path ask.json -Encoding ascii -Value '{"prompt":"Say hello in one short sentence.","useMemory":false}'
-curl.exe -s -X POST http://localhost:8080/ai/respond -H "Content-Type: application/json" -d "@ask.json"
+curl.exe -s -X POST http://localhost:8080/ai/respond -H $auth -H "Content-Type: application/json" -d "@ask.json"
 ```
 
 Expect a JSON body with `text`, `model`, `tier`, `routingReason`, `latencyMillis`, and token
@@ -158,7 +165,7 @@ guessed, and a mismatch there is a five-minute fix that would otherwise poison e
 Then check what it cost:
 
 ```powershell
-curl.exe -s http://localhost:8080/usage
+curl.exe -s http://localhost:8080/usage -H $auth
 ```
 
 ---
@@ -169,7 +176,7 @@ Two calls, in this order.
 
 ```powershell
 Set-Content -Path remember.json -Encoding ascii -Value '{"prompt":"Remember that Chris handles the west territory."}'
-curl.exe -s -X POST http://localhost:8080/ai/respond -H "Content-Type: application/json" -d "@remember.json"
+curl.exe -s -X POST http://localhost:8080/ai/respond -H $auth -H "Content-Type: application/json" -d "@remember.json"
 ```
 
 Expect `"model": "none"` and a `memoryWritten` block. An explicit "remember that…" is stored
@@ -178,7 +185,7 @@ latency and a way to get it wrong. This call is free.
 
 ```powershell
 Set-Content -Path recall.json -Encoding ascii -Value '{"prompt":"Who handles the west?"}'
-curl.exe -s -X POST http://localhost:8080/ai/respond -H "Content-Type: application/json" -d "@recall.json"
+curl.exe -s -X POST http://localhost:8080/ai/respond -H $auth -H "Content-Type: application/json" -d "@recall.json"
 ```
 
 Expect Chris in `text`, and the memory listed in `memoriesUsed` with a `why`.
@@ -190,7 +197,7 @@ structured only — a supported mode, not a failure.
 Backfill vectors for anything stored before the embedding model was set:
 
 ```powershell
-curl.exe -s -X POST http://localhost:8080/memory/backfill-embeddings
+curl.exe -s -X POST http://localhost:8080/memory/backfill-embeddings -H $auth
 ```
 
 *Closes risks 30, 31, and completes 32.* Note `retrievalMillis` — retrieval embeds the query
@@ -244,7 +251,7 @@ Backend alone first:
 
 ```powershell
 Set-Content -Path say.json -Encoding ascii -Value '{"text":"Testing one two three."}'
-curl.exe -s -X POST http://localhost:8080/tts/synthesize -H "Content-Type: application/json" -d "@say.json" --output test.pcm
+curl.exe -s -X POST http://localhost:8080/tts/synthesize -H $auth -H "Content-Type: application/json" -d "@say.json" --output test.pcm
 ```
 
 A 503 with "ElevenLabs voice and model IDs must be configured" means the IDs are missing, not the
@@ -298,7 +305,7 @@ Or drive a single case by hand:
 
 ```powershell
 Set-Content -Path decide.json -Encoding ascii -Value '{"trigger":"AMBIENT","transcript":["Someone: what time is the meeting"]}'
-curl.exe -s -X POST http://localhost:8080/decide -H "Content-Type: application/json" -d "@decide.json"
+curl.exe -s -X POST http://localhost:8080/decide -H $auth -H "Content-Type: application/json" -d "@decide.json"
 ```
 
 Silence comes back as a normal 200 with `shouldSpeak: false`. It is a decision, not a failure.

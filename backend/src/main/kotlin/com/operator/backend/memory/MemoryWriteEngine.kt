@@ -37,7 +37,13 @@ class MemoryWriteEngine(
 
     /** Returns the fact to store, or null when this is an ordinary question. */
     fun detect(input: String): ExplicitMemoryCommand? {
-        val trimmed = WakeWord.stripAddress(input)
+        // "Remember: buy milk" looks like a speaker's label, and lost the very word that matters.
+        val said = input.trim().takeIf { i -> TRIGGERS.any { i.startsWith(it, ignoreCase = true) } } ?: WakeWord.stripAddress(input)
+        val politely = POLITELY.find(said)
+        // "Can you remember that the gate sticks?" is a request for all its question mark, but
+        // "can you remember that guy's name?" is not.
+        val trimmed = said.substring(politely?.range?.last?.plus(1) ?: 0)
+            .let { if (politely != null && it.split(' ').size >= FEWEST_WORDS_IN_A_FACT) it.trimEnd('?', ' ') else it }
         val lower = trimmed.lowercase()
         val phrase = TRIGGERS.firstOrNull { lower.startsWith(it) } ?: return null
         val rest = trimmed.substring(phrase.length)
@@ -45,6 +51,7 @@ class MemoryWriteEngine(
         if (rest.firstOrNull()?.isLetterOrDigit() == true) return null
         // "Remember when we went to Paris?" is reminiscing, and "remember what I said?" is a question.
         if (trimmed.endsWith("?") || (phrase == "remember" && QUESTION_AFTER_REMEMBER.containsMatchIn(rest))) return null
+        if (REMINISCING.containsMatchIn(rest)) return null
         val content = normalise(rest)
         if (content.isBlank()) return null
         return ExplicitMemoryCommand(content, phrase)
@@ -140,6 +147,11 @@ class MemoryWriteEngine(
         val log = LoggerFactory.getLogger(MemoryWriteEngine::class.java)
         const val EXPLICIT_IMPORTANCE = 0.8f
         val QUESTION_AFTER_REMEMBER = Regex("""^\s+(when|what|who|where|why|how|if|whether)\b""", RegexOption.IGNORE_CASE)
+        val POLITELY = Regex("""^(please|(can|could|would|will) you( please)?|i (want|need) you to|i'd like you to),?\s+""", RegexOption.IGNORE_CASE)
+        const val FEWEST_WORDS_IN_A_FACT = 5
+
+        /** "Remember that time we went to Paris": a story starting, not a fact to keep. */
+        val REMINISCING = Regex("""^\s+(time|day|night|trip|summer|winter|guy|place)\s+(we|i|you|he|she|they|when|in|at)\b""", RegexOption.IGNORE_CASE)
         const val EXPLICIT_CONFIDENCE = 0.95f
 
         /** Longest first, so "remember that" wins over "remember". */
