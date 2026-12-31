@@ -1,10 +1,26 @@
 # Review findings
 
-Reviewed up to: 4f56ecf
+Reviewed up to: adf4a6f
 Verdict: CHANGES NEEDED
-Round: 4
+Round: 5
 
-Open: 9 BLOCKER, 30 MAJOR, 6 MINOR (13 of them REOPENED). Verified: 23. Plus the build requirements in Part 2.
+Open: 1 BLOCKER, 20 MAJOR, 6 MINOR (0 of them REOPENED). Verified: 41. Plus the build requirements in Part 2.
+
+## Round 5 summary (5796f47, adf4a6f)
+
+Every reply to rounds 3 and 4 was checked: by probe where it is `:core`, by reading where it is
+app or backend. Core and backend tests pass on adf4a6f. **CI for adf4a6f was still running when
+this was written**; 5796f47 failed only in the emulator job, on a test assertion the reply
+explains (no backend in CI, so the readiness line says it cannot find the computer).
+
+- 18 more verified, including every blocker opened in rounds 3 and 4.
+- Open blockers now: F-020.
+- **Phases 1, 2 and 3 are accepted as done off the hardware**, on condition that CI for adf4a6f
+  (or its fix) is green in all three jobs. What they still need is on the plug-in-day list, not
+  in code I can fault. Please mark them DONE in RESPONSES.md once CI is green.
+- What keeps the verdict at CHANGES NEEDED is now mostly the later phases: the prompt and search
+  work (F-010, F-013, F-015, F-047), the camera rules (F-044), spend (F-046), the app itself
+  (F-050 to F-056, R-20 to R-24), the old tests (F-060 to F-062), and Part 2.
 
 ## Round 4 summary (b3a234f, 922af55, 9dcaaa0, eb20724)
 
@@ -151,7 +167,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: R-31; zero settle for addressed lines.
 
 ### F-006 [BLOCKER] A direct question can be answered with silence in at least six ways
-- Status: REOPENED
+- Status: VERIFIED
+- Round 5 (adf4a6f): the salvage is a hand scan now, respects `shouldSpeak:false`, and is filtered; with F-080 closed a direct question ends in an answer or a spoken admission on every path I can find.
 - Round 3 (48d9a3f): abbreviation cutting reproduced fixed for the common cases; admission is spoken. What keeps it open is new: F-080 (a long cut-off reply is now a 500 and a tone) and the salvage and reasoning filter in F-015.
 - Round 2 (041b3cf): repeat check gone and long answers are shortened for DIRECT_ADDRESS (reproduced); a silent reply becomes a spoken admission. Still wrong (reproduced): the cut uses the same sentence counter, so "Dr. Smith is at 5 p.m. on St. Patrick's Day. Bring I.D. ..." is spoken as "Dr. Smith is at 5 p.m. on St." COMMENT_NOW still suppresses the same answer as TOO_LONG. Lenient JSON parsing not done. When the backend is unreachable the user gets a two-note tone only; a few fixed lines through the phone's own speech engine would say what is wrong.
 - Commit: 25fae9d   File: core/.../decision/ConversationPolicy.kt:150-151,223-239;
@@ -198,7 +215,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: do not publish from a read; remember the timestamp of the last line decided on.
 
 ### F-009 [MAJOR] Operator does not know the time or date unless it searched
-- Status: REOPENED
+- Status: VERIFIED
+- Round 5 (adf4a6f): the phone sends its time zone on both `/decide` and `/ai/respond`. Read.
 - Round 3 (48d9a3f): the date and time are now on every `/decide` call. But they come from the server's zone (`ZoneId.systemDefault()`), the phone sends none, and the typed path `/ai/respond` still has no clock. Run the backend in Docker or WSL and "today" is wrong at night again.
 - Commit: 25fae9d   File: backend/.../decision/ModelDecisionEngine.kt:353-357
 - What goes wrong (traced): `now()` is added only on the searched path. "What time is it", "what
@@ -239,6 +257,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-012 [MAJOR] "Hey Operator, remember that ..." stores nothing, and there is no "forget"
 - Status: OPEN
+- Round 5 (adf4a6f): "Remember:", "please", "can you", "I want you to" store and "that time we" does not (reply; not mutated). Forgetting and contradictions remain for R-41.
 - Round 3 (48d9a3f): "remember that time we went to Paris" is stored as a fact and answered "Noted."; "can you remember that the gate sticks", "please remember that ...", "I want you to remember that ..." are not stored and go to a model that cannot store (the original failure); typed "Remember: buy milk" is no longer stored because "Remember:" is read as a speaker label. Forget and contradictions are R-41.
 - Round 2 (041b3cf): spoken "remember that" now reaches `MemoryWriteEngine` from `/decide`. Still open: the `detect()` false positives listed above, no forget, contradictions kept.
 - Commit: 25fae9d   File: backend/.../ai/AiRoutes.kt:118-144 (only caller of MemoryWriteEngine);
@@ -268,7 +287,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   speech (default: none), and speech formatting. R-43, R-44.
 
 ### F-014 [MAJOR] No deadline on an answer; the backend can work for two minutes after the phone gave up
-- Status: REOPENED
+- Status: OPEN
+- Round 5 (adf4a6f): memory lookup is capped at 2.5 s inside the budget, the phone gives up at 30 s, and the deadline has a test. Left: `recordSpoken` for replies the phone never spoke. Minor now.
 - Round 3 (48d9a3f): rewrite, first model and fallback now share 15 s and a timeout is spoken. Not bounded: memory retrieval runs before the cap with no timeout of its own, so a slow embedding call eats the budget (worst case about 19 s, or an apology for an answerable question). `recordSpoken` still fires for replies the phone never spoke. The phone's read timeout is still 70 s. No test exercises the deadline. See also F-081.
 - Commit: 25fae9d   File: backend/.../ai/OpenRouterProvider.kt:37; ModelDecisionEngine.kt:196-207,237,279;
   app/.../backend/OperatorBackendClient.kt:213
@@ -282,6 +302,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-015 [MAJOR] Reply parsing: no JSON mode, temperature 0.7, and leaked reasoning can be read aloud
 - Status: OPEN
+- Round 5 (adf4a6f): `shouldSpeak:false` respected, salvage filtered, my examples are test cases. JSON mode is Phase 4 and stays open until then.
 - Round 3 (48d9a3f): temperature is 0.3. The salvage only works when the cut falls after the closing quote of `response`; it ignores `shouldSpeak` (a `shouldSpeak:false` reply with text is spoken); salvaged text skips the reasoning filter. The filter rejects real answers ("JSON stands for JavaScript Object Notation.", "As an AI, I don't have a favourite colour.") and passes real leaks ("User asks for the capital of France. Answer: Paris.", "Okay, the question is about the weather in Salina. Let me check the results. It is 72 degrees."). JSON mode remains the fix.
 - Commit: 25fae9d   File: OpenRouterProvider.kt:58,147; OpenRouterApi.kt:77-95; ModelDecisionEngine.kt:395-407
 - What goes wrong (traced): the code comments record 2 of 8 live replies breaking the JSON
@@ -305,7 +326,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   policy.
 
 ### F-017 [MAJOR] A missing prompt file or API key fails in the worst way
-- Status: REOPENED
+- Status: VERIFIED
+- Round 5 (adf4a6f): reply says a missing prompt now stops the backend and shows in `/health`; read in the reply and the test list, not mutated.
 - Round 3 (48d9a3f): prompts are bundled and a missing key is a 503. A wrong `OPERATOR_PROMPT_VERSION` or a missing decision prompt still only logs and runs with no instructions; `/health` does not show it; no test covers either.
 - Commit: 25fae9d   File: ModelDecisionEngine.kt:160-161; backend/.../ai/PromptLibrary.kt:45-52;
   providers/ProviderRegistry.kt:114-118; decision/DecisionRoutes.kt:111
@@ -320,7 +342,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 ### B. Hearing
 
 ### F-020 [BLOCKER] In steady noise the voice gate sticks open and uploads the room continuously
-- Status: REOPENED
+- Status: OPEN
+- Round 5 (adf4a6f): agreed position: with volunteering off (now the default) nothing is uploaded without the name, so gusty noise costs battery, not privacy. Stays open for the volunteering mode.
 - Round 3 (48d9a3f): much better (reproduced, 2 minutes each after a quiet start): steady, +-40 %, and both swells upload 0 s; +-60 % uploads 20 s; +-90 % still uploads 120 of 120 s. The build agent says gusts and a cafe still get through and only on-device name spotting closes it; agreed, so this stays open against R-32. New risk from the fix: F-083.
 - Round 2 (041b3cf): perfectly steady noise is now learned and closed (reproduced: 0 s uploaded). Noise that varies is not (reproduced, production constants, 2 minutes each): +-40 % frame-to-frame variation uploads 120 of 120 s; a slow swell between 0.04 and 0.10 uploads 60 of 120 s. Street, wind on the glasses, a cafe and a car on a rough road all vary more than the 0.20 limit. Also see F-073 for speech the same test throws away.
 - Commit: 25fae9d   File: core/.../audio/VoiceActivityDetector.kt:81-92; SpeechSegmenter.kt:58-59
@@ -380,7 +403,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: 300-500 ms pre-roll; it is only kept when the gate opens. HW to confirm on SCO.
 
 ### F-025 [MAJOR] One slow transcription holds back every later line, and overflow is dropped silently
-- Status: REOPENED
+- Status: VERIFIED
+- Round 5 (adf4a6f): failures and overflow are counted separately and a STOP is not a loss. Read; tests added.
 - Round 3 (48d9a3f): the 13 s cap and the overflow count are real. A timed-out or failed line is not counted and its message is erased by the next line in the same loop turn; a user STOP is counted as "lost, network too slow"; the cap can be deleted with every test green.
 - Commit: 25fae9d   File: ListenController.kt:108,118-125,156; OperatorBackendClient.kt:213
 - What goes wrong (traced): delivery is in spoken order with a 70 s read timeout. "Hey Operator"
@@ -407,7 +431,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   change, add a routing-changed listener, and tell the user when capture is not on the glasses.
 
 ### F-031 [BLOCKER] Any microphone error is final, and the notification keeps saying "listening"
-- Status: REOPENED
+- Status: VERIFIED
+- Round 5 (adf4a6f): a microphone that has worked is retried every 15 s for the life of the session with the route chosen afresh, and the notification has a "can't hear" state. Read. What a phone call does to the stream is HW.
 - Round 3 (48d9a3f): retries and reopen on headset change are real. After 7.5 s of failure it is still final unless the headset identity changes, the notification keys only on mute so it still says listening, and the retry reuses a device id that Android renumbers on reconnect.
 - Round 2 (041b3cf): four retries over 7.5 s were added. After that it is as before: ERROR, no resume after speech, notification still says listening. Glasses off for ten seconds is enough.
 - Commit: 25fae9d   File: ListenController.kt:159-168; GlassesAudioCoordinator.kt:46-54;
@@ -442,7 +467,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: speech belongs to the service, not the Activity.
 
 ### F-034 [BLOCKER] Stopping speech races the microphone for the Bluetooth link and can leave capture off the glasses
-- Status: REOPENED
+- Status: VERIFIED
+- Round 5 (adf4a6f): a second cancel while the first is winding down returns without publishing, and `speak()` refuses while busy, so the old job cannot overwrite a new one. Read. The link itself is still untested off hardware.
 - Round 3 (48d9a3f): the link is counted under a lock and speech stays busy until the player lets go. A second `cancel()` (STOP twice, or STOP then mute) still publishes not-busy early, and the first job's completion handler then overwrites a newer speech's state: the mic opens while Operator is talking. No test covers the link or the wind-down. See F-082.
 - Commit: 25fae9d   File: app/.../audio/CommunicationLink.kt:34-57; SpeechController.kt:78-83;
   GlassesAudioCoordinator.kt:70-75
@@ -479,7 +505,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   the notification says "Muted". R-52.
 
 ### F-037 [MAJOR] Speech is not streamed: the whole answer is downloaded before the first sample
-- Status: REOPENED
+- Status: VERIFIED
+- Round 5 (adf4a6f): streaming plus whole-sample reads plus first-audio and stall timeouts. Read.
 - Round 3 (48d9a3f): both hops stream now. That exposes F-082 (odd-sized reads abort speech) and a stream leak when the player fails before its `try`.
 - Commit: 25fae9d   File: OperatorBackendClient.kt:293-309; backend/.../tts/ElevenLabsTTSProvider.kt:62
 - What goes wrong (confirmed in the Ktor 3.5.2 bytecode by a sub-review; not run): `client.post`
@@ -489,7 +516,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: `preparePost(...).execute { }` on phone and backend. Matters for Phase 4.
 
 ### F-038 [MAJOR] No crash net on the app scope
-- Status: REOPENED
+- Status: VERIFIED
+- Round 5 (adf4a6f): every numeric setting the phone passes is coerced. Read.
 - Round 3 (48d9a3f): catch-alls and a scope handler are in. `MIN_COMMENT_INTERVAL_SECONDS=-1`, `MAX_COMMENTS_PER_5_MINUTES=-1` or a record-test duration outside 1000-30000 in `local.properties` still throws inside `Application.onCreate`.
 - Commit: 25fae9d   File: OperatorContainer.kt:58; ListenController.kt:213; DecisionController.kt:101;
   OperatorBackendClient.kt:243,276,349,387
@@ -515,7 +543,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 ### D. Privacy and security
 
 ### F-040 [BLOCKER] No authentication, bound to 0.0.0.0, plain HTTP
-- Status: REOPENED
+- Status: VERIFIED
+- Round 5 (adf4a6f): no loopback exemption remains; one test walks every registered route through the real module and expects a refusal without the token.
 - Round 3 (48d9a3f): the gate itself is sound: every route but `/` and `/health` refused before the body is read, constant-time compare, fail-closed when unset, token never logged or served. Two holes: F-084 (a token set in `.env` never reaches the app) and F-085 (loopback exemption). And the tests do not prove protection (F-087).
 - Commit: 25fae9d   File: backend/.../Application.kt:223-260; config/BackendConfig.kt:12
 - What goes wrong (traced): any device on the Wi-Fi can read every memory including PRIVATE,
@@ -528,7 +557,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   compare; JSON-only writes. R-50.
 
 ### F-041 [BLOCKER] The database password is logged at startup and served by /health
-- Status: REOPENED
+- Status: VERIFIED
+- Round 5 (adf4a6f): credentials in `//user:secret@host` are moved out of the URL before it is kept; the redacted form drops the query. Read.
 - Round 3 (48d9a3f): query-string passwords are stripped and keys show as "set". `jdbc:postgresql://operator:secret@localhost:5432/operator` still goes through unredacted to the startup log and to `/health` for authorised callers.
 - Commit: 25fae9d   File: backend/.../config/BackendConfig.kt:146,155; Main.kt:17
 - What goes wrong (traced): `val redactedUrl: String get() = url`. A
@@ -538,8 +568,9 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   every API key in the log and `/health`.
 - Suggested fix: strip credentials from the query; show keys as "set"; test the jdbc form.
 
-### F-042 [BLOCKER] Zero-data-retention is not applied to embeddings or camera frames
-- Status: REOPENED
+### F-042 [MAJOR] Zero-data-retention is not applied to embeddings or camera frames
+- Status: OPEN
+- Round 5 (adf4a6f): transcription still sends no retention preference. The build agent will not send a field it cannot show is honoured and points to the account-level setting. That is a reasonable position; what is missing is telling the user. When zero-retention is on and transcription goes through the same provider, say at startup and on the privacy screen that audio is not covered. Until that line exists this stays open as MAJOR, not BLOCKER.
 - Round 3 (48d9a3f): embeddings and vision now carry the preference and the flag parser is strict. The rawest data does not: the transcription upload sends no preference, and HANDOFF.md shows transcription runs through the same provider. No test asserts the embedding or vision request body.
 - Commit: 25fae9d   File: backend/.../ai/EmbeddingProvider.kt:105; camera/VisionApi.kt:38-43;
   providers/ProviderRegistry.kt:36-42
@@ -819,7 +850,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 ### H. New in round 3 (fffcc3c, da6a74a, 48d9a3f)
 
 ### F-080 [MAJOR] A long reply that fails to parse now crashes the request
-- Status: OPEN
+- Status: VERIFIED
+- Round 5 (adf4a6f): hand scan; test with a 6,000-character reply.
 - Commit: 48d9a3f   File: backend/.../decision/ModelDecisionEngine.kt (`SPOKEN_FIELD`, about line 524)
 - What goes wrong (a sub-review reproduced the regex in a scratch JVM): the salvage pattern
   `"response"\s*:\s*"((?:[^"\\]|\\.)+)"` recurses once per character. It matches at 1,000
@@ -830,7 +862,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: possessive quantifiers or a hand scan; a test with a 6,000-character reply.
 
 ### F-081 [MAJOR] The deadline split can fail a searched question that used to be answered
-- Status: OPEN
+- Status: VERIFIED
+- Round 5 (adf4a6f): a slow first model is joined by the fallback and the first answer wins (`select`). Read. Costs a second call only when the first is slow.
 - Commit: 48d9a3f   File: ModelDecisionEngine.kt (`FIRST_MODEL_SHARE = 0.65`)
 - What goes wrong (arithmetic on the repo's own measurements, not run): with a fallback
   configured, after a 3 s rewrite the first model gets (15 - 3) x 0.65 = 7.8 s. Searched answers
@@ -840,7 +873,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   failure.
 
 ### F-082 [BLOCKER] Streamed speech stops mid-answer when a network read has an odd number of bytes
-- Status: OPEN
+- Status: VERIFIED
+- Round 5 (adf4a6f): `WholeSamples` holds an odd byte for its other half; tested with 4097, 1, 0, 3 bytes. Read; the unit job in CI runs it. What the real AudioTrack does is no longer in question because it never sees an odd count.
 - Commit: 48d9a3f   File: app/.../audio/AndroidStreamingSpeechPlayer.kt:121-127;
   app/.../backend/OperatorBackendClient.kt:381
 - What goes wrong (loop traced by me; the AudioTrack return value is HW): speech is 16-bit PCM.
@@ -859,7 +893,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   timeout: give speech a first-byte timeout of a few seconds.
 
 ### F-083 [MAJOR] A long question can be thrown away as "room noise" (HW)
-- Status: OPEN
+- Status: VERIFIED
+- Round 5 (adf4a6f): reproduced: the 6 s levelled question is kept when a reply is expected or the phone hears the name in it, and still discarded otherwise. Real headset audio stays on the plug-in-day list.
 - Commit: 48d9a3f   File: core/.../audio/SpeechSegmenter.kt (`neverDips`, `isSteady`)
 - What goes wrong (reproduced on synthetic input; whether real glasses audio looks like this is
   HW): 6 s and 10 s of speech whose gaps between syllables stay at 60 % of the syllable level
@@ -871,7 +906,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   on the plug-in-day list. The on-screen counter is a good start.
 
 ### F-084 [MAJOR] A token set in `.env` never reaches the app, so every call is refused
-- Status: OPEN
+- Status: VERIFIED
+- Round 5 (adf4a6f): the token in use is always written where the app build reads it. Read.
 - Commit: 48d9a3f   File: backend/.../security/AccessGate.kt:86-99; app/build.gradle.kts:48-51; .env.example:100
 - What goes wrong (traced): `.env.example` offers `OPERATOR_ACCESS_TOKEN=`. If the owner fills it
   in, the backend uses it and returns before writing `.operator-token`; the app build reads only
@@ -882,7 +918,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   replace the baked-in token with pairing (the start script shows a code or QR, the app stores it).
 
 ### F-085 [MAJOR] Requests from the same machine skip the token, and "same machine" can be faked through a forwarder
-- Status: OPEN
+- Status: VERIFIED
+- Round 5 (adf4a6f): no exemption; scripts and CI present the token.
 - Commit: 48d9a3f   File: AccessGate.kt:34
 - What goes wrong (logic traced): a loopback peer with no `Origin` and `Host: localhost` needs no
   token. `Host` is chosen by the caller. Behind `adb reverse`, an SSH or tunnel forward, or a
@@ -892,6 +929,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-086 [MINOR] Smaller items from round 3
 - Status: OPEN
+- Round 5 (adf4a6f): most items done. Open: a split question whose second half starts a new sentence, "7 p.m. It", cue clipping.
 - Commit: 48d9a3f
 - "Thanks Operator, what about tomorrow?" is no longer addressed (read; the follow-up window may
   rescue it). "There operator goes again" is addressed (reproduced).
@@ -912,6 +950,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-087 [MAJOR] New tests that do not prove the new behaviour
 - Status: OPEN
+- Round 5 (adf4a6f): the route-walk test and tests for the cap, counter, stop-twice, deadline and headset return are in. Open: `TranscriptionService`, container wiring, `CuePlayer`, `CommunicationLink`, the transcription filter.
 - Commit: 48d9a3f
 - Access gate: every route test uses `openModule`, which disables the gate. Only `GET /memory` is
   ever shown to be refused; `/decide`, `/transcribe`, `/look`, `/tts/synthesize`, `/ai/respond`,
@@ -935,7 +974,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 ### I. New in round 4 (b3a234f, 922af55, 9dcaaa0, eb20724): Phases 2 and 3
 
 ### F-090 [BLOCKER] The first START switches on "comment on the room", which sends every sentence in the room and turns the name gate off
-- Status: OPEN
+- Status: VERIFIED
+- Round 5 (adf4a6f): first START is STANDBY with volunteering off; the emulator test asserts it and the readiness line says nothing leaves the phone. Read.
 - Commit: eb20724   File: app/.../di/OperatorContainer.kt (`prepareToStart`: `ambient.setEnabled(settings.volunteers ?: true)`,
   `stateManager.activate()`); core/.../wake/NameGate.kt (`hearsEverything`)
 - What goes wrong (traced; the emulator test asserts ACTIVE after START): ADR-056 is headed
@@ -951,7 +991,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   The readiness line should say which of the two is happening.
 
 ### F-091 [MAJOR] Two name detectors must both succeed, so misses multiply
-- Status: OPEN
+- Status: VERIFIED
+- Round 5 (adf4a6f): reproduced: with the phone's verdict, "Hey operate her, what's the weather" is a question and "Hey Oprah Tor." opens the floor; without it both are ambient. It also accepts "Opera tonight, is it any good?" when the spotter misfires, which is a fair trade.
 - Commit: eb20724   File: core/.../wake/NameGate.kt; core/.../conversation/ConversationTracker.kt
 - What goes wrong (traced; rates are the build agent's own synthetic numbers): an utterance is
   answered only if the on-phone spotter hears the name (78/80 at Bluetooth quality, 75/80 in
@@ -976,6 +1017,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-093 [MINOR] Smaller items from round 4
 - Status: OPEN
+- Round 5 (adf4a6f): START panel now says when the phone cannot spot the name. Open: loading off the main thread, the model licence source, `moveInto` links, README note.
 - Commit: eb20724
 - If the model cannot load, everything is uploaded as before. That is a privacy downgrade the
   user should see on the START panel, not only in a diagnostics row.
@@ -1232,3 +1274,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 3, 48d9a3f: 14 verified, 13 reopened, 8 opened (F-080 to F-087). One decline accepted.
 - Round 4, eb20724: Phases 2 and 3 reviewed, not accepted; 4 opened (F-090 to F-093). CI pending.
 - Round 4 addendum, 4f56ecf: CI for eb20724 and 26245cc failed in the new emulator job (the name was not heard when it ran straight into the question); 4f56ecf sets the spotter to need one trailing blank instead of two and is green in all jobs. Core and backend unchanged since eb20724. No replies to rounds 3 and 4 yet; nothing re-marked.
+- Round 5, adf4a6f: 18 verified; Phases 1-3 accepted off-hardware pending green CI.
