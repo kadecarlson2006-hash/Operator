@@ -9,7 +9,7 @@ Open: 14 BLOCKER, 28 MAJOR, 5 MINOR. Verified: 9. Plus the build requirements in
 ## Round 2 summary (0533ba5, 041b3cf)
 
 The build agent wrote these two commits before it could have read round 1, and they close a good
-part of it: 10 findings verified, 8 partly fixed (each has a "Round 2" line saying what is left),
+part of it: 9 findings verified, 8 partly fixed (each has a "Round 2" line saying what is left),
 4 new ones in section G. Core and backend tests pass on 041b3cf (exit 0); CI for 041b3cf is green,
 which covers the app tests I cannot run. I reverted five of the new behaviours one at a time
 (sound-only counting, the follow-up test, the opener list, the remembered noise floor, answer
@@ -982,4 +982,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 ## Round log
 
 - Round 1, 25fae9d: baseline. 52 findings opened, Part 2 requirements added.
-- Round 2, 041b3cf: 10 verified, 8 partly fixed, 4 opened (F-070 to F-073).
+- Round 2, 041b3cf: 9 verified, 8 partly fixed, 4 opened (F-070 to F-073).
