@@ -137,7 +137,7 @@ jobs:
         run: |
           backend/build/install/backend/bin/backend > backend.log 2>&1 &
           for i in $(seq 1 60); do
-            if curl -sf localhost:8080/health -o health.json; then break; fi
+            if curl -sf -H "Authorization: Bearer $OPERATOR_ACCESS_TOKEN" localhost:8080/health -o health.json; then break; fi
             sleep 1
           done
           echo "--- /health"; cat health.json || { echo "backend never answered"; cat backend.log; exit 1; }
