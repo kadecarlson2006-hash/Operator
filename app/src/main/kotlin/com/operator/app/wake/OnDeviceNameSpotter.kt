@@ -61,6 +61,11 @@ class OnDeviceNameSpotter private constructor(private val engine: KeywordSpotter
                             numThreads = 1,
                         ),
                         keywordsFile = "wake/keywords.txt",
+                        keywordsScore = 1.0f,
+                        keywordsThreshold = 0.25f,
+                        // The library's default here is 2, which misses a name run straight into the
+                        // question. The measurements above are with 1.
+                        numTrailingBlanks = 1,
                     ),
                 ),
             )
