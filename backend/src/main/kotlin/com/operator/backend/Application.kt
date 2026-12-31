@@ -24,6 +24,7 @@ import com.operator.backend.feedback.InMemoryFeedbackStore
 import com.operator.backend.feedback.PostgresFeedbackStore
 import com.operator.backend.feedback.feedbackRoutes
 import com.operator.backend.memory.InMemoryMemoryStore
+import com.operator.backend.memory.MemoryFile
 import com.operator.backend.memory.MemoryNotFoundException
 import com.operator.backend.memory.MemoryRetrievalEngine
 import com.operator.backend.memory.DEFAULT_USER_ID
@@ -67,6 +68,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import java.io.File
 import org.slf4j.LoggerFactory
 
 const val BACKEND_VERSION = "0.16.0-m16"
@@ -199,8 +202,13 @@ class BackendDependencies(
                     UnreachableDatabase(e.message ?: e::class.simpleName ?: "unknown")
                 }
             } ?: NoDatabase
+            val savedMemories = MemoryFile(File(BackendConfig.homeDirectory(), MemoryFile.FILE_NAME))
             val memory: MemoryStore = (database as? PostgresGateway)?.let { PostgresMemoryStore(it.dataSource) }
-                ?: InMemoryMemoryStore().also { log.warn("No reachable database: memory store is IN-MEMORY and will not survive a restart") }
+                ?: InMemoryMemoryStore(file = savedMemories).also { log.info("No database: memories are kept in {}", savedMemories.name) }
+            if (memory is PostgresMemoryStore) {
+                runCatching { runBlocking { savedMemories.moveInto(memory) } }
+                    .onFailure { log.error("Saved memories were not moved into the database: {}", it::class.simpleName) }
+            }
             val feedback: FeedbackStore = (database as? PostgresGateway)?.let { PostgresFeedbackStore(it.dataSource) }
                 ?: InMemoryFeedbackStore()
             val vision: VisionProvider = config.openRouterApiKey
@@ -258,6 +266,8 @@ fun Application.operatorModule(deps: BackendDependencies, access: AccessPolicy =
     }
     routing {
         get("/") { call.respond(mapOf("service" to "operator-backend", "version" to BACKEND_VERSION, "health" to "/health")) }
+        // Behind the gate, so a phone can tell "wrong address" from "not paired".
+        get("/paired") { call.respond(mapOf("service" to "operator-backend")) }
         healthRoutes(deps.health)
         memoryRoutes(deps.memory, deps.config.demoSeedEnabled, deps.embeddings)
         aiRoutes(deps.ai, deps.modelRouter, deps.prompts, deps.usage, deps.config.promptVersion, deps.retrieval, deps.writeEngine, deps.webSearch)

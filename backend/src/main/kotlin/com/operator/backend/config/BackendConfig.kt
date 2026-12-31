@@ -113,6 +113,13 @@ data class BackendConfig(
         var loadedEnvFile: String? = null
             private set
 
+        /** Where this installation keeps its files: beside `.env`, or else the project root, or else here. */
+        fun homeDirectory(): File =
+            loadedEnvFile?.let { File(it).parentFile }
+                ?: generateSequence(File(".").absoluteFile.normalize()) { it.parentFile }
+                    .firstOrNull { File(it, "settings.gradle.kts").isFile }
+                ?: File(".").absoluteFile.normalize()
+
         /** `.env` in the working directory or any parent, nearest first. */
         internal fun findEnvFile(start: File = File(".").absoluteFile): File? =
             generateSequence(start) { it.parentFile }

@@ -83,7 +83,7 @@ object AccessToken {
     private const val BYTES = 24
     private val log = LoggerFactory.getLogger("operator-backend")
 
-    fun resolve(config: BackendConfig, directory: File = defaultDirectory()): String {
+    fun resolve(config: BackendConfig, directory: File = BackendConfig.homeDirectory()): String {
         config.accessToken?.let { return it }
         val file = File(directory, FILE_NAME)
         file.takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
@@ -97,11 +97,4 @@ object AccessToken {
             .onFailure { log.warn("Could not save an access token to {}; it will change on restart", file.absolutePath) }
         return made
     }
-
-    /** Where `.env` was found, or else the project root, or else here. */
-    private fun defaultDirectory(): File =
-        BackendConfig.loadedEnvFile?.let { File(it).parentFile }
-            ?: generateSequence(File(".").absoluteFile.normalize()) { it.parentFile }
-                .firstOrNull { File(it, "settings.gradle.kts").isFile }
-            ?: File(".").absoluteFile.normalize()
 }

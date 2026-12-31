@@ -795,3 +795,18 @@ build at pinned checksums. It adds roughly 65 MB of native code for two processo
 voices it heard the name in 80/80 clips, 78/80 at Bluetooth quality and 75/80 in noise. A miss means
 saying the name again; if real use misses more, lower the threshold in `assets/wake/keywords.txt`. If
 the model cannot load, everything is sent as before, because a name that does nothing is worse.
+
+## ADR-057: The computer looks after itself
+
+**Status:** Accepted (2026-12-31)
+
+- **Starting:** `start-operator.ps1` checks the settings, starts the database if Docker is running,
+  prints the address and runs the backend.
+- **Memories without a database** are written to `.operator-memory.json` beside `.env` before
+  "remembered" is reported. When a database first becomes reachable they are moved into it and the
+  file is renamed. Plain text, readable by its owner only: the same exposure as `.env`.
+- **Finding the computer:** the phone broadcasts a random number over UDP and the backend answers
+  with its address, signed with the pairing token (HMAC-SHA256 over number, address and port). The
+  phone hands its token and the user's words to whatever address it is given, so an unsigned answer
+  would let any device on the Wi-Fi claim to be Operator. Some routers and Windows firewall rules
+  block broadcasts, so the address can also be typed in.

@@ -1,6 +1,7 @@
 # --- Secrets: never commit ---
 local.properties
 .operator-token
+.operator-memory.json*
 .env
 .env.*
 !.env.example

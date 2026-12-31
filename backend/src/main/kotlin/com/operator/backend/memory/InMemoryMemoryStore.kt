@@ -11,8 +11,12 @@ import kotlin.math.sqrt
  * Reference implementation with the same semantics as the SQL store. Used by unit tests and by
  * the backend when no DATABASE_URL is configured (health reports it as ephemeral).
  */
-class InMemoryMemoryStore(private val clock: Clock = Clock.systemUTC()) : MemoryStore {
-    override val backendName = "in-memory (ephemeral)"
+class InMemoryMemoryStore(
+    private val clock: Clock = Clock.systemUTC(),
+    /** Where to keep them between runs. Null means they are lost when the backend stops. */
+    private val file: MemoryFile? = null,
+) : MemoryStore {
+    override val backendName = file?.let { "file (${it.name})" } ?: "in-memory (ephemeral)"
 
     private val lock = Mutex()
     private val memories = LinkedHashMap<UUID, Memory>()
@@ -22,6 +26,27 @@ class InMemoryMemoryStore(private val clock: Clock = Clock.systemUTC()) : Memory
     private val projects = LinkedHashMap<UUID, Project>()
     private val organizations = LinkedHashMap<UUID, Organization>()
     private var eventSeq = 0L
+
+    init {
+        file?.read()?.let { saved ->
+            saved.memories.associateByTo(memories) { UUID.fromString(it.id) }
+            saved.embeddings.forEach { (id, e) -> embeddings[UUID.fromString(id)] = e.model to e.vector }
+            saved.people.associateByTo(people) { UUID.fromString(it.id) }
+            saved.projects.associateByTo(projects) { UUID.fromString(it.id) }
+            saved.organizations.associateByTo(organizations) { UUID.fromString(it.id) }
+        }
+    }
+
+    /** On every change that matters, and before it is reported done: "I'll remember that" must be true. */
+    private fun save() {
+        file?.write(
+            MemorySnapshot(
+                memories.values.toList(),
+                embeddings.entries.associate { (id, e) -> id.toString() to EmbeddingInput(e.first, e.second) },
+                people.values.toList(), projects.values.toList(), organizations.values.toList(),
+            ),
+        )
+    }
 
     private fun now(): String = Instant.now(clock).toString()
 
@@ -164,6 +189,7 @@ class InMemoryMemoryStore(private val clock: Clock = Clock.systemUTC()) : Memory
         person.validate()
         val p = Person(UUID.randomUUID().toString(), person.name.trim(), person.aliases, person.relationship, person.organizationId, person.role, person.notes)
         people[UUID.fromString(p.id)] = p
+        save()
         p
     }
 
@@ -173,6 +199,7 @@ class InMemoryMemoryStore(private val clock: Clock = Clock.systemUTC()) : Memory
         project.validate()
         val p = Project(UUID.randomUUID().toString(), project.name.trim(), project.description, project.organizationId)
         projects[UUID.fromString(p.id)] = p
+        save()
         p
     }
 
@@ -182,6 +209,7 @@ class InMemoryMemoryStore(private val clock: Clock = Clock.systemUTC()) : Memory
         organization.validate()
         val o = Organization(UUID.randomUUID().toString(), organization.name.trim(), organization.aliases, organization.notes)
         organizations[UUID.fromString(o.id)] = o
+        save()
         o
     }
 
@@ -196,6 +224,8 @@ class InMemoryMemoryStore(private val clock: Clock = Clock.systemUTC()) : Memory
 
     private fun log(memoryId: UUID, type: MemoryEventType, details: Map<String, String>) {
         events += MemoryEvent(++eventSeq, memoryId.toString(), type, now(), details)
+        // Being read is not worth a write on every question; it goes with the next change.
+        if (type != MemoryEventType.USED) save()
     }
 
     companion object {

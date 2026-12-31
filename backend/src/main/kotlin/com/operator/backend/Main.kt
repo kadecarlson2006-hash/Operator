@@ -1,6 +1,7 @@
 package com.operator.backend
 
 import com.operator.backend.config.BackendConfig
+import com.operator.backend.net.DiscoveryResponder
 import com.operator.backend.security.AccessPolicy
 import com.operator.backend.security.AccessToken
 import io.ktor.server.engine.embeddedServer
@@ -19,6 +20,7 @@ fun main() {
     log.info("Config: {}", config.redacted())
     val accessToken = AccessToken.resolve(config)
     val deps = BackendDependencies.fromConfig(config)
-    Runtime.getRuntime().addShutdownHook(Thread { deps.close() })
+    val discovery = DiscoveryResponder.start(accessToken, config.port)
+    Runtime.getRuntime().addShutdownHook(Thread { discovery?.close(); deps.close() })
     embeddedServer(Netty, port = config.port, host = config.host) { operatorModule(deps, AccessPolicy(accessToken)) }.start(wait = true)
 }
