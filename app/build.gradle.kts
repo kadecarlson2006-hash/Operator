@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 import java.util.Properties
 import javax.inject.Inject
 
@@ -98,9 +99,9 @@ android {
 
 // The model that spots "Operator" on the phone: fetched rather than committed, and checked, because a
 // release file can be replaced under the same name.
-val wakeModel: Configuration by configurations.creating
+val wakeModel = configurations.create("wakeModel")
 val wakeLibraryVersion = "1.13.8"
-val wakeLibrary: Configuration by configurations.creating
+val wakeLibrary = configurations.create("wakeLibrary")
 
 abstract class UnpackWakeModel @Inject constructor(
     private val archives: ArchiveOperations,
@@ -127,7 +128,7 @@ abstract class UnpackWakeModel @Inject constructor(
     }
 
     private fun verify(file: File, expected: String) {
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
             val buffer = ByteArray(1 shl 16)
             while (true) {
