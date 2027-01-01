@@ -111,7 +111,7 @@ class ExchangesTest {
         }
         assertEquals(0, wrong.size, wrong.joinToString("\n"))
         // What the phone's half answers itself with, so that it cannot be tested against replies that are never given.
-        assertEquals(replies.map { (said, reply) -> "$reply | $said" }.joinToString("\n"), Exchange.file("exchange-replies.txt").readText().trimEnd(), "docs/eval/exchange-replies.txt is out of date")
+        assertEquals(replies.map { (said, reply) -> "$reply | $said" }.joinToString("\n"), Exchange.file("exchange-replies.txt").readText().replace("\r\n", "\n").trimEnd(), "docs/eval/exchange-replies.txt is out of date")
     }
 
     /** What it did, what it said, and what it left behind. What a model said is not in the last, for that is made up. */

@@ -188,8 +188,10 @@ class SpendMeterTest {
     fun `speech sets its money aside and gives it back`(): Unit = runBlocking {
         val spend = SpendMeter(1.0)
         ElevenLabsTTSProvider("k", MockEngine { respond("abcd") }, spend = spend).open(TTSRequest("x".repeat(1_000), "voice", "model")).close()
-        near(0.3, spend.report().todayUsd)
-        assertTrue(spend.affords(Paid.MODEL, 0.69))
+        val cost = 1_000 * SpendMeter.SPEECH_USD_PER_CHARACTER
+        near(cost, spend.report().todayUsd)
+        // Only fits when what was set aside has been given back.
+        assertTrue(spend.affords(Paid.MODEL, 0.99 - cost))
     }
 
     @Test

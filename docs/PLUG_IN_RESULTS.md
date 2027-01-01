@@ -19,6 +19,9 @@ Getting there: the first `start-operator.ps1` sat for 15 minutes on one stalled 
 - **Spend: $0.67 of the $2.00 daily limit in 20 minutes, and $0.59 of it is the estimate for speech** (1,976 characters). That is
   about $0.30 per 1,000 characters, which looks far too high for the model in use. At this rate the limit stops answers within
   the hour of ordinary use. To look at before the next session: is the estimate wrong, or the price.
+  **Answer, same day:** the estimate. ElevenLabs sends no price, so each character was counted at a fixed $0.0003. The owner's
+  OpenRouter balance went down by about 8 cents, which matches everything but speech. Lowered to $0.0001, still about double
+  the prices seen for the Flash model (third-party pages, not ElevenLabs' own). What was already counted today stays counted.
 - Token counts are recorded as 0 for every model call.
 
 ### Rows
