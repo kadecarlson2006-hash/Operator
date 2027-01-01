@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.util.Log
+import com.operator.app.backend.BackendException
 import com.operator.core.audio.PcmClip
 import com.operator.core.audio.RouteSelection
 import kotlinx.coroutines.CancellationException
@@ -34,6 +35,14 @@ interface Cues {
 
     /** It could not even be asked, because the computer cannot be reached. */
     fun unreachable() = failed()
+
+    /** It may not be asked: today's spending limit is reached. */
+    fun spent() = failed()
+
+    fun failed(why: Throwable) {
+        val failure = why as? BackendException
+        if (failure?.unreachable == true) unreachable() else if (failure?.spent == true) spent() else failed()
+    }
 }
 
 object SilentCues : Cues {
@@ -58,7 +67,10 @@ class CuePlayer(
     override fun attention() = play(Tone(660.0, 60), Tone(990.0, 70))
     override fun working() = play(Tone(660.0, 60))
     override fun failed() = play(Tone(440.0, 80), Tone(330.0, 80))
-    override fun unreachable() = line(UNREACHABLE)?.takeIf { it.channels == 1 }?.let(::play) ?: failed()
+    override fun unreachable() = say(UNREACHABLE)
+    override fun spent() = say(SPENT)
+
+    private fun say(text: String) = line(text)?.takeIf { it.channels == 1 }?.let(::play) ?: failed()
 
     private class Tone(val hz: Double, val millis: Int)
 
@@ -124,6 +136,7 @@ class CuePlayer(
 
     companion object {
         const val UNREACHABLE = "I can't reach your computer."
+        const val SPENT = "I've reached today's spending limit."
         private const val TAG = "CuePlayer"
         private const val SAMPLE_RATE_HZ = 16_000
         private const val FADE_MILLIS = 10

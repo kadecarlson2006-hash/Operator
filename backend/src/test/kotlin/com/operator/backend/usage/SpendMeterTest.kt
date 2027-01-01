@@ -1,0 +1,121 @@
+package com.operator.backend.usage
+
+import com.operator.backend.ai.OpenRouterCall
+import com.operator.backend.ai.OpenRouterEmbeddingProvider
+import com.operator.backend.ai.OpenRouterProvider
+import com.operator.backend.ai.WebSearchOptions
+import com.operator.backend.camera.OpenRouterVisionProvider
+import com.operator.backend.transcription.OpenAiCompatibleTranscriptionProvider
+import com.operator.backend.tts.ElevenLabsTTSProvider
+import com.operator.core.ai.AIRequest
+import com.operator.core.audio.PcmClip
+import com.operator.core.tts.TTSRequest
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
+import java.io.IOException
+import java.net.ConnectException
+import java.nio.file.Files
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class SpendMeterTest {
+    private var now = Instant.parse("2026-09-06T03:30:00Z") // 10:30 pm on the 5th in Kansas
+    private val kansas = object : Clock() {
+        override fun getZone(): ZoneId = ZoneId.of("America/Chicago")
+        override fun withZone(zone: ZoneId?) = this
+        override fun instant() = now
+    }
+
+    private fun near(expected: Double, actual: Double) = assertEquals(expected, actual, 1e-9)
+
+    private val question = AIRequest("v/m", "s", "hello")
+
+    private fun answering(body: String, status: HttpStatusCode = HttpStatusCode.OK) = MockEngine { respond(body, status) }
+
+    @Test
+    fun `the day ends at midnight where the user is, and the month goes on`() {
+        val spend = SpendMeter(1.0, kansas)
+        spend.add(Paid.MODEL, 1.0, 0.0)
+        now = Instant.parse("2026-09-06T04:59:00Z")
+        assertTrue(spend.spent())
+        now = Instant.parse("2026-09-06T05:01:00Z")
+        assertFalse(spend.spent())
+        spend.add(Paid.MODEL, 0.5, 0.0)
+        near(1.5, spend.report().monthUsd)
+        now = Instant.parse("2026-10-01T12:00:00Z")
+        near(0.0, spend.report().monthUsd)
+    }
+
+    @Test
+    fun `a restart does not hand the day's money back, and a damaged file does not stop it starting`() {
+        val file = File(Files.createTempDirectory("spend").toFile(), SpendMeter.FILE_NAME)
+        SpendMeter(1.0, kansas, file).apply { add(Paid.SPEECH, 0.9, 0.0); takeWarning() }
+        val again = SpendMeter(1.0, kansas, file)
+        near(0.9, again.report().todayUsd)
+        assertNull(again.takeWarning(), "already said today")
+        file.writeText("{ not json")
+        near(0.0, SpendMeter(1.0, kansas, file).report().todayUsd)
+    }
+
+    @Test
+    fun `every kind of paid call is counted, priced or not`(): Unit = runBlocking {
+        val spend = SpendMeter()
+        val chat = """{"choices":[{"message":{"role":"assistant","content":"Hi."}}],"usage":{"cost":0.004}}"""
+        val model = OpenRouterProvider("k", answering(chat), spend = spend)
+        model.generate(question)
+        model.generate(question, OpenRouterCall(webSearch = WebSearchOptions(maxResults = 3)))
+        OpenRouterProvider("k", answering(chat.replace(",\"usage\":{\"cost\":0.004}", "")), spend = spend).generate(question)
+        OpenRouterEmbeddingProvider("k", "v/e", answering("""{"data":[{"embedding":[1.0],"index":0}],"usage":{"cost":0.002}}"""), spend = spend).embed(listOf("a"))
+        OpenRouterVisionProvider("k", "v/v", answering(chat), spend = spend).describe("what is this", byteArrayOf(1), "image/jpeg")
+        OpenAiCompatibleTranscriptionProvider("k", "w", engine = answering("""{"text":"hi"}"""), spend = spend).transcribe(PcmClip(ShortArray(160_000), 16_000, 1))
+        ElevenLabsTTSProvider("k", answering("abcd"), spend = spend).open(TTSRequest("0123456789", "voice", "model")).close()
+
+        val report = spend.report()
+        near(0.004 + SpendMeter.MODEL_USD, report.byKind.getValue("MODEL"))
+        near(0.004, report.byKind.getValue("SEARCH"))
+        near(0.002, report.byKind.getValue("MEMORY"))
+        near(0.004, report.byKind.getValue("VISION"))
+        near(10 * SpendMeter.HEARING_USD_PER_SECOND, report.byKind.getValue("HEARING"))
+        near(10 * SpendMeter.SPEECH_USD_PER_CHARACTER, report.byKind.getValue("SPEECH"))
+        near(SpendMeter.MODEL_USD + 10 * SpendMeter.HEARING_USD_PER_SECOND + 10 * SpendMeter.SPEECH_USD_PER_CHARACTER, report.estimatedUsd)
+    }
+
+    @Test
+    fun `an answer nobody waited for is counted, and a request that never left is not`(): Unit = runBlocking {
+        suspend fun cost(engine: MockEngine): Double = SpendMeter().also { spend ->
+            withTimeoutOrNull(300) { runCatching { OpenRouterProvider("k", engine, spend = spend).generate(question) } }
+        }.report().todayUsd
+        near(SpendMeter.MODEL_USD, cost(MockEngine { delay(60_000); respond("") }))
+        near(SpendMeter.MODEL_USD, cost(MockEngine { throw IOException("reset") }))
+        near(0.0, cost(MockEngine { throw ConnectException("refused") }))
+        near(0.0, cost(answering("{}", HttpStatusCode.TooManyRequests)))
+    }
+
+    @Test
+    fun `at the limit nothing is sent, except the voice for what is already paid for`(): Unit = runBlocking {
+        val spend = SpendMeter(1.0).apply { add(Paid.MODEL, 1.0, 0.0) }
+        var sent = 0
+        val engine = MockEngine { sent++; respond("abcd") }
+        assertFailsWith<SpendLimitException> { OpenRouterProvider("k", engine, spend = spend).generate(question) }
+        assertFailsWith<SpendLimitException> { OpenRouterEmbeddingProvider("k", "v/e", engine, spend = spend).embed(listOf("a")) }
+        assertFailsWith<SpendLimitException> { OpenRouterVisionProvider("k", "v/v", engine, spend = spend).describe("q", byteArrayOf(1), "image/png") }
+        assertFailsWith<SpendLimitException> {
+            OpenAiCompatibleTranscriptionProvider("k", "w", engine = engine, spend = spend).transcribe(PcmClip(ShortArray(16_000), 16_000, 1))
+        }
+        assertEquals(0, sent)
+        ElevenLabsTTSProvider("k", engine, spend = spend).open(TTSRequest("Yes.", "voice", "model")).close()
+        assertEquals(1, sent)
+    }
+}

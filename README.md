@@ -98,7 +98,7 @@ runs with an in-memory store and says so in `/health` (`memoryBackend`).
 | Method | Path | Purpose |
 |---|---|---|
 | `POST` | `/ai/respond` `{prompt, tier?, maxOutputTokens?, sessionId?, promptVersion?}` | Ask Operator. Returns text, model, tier, routing reason, prompt version, latency, tokens, reported cost. |
-| `GET` | `/usage` | Rolling token, latency, and cost counters by day, month, and model. |
+| `GET` | `/usage` | Token and latency counters, and what today and this month have cost, by kind (ADR-060). |
 
 Memory-aware answering (Milestone 7): before answering, the backend retrieves a small number of
 relevant memories and puts them in the prompt, labelled as memory rather than live data. An

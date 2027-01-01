@@ -1,5 +1,8 @@
 package com.operator.backend.ai
 
+import com.operator.backend.usage.SpendMeter
+import com.operator.backend.usage.SpendLimitException
+import com.operator.backend.usage.Paid
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.cio.CIO
@@ -50,6 +53,7 @@ class OpenRouterEmbeddingProvider(
     engine: HttpClientEngine? = null,
     private val baseUrl: String = OpenRouterProvider.DEFAULT_BASE_URL,
     private val routing: ProviderPreferences? = null,
+    private val spend: SpendMeter = SpendMeter(),
 ) : EmbeddingProvider, Closeable {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
@@ -68,12 +72,14 @@ class OpenRouterEmbeddingProvider(
     override suspend fun embed(texts: List<String>): List<List<Float>> {
         if (texts.isEmpty()) return emptyList()
         val response = try {
-            client.post("$baseUrl/embeddings") {
+            spend.sending(Paid.MEMORY, SpendMeter.MEMORY_USD) { client.post("$baseUrl/embeddings") {
                 header("Authorization", "Bearer $apiKey")
                 header("X-OpenRouter-Title", "Operator")
                 contentType(ContentType.Application.Json)
                 setBody(EmbeddingRequest(model = modelId, input = texts, provider = routing))
-            }
+            } }
+        } catch (e: SpendLimitException) {
+            throw e
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -90,8 +96,10 @@ class OpenRouterEmbeddingProvider(
         val parsed = try {
             json.decodeFromString(EmbeddingResponse.serializer(), body)
         } catch (e: Exception) {
+            spend.add(Paid.MEMORY, null, SpendMeter.MEMORY_USD)
             throw AIProviderException("Unreadable embeddings response: ${e.message}")
         }
+        spend.add(Paid.MEMORY, parsed.usage?.cost, SpendMeter.MEMORY_USD)
         lastPromptTokens = parsed.usage?.promptTokens
         val vectors = parsed.data.sortedBy { it.index ?: 0 }.map { it.embedding }
         if (vectors.size != texts.size) {

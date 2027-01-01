@@ -66,6 +66,23 @@ class UsageTrackerTest {
     }
 
     @Test
+    fun `today is the user's own day, and is not forgotten on a busy one`() {
+        var now = Instant.parse("2026-09-06T03:30:00Z") // 10:30 pm on the 5th in Kansas
+        val kansas = object : Clock() {
+            override fun getZone() = java.time.ZoneId.of("America/Chicago")
+            override fun withZone(zone: java.time.ZoneId?) = this
+            override fun instant() = now
+        }
+        val tracker = UsageTracker(capacity = 2, clock = kansas)
+        repeat(5) { tracker.record("model", "openrouter", "v/fast") }
+        now = Instant.parse("2026-09-06T04:30:00Z")
+        assertEquals(5, tracker.report().today.calls)
+        now = Instant.parse("2026-09-06T05:30:00Z")
+        assertEquals(0, tracker.report().today.calls)
+        assertEquals(5, tracker.report().month.calls)
+    }
+
+    @Test
     fun `the ring buffer is bounded but all-time totals are not`() {
         val tracker = UsageTracker(capacity = 3, clock = at("2026-09-05T10:00:00Z"))
         repeat(10) { tracker.record("model", "openrouter", "v/fast", inputTokens = 1) }

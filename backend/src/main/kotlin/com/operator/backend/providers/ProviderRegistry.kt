@@ -1,5 +1,6 @@
 package com.operator.backend.providers
 
+import com.operator.backend.usage.SpendMeter
 import com.operator.backend.ai.OpenRouterProvider
 import com.operator.backend.ai.ProviderPreferences
 import com.operator.backend.config.BackendConfig
@@ -23,7 +24,7 @@ import kotlinx.serialization.Serializable
  * Milestone 6 replaces the AI slot with OpenRouterProvider, Milestone 8 the transcription slot,
  * Milestone 9 the TTS slot.
  */
-class ProviderRegistry(config: BackendConfig) {
+class ProviderRegistry(config: BackendConfig, spend: SpendMeter = SpendMeter()) {
     /** Real OpenRouter client once a key is configured, otherwise a provider that fails loudly. */
     val ai: AIProvider = if (config.openRouterConfigured) {
         OpenRouterProvider(
@@ -31,6 +32,7 @@ class ProviderRegistry(config: BackendConfig) {
             appTitle = "Operator",
             baseUrl = config.operator.openRouterBaseUrl?.takeIf { it.isNotBlank() }
                 ?: OpenRouterProvider.DEFAULT_BASE_URL,
+            spend = spend,
         ).apply {
             providerPreferences = routingPreferences(config.operator)
         }
@@ -40,7 +42,7 @@ class ProviderRegistry(config: BackendConfig) {
     val tts: TTSProvider = if (
         config.operator.ttsProvider.equals("elevenlabs", ignoreCase = true) && config.elevenLabsConfigured
     ) {
-        ElevenLabsTTSProvider(config.elevenLabsApiKey!!)
+        ElevenLabsTTSProvider(config.elevenLabsApiKey!!, spend = spend)
     } else {
         NotConfiguredTTSProvider
     }
@@ -53,6 +55,7 @@ class ProviderRegistry(config: BackendConfig) {
             baseUrl = config.operator.transcriptionBaseUrl ?: OpenAiCompatibleTranscriptionProvider.DEFAULT_BASE_URL,
             languageCode = config.operator.transcriptionLanguage,
             name = config.operator.transcriptionProvider ?: "openai-compatible",
+            spend = spend,
         )
     } else {
         NotConfiguredTranscriptionProvider

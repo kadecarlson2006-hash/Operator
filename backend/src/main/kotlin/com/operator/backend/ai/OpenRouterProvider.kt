@@ -1,5 +1,8 @@
 package com.operator.backend.ai
 
+import com.operator.backend.usage.SpendMeter
+import com.operator.backend.usage.SpendLimitException
+import com.operator.backend.usage.Paid
 import com.operator.core.ai.AIProvider
 import com.operator.core.ai.AIRequest
 import com.operator.core.ai.AIResponse
@@ -22,7 +25,7 @@ import org.slf4j.LoggerFactory
 import java.io.Closeable
 
 /** A provider call that failed in a way worth reporting verbatim to the caller. */
-class AIProviderException(message: String, val status: Int? = null, val retryable: Boolean = false) : RuntimeException(message)
+open class AIProviderException(message: String, val status: Int? = null, val retryable: Boolean = false) : RuntimeException(message)
 
 /**
  * What one call asks of OpenRouter beyond the prompt. Passed with the call rather than set on the
@@ -47,6 +50,7 @@ class OpenRouterProvider(
     private val appTitle: String = "Operator",
     private val appUrl: String? = null,
     private val requestTimeoutMillis: Long = 60_000,
+    private val spend: SpendMeter = SpendMeter(),
 ) : AIProvider, Closeable {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
@@ -99,15 +103,19 @@ class OpenRouterProvider(
             reasoning = request.reasoningEffort?.let { ReasoningOptions(effort = it) },
             responseFormat = if (call.json) ResponseFormat() else null,
         )
+        val kind = if (call.webSearch != null) Paid.SEARCH else Paid.MODEL
+        val expectedUsd = if (call.webSearch != null) SpendMeter.SEARCH_USD else SpendMeter.MODEL_USD
         val startedAt = System.nanoTime()
         val response: HttpResponse = try {
-            client.post("$baseUrl/chat/completions") {
+            spend.sending(kind, expectedUsd) { client.post("$baseUrl/chat/completions") {
                 header("Authorization", "Bearer $apiKey")
                 header("X-OpenRouter-Title", appTitle)
                 appUrl?.let { header("HTTP-Referer", it) }
                 contentType(ContentType.Application.Json)
                 setBody(body)
-            }
+            } }
+        } catch (e: SpendLimitException) {
+            throw e
         } catch (e: kotlinx.coroutines.CancellationException) {
             // The phone hung up or a cap elapsed: stop, rather than report a failure and try the
             // fallback model for a question nobody is waiting on.
@@ -124,9 +132,11 @@ class OpenRouterProvider(
         val parsed = try {
             json.decodeFromString(ChatCompletionResponse.serializer(), text)
         } catch (e: Exception) {
+            spend.add(kind, null, expectedUsd)
             log.warn("Unparseable OpenRouter response ({} bytes)", text.length)
             throw AIProviderException("OpenRouter returned an unreadable response")
         }
+        spend.add(kind, parsed.usage?.cost, expectedUsd)
         // A 200 can still carry an error envelope instead of choices.
         val choice = parsed.choices.firstOrNull()
         val content = choice?.message?.content

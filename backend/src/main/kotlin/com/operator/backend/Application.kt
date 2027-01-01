@@ -1,5 +1,6 @@
 package com.operator.backend
 
+import com.operator.backend.usage.SpendMeter
 import com.operator.backend.config.BackendConfig
 import com.operator.backend.db.DatabaseGateway
 import com.operator.backend.db.NoDatabase
@@ -106,6 +107,8 @@ class BackendDependencies(
     val vision: VisionProvider = NoVisionProvider,
     /** The official forecast (ADR-058). Null searches the web for weather instead; tests never reach out. */
     val weather: WeatherService? = null,
+    /** What today has cost. Given to every provider that charges, as well as to the routes (ADR-060). */
+    val spend: SpendMeter = SpendMeter(),
 ) {
     val modelRouter = ModelRouter(config.operator)
 
@@ -222,19 +225,20 @@ class BackendDependencies(
             }
             val feedback: FeedbackStore = (database as? PostgresGateway)?.let { PostgresFeedbackStore(it.dataSource) }
                 ?: InMemoryFeedbackStore()
+            val spend = SpendMeter(config.operator.dailySpendLimitUsd, file = File(BackendConfig.homeDirectory(), SpendMeter.FILE_NAME))
             val vision: VisionProvider = config.openRouterApiKey
                 ?.takeIf { it.isNotBlank() && !config.operator.visionModelId.isNullOrBlank() }
-                ?.let { OpenRouterVisionProvider(it, config.operator.visionModelId!!, routing = routingPreferences(config.operator)) }
+                ?.let { OpenRouterVisionProvider(it, config.operator.visionModelId!!, routing = routingPreferences(config.operator), spend = spend) }
                 ?: NoVisionProvider
             val embeddings: EmbeddingProvider = if (config.openRouterConfigured && !config.operator.embeddingModelId.isNullOrBlank()) {
                 OpenRouterEmbeddingProvider(
-                    config.openRouterApiKey!!, config.operator.embeddingModelId!!, routing = routingPreferences(config.operator),
+                    config.openRouterApiKey!!, config.operator.embeddingModelId!!, routing = routingPreferences(config.operator), spend = spend,
                 )
             } else {
                 log.info("No embedding model configured; memory retrieval will be lexical and structured only")
                 NoEmbeddingProvider
             }
-            return BackendDependencies(config, database, ProviderRegistry(config), memory, embeddings = embeddings, feedback = feedback, vision = vision,
+            return BackendDependencies(config, database, ProviderRegistry(config, spend), memory, spend = spend, embeddings = embeddings, feedback = feedback, vision = vision,
                 // Behind search as well: turning that off is asking for nothing to be looked up.
                 weather = if (config.operator.officialWeather && config.operator.webSearchEnabled) WeatherService(home = homeTown(config.operator.homeLocation)) else null)
         }
@@ -283,8 +287,8 @@ fun Application.operatorModule(deps: BackendDependencies, access: AccessPolicy =
         get("/paired") { call.respond(mapOf("service" to "operator-backend")) }
         healthRoutes(deps.health)
         memoryRoutes(deps.memory, deps.config.demoSeedEnabled, deps.embeddings)
-        aiRoutes(deps.ai, deps.modelRouter, deps.prompts, deps.usage, deps.config.promptVersion, deps.retrieval, deps.writeEngine, deps.webSearch)
-        decisionRoutes(deps.decisionEngine, deps.usage, deps.writeEngine)
+        aiRoutes(deps.ai, deps.modelRouter, deps.prompts, deps.usage, deps.config.promptVersion, deps.retrieval, deps.writeEngine, deps.webSearch, deps.spend)
+        decisionRoutes(deps.decisionEngine, deps.usage, deps.writeEngine, deps.spend)
         feedbackRoutes(deps.feedback, deps.conversationPolicy, deps::noteFeedback)
         visionRoutes(deps.vision, deps.usage)
         transcriptionRoutes(deps.transcription, deps.usage)

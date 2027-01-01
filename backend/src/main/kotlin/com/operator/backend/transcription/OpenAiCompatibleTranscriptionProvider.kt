@@ -1,5 +1,8 @@
 package com.operator.backend.transcription
 
+import com.operator.backend.usage.SpendMeter
+import com.operator.backend.usage.SpendLimitException
+import com.operator.backend.usage.Paid
 import com.operator.backend.ai.AIProviderException
 import com.operator.backend.ai.ProviderError
 import com.operator.core.audio.PcmClip
@@ -39,6 +42,7 @@ class OpenAiCompatibleTranscriptionProvider(
     private val languageCode: String? = null,
     override val name: String = "openai-compatible",
     engine: HttpClientEngine? = null,
+    private val spend: SpendMeter = SpendMeter(),
 ) : TranscriptionProvider, Closeable {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
@@ -59,7 +63,8 @@ class OpenAiCompatibleTranscriptionProvider(
         val wav = WavEncoder.encode(clip)
         val startedAt = System.currentTimeMillis()
 
-        val response = postWithOneRetry(wav)
+        val expectedUsd = clip.durationMillis / 1000.0 * SpendMeter.HEARING_USD_PER_SECOND
+        val response = postWithOneRetry(wav, expectedUsd)
 
         val body = response.bodyAsText()
         if (response.status.value !in 200..299) {
@@ -70,14 +75,13 @@ class OpenAiCompatibleTranscriptionProvider(
             )
         }
 
+        val reply = runCatching { json.decodeFromString(TranscriptionResponse.serializer(), body) }
+        spend.add(Paid.HEARING, reply.getOrNull()?.usage?.cost, expectedUsd)
+
         // Some gateways answer 200 with an error envelope; treat that as the failure it is.
         ProviderError.describe(body)?.let { throw AIProviderException("Transcription failed: $it") }
 
-        val parsed = try {
-            json.decodeFromString(TranscriptionResponse.serializer(), body)
-        } catch (e: Exception) {
-            throw AIProviderException("Unreadable transcription response")
-        }
+        val parsed = reply.getOrElse { throw AIProviderException("Unreadable transcription response") }
 
         // An empty transcript is a legitimate outcome, not a failure: the gate can open on a door
         // slam. Silence is a first-class result, so this returns it and lets the caller decide.
@@ -103,11 +107,11 @@ class OpenAiCompatibleTranscriptionProvider(
      * them and the oldest was dropped. A stall is not slowness; asking again is what cleared the
      * same stall on the model path. An HTTP error is returned as it is - that is an answer.
      */
-    private suspend fun postWithOneRetry(wav: ByteArray): HttpResponse {
+    private suspend fun postWithOneRetry(wav: ByteArray, expectedUsd: Double): HttpResponse {
         var failure: Exception? = null
         repeat(ATTEMPTS) {
             try {
-                return client.post("$baseUrl/audio/transcriptions") {
+                return spend.sending(Paid.HEARING, expectedUsd) { client.post("$baseUrl/audio/transcriptions") {
                     header(HttpHeaders.Authorization, "Bearer $apiKey")
                     setBody(
                         MultiPartFormDataContent(
@@ -126,8 +130,10 @@ class OpenAiCompatibleTranscriptionProvider(
                             },
                         ),
                     )
-                }
+                } }
             } catch (e: CancellationException) {
+                throw e
+            } catch (e: SpendLimitException) {
                 throw e
             } catch (e: Exception) {
                 failure = e

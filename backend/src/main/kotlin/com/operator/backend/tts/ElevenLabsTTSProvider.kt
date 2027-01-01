@@ -1,5 +1,7 @@
 package com.operator.backend.tts
 
+import com.operator.backend.usage.SpendMeter
+import com.operator.backend.usage.Paid
 import com.operator.backend.ai.ProviderError
 import com.operator.core.tts.TTSAudioStream
 import com.operator.core.tts.TTSProvider
@@ -49,6 +51,7 @@ class ElevenLabsTTSProvider(
     engine: HttpClientEngine? = null,
     private val baseUrl: String = DEFAULT_BASE_URL,
     private val requestTimeoutMillis: Long = 60_000,
+    private val spend: SpendMeter = SpendMeter(),
 ) : TTSProvider, Closeable {
     override val name = "elevenlabs"
 
@@ -72,6 +75,7 @@ class ElevenLabsTTSProvider(
         // outside it waited for the whole reply to be synthesised before the first byte.
         val opened = CompletableDeferred<TTSAudioStream>()
         val finished = CompletableDeferred<Unit>()
+        val expectedUsd = request.text.length * SpendMeter.SPEECH_USD_PER_CHARACTER
         val holder = streams.launch {
             try {
                 client.preparePost("$baseUrl/text-to-speech/${voiceId.encodeURLPathPart()}/stream?output_format=$OUTPUT_FORMAT") {
@@ -80,6 +84,8 @@ class ElevenLabsTTSProvider(
                     setBody(ElevenLabsRequest(request.text, modelId))
                 }.execute { response ->
                     if (response.status.value !in 200..299) throw refusal(response)
+                    // Counted but never refused: what is being spoken has already been paid for.
+                    spend.add(Paid.SPEECH, null, expectedUsd)
                     opened.complete(
                         ElevenLabsAudioStream(response.bodyAsChannel()) {
                             active.remove(it)
@@ -89,11 +95,13 @@ class ElevenLabsTTSProvider(
                     finished.await()
                 }
             } catch (e: CancellationException) {
+                if (!opened.isCompleted) spend.lost(Paid.SPEECH, e, expectedUsd)
                 opened.completeExceptionally(TTSProviderException("Speech was cancelled"))
                 throw e
             } catch (e: TTSProviderException) {
                 opened.completeExceptionally(e)
             } catch (e: Exception) {
+                if (!opened.isCompleted) spend.lost(Paid.SPEECH, e, expectedUsd)
                 opened.completeExceptionally(TTSProviderException("ElevenLabs request failed: ${e::class.simpleName}", retryable = true))
             }
         }

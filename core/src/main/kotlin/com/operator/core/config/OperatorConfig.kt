@@ -78,6 +78,8 @@ data class OperatorConfig(
     val answerDeadlineMillis: Long = 15_000,
     /** How many results to pull in. More context, more cost. */
     val webSearchMaxResults: Int = 3,
+    /** Dollars a day, after which nothing paid is sent until midnight (ADR-060). Null for no limit. */
+    val dailySpendLimitUsd: Double? = 2.0,
     /** Ask the US National Weather Service directly instead of searching (ADR-058). */
     val officialWeather: Boolean = true,
     /** The place meant when none is named, such as "Salina, Kansas". */
@@ -192,6 +194,12 @@ data class OperatorConfig(
                     ?: defaults.answerDeadlineMillis,
                 webSearchMaxResults = str(Keys.WEB_SEARCH_MAX_RESULTS)?.toIntOrNull()?.coerceIn(1, 10)
                     ?: defaults.webSearchMaxResults,
+                dailySpendLimitUsd = when (val limit = str(Keys.DAILY_SPEND_LIMIT_USD)?.lowercase()?.removePrefix("$")) {
+                    null -> defaults.dailySpendLimitUsd
+                    "off", "none" -> null
+                    // A typo keeps a limit. Only saying so turns it off.
+                    else -> limit.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: defaults.dailySpendLimitUsd
+                },
                 officialWeather = flag(Keys.OFFICIAL_WEATHER, str(Keys.OFFICIAL_WEATHER)) ?: defaults.officialWeather,
                 homeLocation = str(Keys.HOME_LOCATION),
                 zeroDataRetention = flag(Keys.ZERO_DATA_RETENTION, str(Keys.ZERO_DATA_RETENTION)) ?: defaults.zeroDataRetention,
@@ -233,6 +241,7 @@ data class OperatorConfig(
         const val SEARCH_REWRITE_TIMEOUT_MS = "OPERATOR_SEARCH_REWRITE_TIMEOUT_MS"
         const val ANSWER_DEADLINE_SECONDS = "OPERATOR_ANSWER_DEADLINE_SECONDS"
         const val WEB_SEARCH_MAX_RESULTS = "OPERATOR_WEB_SEARCH_MAX_RESULTS"
+        const val DAILY_SPEND_LIMIT_USD = "OPERATOR_DAILY_SPEND_LIMIT_USD"
         const val OFFICIAL_WEATHER = "OPERATOR_OFFICIAL_WEATHER"
         const val HOME_LOCATION = "OPERATOR_HOME_LOCATION"
         const val ZERO_DATA_RETENTION = "OPERATOR_ZERO_DATA_RETENTION"

@@ -369,6 +369,23 @@ class DecisionControllerTest {
     }
 
     @Test
+    fun `running out of money sounds different from running out of luck`() = runTest {
+        val heard = mutableListOf<String>()
+        val cues = object : Cues {
+            override fun attention() = Unit
+            override fun working() = Unit
+            override fun failed() { heard += "failed" }
+            override fun unreachable() { heard += "unreachable" }
+            override fun spent() { heard += "spent" }
+        }
+        listOf(BackendException("x"), BackendException("x", unreachable = true), BackendException("x", spent = true)).forEach {
+            asker(FakeBackend(failure = it), this, mutableListOf(), cues).ask("what time is it")
+            advanceUntilIdle()
+        }
+        assertEquals(listOf("failed", "unreachable", "spent"), heard)
+    }
+
+    @Test
     fun `an answer waits for Operator to finish speaking`() = runTest {
         val spoken = mutableListOf<String>()
         val free = kotlinx.coroutines.CompletableDeferred<Unit>()

@@ -41,6 +41,15 @@ that adds `Places.kt`. Nothing in it has met a live model or the weather service
 
 New: weather warnings in force (tornado, flood and so on) are fetched with every answer and said first.
 
+## F-046 and R-53 (spending)
+
+FIXED in the commit that adds ADR-060, apart from battery, which needs the phone. Every paid request is
+counted inside the client that sends it: rewrites, fallbacks, searches, embeddings, vision,
+transcription, speech, and calls that were abandoned. $2 a day by default, a spoken warning at 80
+percent, HTTP 402 at the limit and a line in the phone's own voice. "Today" is now the user's day and
+no longer forgets past 500 calls. Worth attacking: the guessed prices, and whether anything paid
+goes round the meter.
+
 ## Phase 5 notes
 
 F-044 is FIXED in the commit that adds ADR-059. The prompt is no longer the only thing between a

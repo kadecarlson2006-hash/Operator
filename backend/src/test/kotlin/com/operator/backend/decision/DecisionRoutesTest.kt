@@ -9,6 +9,9 @@ import com.operator.backend.memory.FakeEmbeddings
 import com.operator.backend.memory.InMemoryMemoryStore
 import com.operator.backend.openModule
 import com.operator.backend.providers.ProviderRegistry
+import com.operator.backend.usage.Paid
+import com.operator.backend.usage.SpendLimitException
+import com.operator.backend.usage.SpendMeter
 import com.operator.backend.usage.UsageTracker
 import com.operator.core.ai.AIProvider
 import com.operator.core.ai.AIRequest
@@ -56,12 +59,12 @@ class DecisionRoutesTest {
         File(it, "operator-decision-v2.txt").writeText("You are the decision stage. SILENCE IS THE DEFAULT.")
     }
 
-    private fun ApplicationTestBuilder.setup(ai: AIProvider) {
+    private fun ApplicationTestBuilder.setup(ai: AIProvider, spend: SpendMeter = SpendMeter()) {
         val config = BackendConfig(operator = OperatorConfig(fastModelId = "v/fast", decisionModelId = "v/decide"))
         usage = UsageTracker()
         val deps = BackendDependencies(
             config, OkDb, ProviderRegistry(config), InMemoryMemoryStore(),
-            usage = usage, prompts = PromptLibrary(promptDir()), ai = ai, embeddings = FakeEmbeddings(),
+            usage = usage, prompts = PromptLibrary(promptDir()), ai = ai, embeddings = FakeEmbeddings(), spend = spend,
         )
         application { openModule(deps) }
     }
@@ -153,6 +156,27 @@ class DecisionRoutesTest {
         assertEquals(1, recent.size)
         assertEquals("decision", recent[0].jsonObject["kind"]!!.jsonPrimitive.content)
         assertEquals("v/decide", recent[0].jsonObject["model"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `most of the limit being gone is said once, and only to someone who asked`() = testApplication {
+        val spend = SpendMeter(1.0).apply { add(Paid.MODEL, 0.85, 0.0) }
+        setup(FakeAi(SPEAK_JSON), spend)
+        suspend fun said(trigger: String) = decide(client, """{"trigger":"$trigger","transcript":["Someone: the deadline?"]}""").bodyAsText()
+        assertFalse(SpendMeter.NEARLY in said("AMBIENT"))
+        assertTrue(SpendMeter.NEARLY in said("DIRECT_ADDRESS"))
+        assertFalse(SpendMeter.NEARLY in said("DIRECT_ADDRESS"))
+        assertTrue("\"limitUsd\": 1.0" in client.get("/usage").bodyAsText())
+    }
+
+    @Test
+    fun `at the limit a question is refused plainly and an idle moment passes`() = testApplication {
+        setup(object : AIProvider { override suspend fun generate(request: AIRequest): AIResponse = throw SpendLimitException() })
+        val idle = decide(client, """{"trigger":"AMBIENT","transcript":["Someone: the deadline is Thursday"]}""")
+        assertEquals(HttpStatusCode.OK, idle.status)
+        assertTrue("SPEND_LIMIT" in idle.bodyAsText(), idle.bodyAsText())
+        assertEquals(HttpStatusCode.PaymentRequired, decide(client, """{"trigger":"DIRECT_ADDRESS","question":"who wrote Emma","transcript":[]}""").status)
+        assertEquals(0, usage.report().allTime.calls)
     }
 
     @Test

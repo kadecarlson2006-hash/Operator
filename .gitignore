@@ -2,6 +2,7 @@
 local.properties
 .operator-token
 .operator-memory.json*
+.operator-spend.json*
 .env
 .env.*
 !.env.example

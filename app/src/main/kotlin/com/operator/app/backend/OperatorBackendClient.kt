@@ -163,6 +163,8 @@ class BackendException(
     message: String,
     /** Nothing answered at all, as opposed to answering with a refusal. */
     val unreachable: Boolean = false,
+    /** The day's money is used up (ADR-060). Trying again will not help until tomorrow. */
+    val spent: Boolean = false,
 ) : Exception(message)
 
 /**
@@ -281,7 +283,7 @@ class OperatorBackendClient(
             Log.w(TAG, "Backend unreachable: ${e::class.simpleName}")
             throw unreachable()
         }
-        if (status !in 200..299) throw BackendException(refusal(what, status, text))
+        if (status !in 200..299) throw BackendException(refusal(what, status, text), spent = status == PAYMENT_REQUIRED)
         return try {
             json.decodeFromString<T>(text)
         } catch (e: Exception) {
@@ -423,6 +425,7 @@ class OperatorBackendClient(
         /** Past the longest deadline the backend can be given (25 s), so its own apology arrives first. */
         const val DECIDE_TIMEOUT_MILLIS = 30_000L
         const val PROBE_TIMEOUT_MILLIS = 2_000L
+        const val PAYMENT_REQUIRED = 402
     }
 }
 

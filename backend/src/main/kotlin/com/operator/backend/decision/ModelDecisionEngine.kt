@@ -1,5 +1,6 @@
 package com.operator.backend.decision
 
+import com.operator.backend.usage.SpendLimitException
 import com.operator.backend.ai.AIProviderException
 import com.operator.backend.ai.ContextAssembler
 import com.operator.backend.ai.FollowUp
@@ -286,6 +287,8 @@ class ModelDecisionEngine(
                     second = { provider.generateWith(OpenRouterCall(webSearch = plugin, json = true), ask(it)) },
                 )
             } ?: throw AIProviderException("no answer in time", retryable = true)
+        } catch (e: SpendLimitException) {
+            return Result(ResponseDecision.silence(SPEND_LIMIT), DecisionOutcome(reasonCode = SPEND_LIMIT, latencyMillis = clock() - startedAt))
         } catch (e: AIProviderException) {
             log.warn("Decision model unavailable, staying silent (searched={}, after {} ms): {}", searched, clock() - modelStartedAt, e.message)
             // Report what was attempted even though it failed. Leaving these at zero made a failed
@@ -645,6 +648,7 @@ class ModelDecisionEngine(
 
         /** What the first model leaves for the fallback to join it with. */
         private const val FALLBACK_RESERVE_MILLIS = 5_000L
+        const val SPEND_LIMIT = "SPEND_LIMIT"
         private const val OPERATOR_LINE = "Operator:"
         private const val SEARCH_RESERVE_MILLIS = 5_000L
         private const val RETRIEVAL_MILLIS = 2_500L

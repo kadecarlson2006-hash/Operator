@@ -847,3 +847,20 @@ the model cannot load, everything is sent as before, because a name that does no
 - **The camera is on for one photo.** The glasses only take one while their video runs, so the
   smallest stream is started and stopped around it. That costs seconds, and how many is unmeasured.
 - **Whether taking a photo disturbs the Bluetooth microphone is UNKNOWN TO VERIFY.**
+
+## ADR-060: A day has a price
+
+**Status:** Accepted (2027-01-01). Never run against a provider that charges.
+
+- **Counted where requests are sent**, inside the five clients, not in the routes. One question can be
+  a rewrite, an embedding, a search, a fallback and a voice, and a route sees one answer.
+- **$2 a day unless set otherwise** (`OPERATOR_DAILY_SPEND_LIMIT_USD`). The figure is a guess at a
+  generous day, not a measurement. A typo keeps the limit; only `off` removes it.
+- **At 80 percent** Operator says so once, after an answer somebody asked for. **At the limit** nothing
+  more is sent until midnight on the backend's clock, and the phone says why in its own voice, which
+  costs nothing. What is already answered is still spoken. Requests in flight together can go slightly over.
+- **Prices:** what the reply reports, else a guess on the high side, reported apart as `estimatedUsd`
+  in `GET /usage`. ElevenLabs reports none, so speech is always a guess. A call abandoned or timed out
+  is counted; one refused, or that never connected, is not. Whether OpenRouter's reported cost includes
+  the search fee, and whether transcription reports one at all, is UNKNOWN TO VERIFY.
+- **Kept in `.operator-spend.json`** beside `.env`: amounts and a date, nothing that was said.

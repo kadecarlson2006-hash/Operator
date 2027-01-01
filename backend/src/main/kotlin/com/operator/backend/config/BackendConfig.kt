@@ -52,6 +52,7 @@ data class BackendConfig(
         // Reported for the same reason as the model IDs: a setting nobody can see is a setting
         // nobody can confirm took effect, and both of these change what leaves this machine.
         "webSearch" to operator.webSearchEnabled.toString(),
+        "dailySpendLimitUsd" to (operator.dailySpendLimitUsd?.toString() ?: "off"),
         "officialWeather" to (operator.officialWeather && operator.webSearchEnabled).toString(),
         "homeLocation" to if (operator.homeLocation == null) "not set" else "set",
         "searchQueryRewrite" to operator.searchQueryRewrite.toString(),

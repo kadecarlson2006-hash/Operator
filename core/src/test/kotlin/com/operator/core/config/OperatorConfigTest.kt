@@ -116,6 +116,15 @@ class OperatorConfigTest {
     }
 
     @Test
+    fun `a spending limit is only ever removed on purpose`() {
+        fun limit(v: String?) = OperatorConfig.fromMap(mapOf(OperatorConfig.Keys.DAILY_SPEND_LIMIT_USD to v)).dailySpendLimitUsd
+        assertEquals(2.0, OperatorConfig().dailySpendLimitUsd)
+        assertEquals(5.5, limit("$5.50"))
+        listOf("five", "0", "-1", "NaN", "").forEach { assertEquals(2.0, limit(it), it) }
+        listOf("off", "None").forEach { assertNull(limit(it), it) }
+    }
+
+    @Test
     fun `a nonsense number is corrected, not a crash as the app opens`() {
         val c = OperatorConfig.fromMap(mapOf("MIN_COMMENT_INTERVAL_SECONDS" to "-1", "MAX_COMMENTS_PER_5_MINUTES" to "-1", "OPERATOR_RECORD_TEST_DURATION_MILLIS" to "5"))
         assertEquals(0, c.minCommentIntervalSeconds)

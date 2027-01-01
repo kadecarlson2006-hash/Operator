@@ -48,6 +48,8 @@ data class TranscriptionUsage(
     /** `tokens` or `duration`, depending on how the model bills. */
     val type: String? = null,
     val seconds: Double? = null,
+    /** Dollars, from a gateway that says. UNKNOWN TO VERIFY for this endpoint. */
+    val cost: Double? = null,
     @SerialName("input_tokens") val inputTokens: Int? = null,
     @SerialName("output_tokens") val outputTokens: Int? = null,
     @SerialName("total_tokens") val totalTokens: Int? = null,

@@ -1,5 +1,8 @@
 package com.operator.backend.camera
 
+import com.operator.backend.usage.SpendMeter
+import com.operator.backend.usage.SpendLimitException
+import com.operator.backend.usage.Paid
 import com.operator.backend.ai.ChatCompletionResponse
 import com.operator.backend.ai.AIProviderException
 import com.operator.backend.ai.ProviderError
@@ -51,6 +54,7 @@ class OpenRouterVisionProvider(
     private val baseUrl: String = DEFAULT_BASE_URL,
     private val requestTimeoutMillis: Long = 60_000,
     private val routing: com.operator.backend.ai.ProviderPreferences? = null,
+    private val spend: SpendMeter = SpendMeter(),
 ) : VisionProvider, Closeable {
 
     private val log = LoggerFactory.getLogger("operator-vision")
@@ -94,12 +98,14 @@ class OpenRouterVisionProvider(
 
         val startedAt = System.nanoTime()
         val response: HttpResponse = try {
-            client.post("$baseUrl/chat/completions") {
+            spend.sending(Paid.VISION, SpendMeter.VISION_USD) { client.post("$baseUrl/chat/completions") {
                 header("Authorization", "Bearer $apiKey")
                 header("X-OpenRouter-Title", "Operator")
                 contentType(ContentType.Application.Json)
                 setBody(body)
-            }
+            } }
+        } catch (e: SpendLimitException) {
+            throw e
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -118,11 +124,13 @@ class OpenRouterVisionProvider(
         val parsed = try {
             json.decodeFromString(ChatCompletionResponse.serializer(), text)
         } catch (e: Exception) {
+            spend.add(Paid.VISION, null, SpendMeter.VISION_USD)
             // Length only. A vision response describes a real room, and a failed parse is not a
             // reason to write that description into a log file.
             log.warn("Unparseable vision response ({} bytes)", text.length)
             throw AIProviderException("Vision returned an unreadable response")
         }
+        spend.add(Paid.VISION, parsed.usage?.cost, SpendMeter.VISION_USD)
         val content = parsed.choices.firstOrNull()?.message?.content
         if (content.isNullOrBlank()) {
             // Never the body itself: on a reply with no content the rest of it can still describe the

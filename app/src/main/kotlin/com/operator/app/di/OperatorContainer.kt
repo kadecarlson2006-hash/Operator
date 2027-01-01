@@ -188,9 +188,10 @@ class OperatorContainer(app: Application) {
     private fun onNotHeard(failure: BackendException) {
         val now = SystemClock.elapsedRealtime()
         // With the room being sent, most of what is lost was never meant for Operator.
-        if (!nameGate.guarding || now < quietAboutFailuresUntil) return
-        quietAboutFailuresUntil = now + FAILURE_REPEAT_MILLIS
-        if (failure.unreachable) cues.unreachable() else cues.failed()
+        // Being out of money is said even so, or a question would meet silence, but not often.
+        if (!nameGate.guarding && !failure.spent || now < quietAboutFailuresUntil) return
+        quietAboutFailuresUntil = now + if (nameGate.guarding) FAILURE_REPEAT_MILLIS else SPENT_REPEAT_MILLIS
+        cues.failed(failure)
     }
 
     private var quietAboutFailuresUntil = 0L
@@ -333,7 +334,7 @@ class OperatorContainer(app: Application) {
         bluetoothStatus.start()
         audioSubsystemReporter.start(appScope)
         glassesSubsystemReporter.start(appScope)
-        phoneVoice.prepare(listOf(CuePlayer.UNREACHABLE))
+        phoneVoice.prepare(listOf(CuePlayer.UNREACHABLE, CuePlayer.SPENT))
         locator.state
             .onEach { c ->
                 stateManager.updateSubsystem(
@@ -416,5 +417,6 @@ class OperatorContainer(app: Application) {
         const val SPEECH_WAIT_MILLIS = 30_000L
         const val ROUTE_SETTLE_MILLIS = 700L
         const val FAILURE_REPEAT_MILLIS = 15_000L
+        const val SPENT_REPEAT_MILLIS = 3_600_000L
     }
 }

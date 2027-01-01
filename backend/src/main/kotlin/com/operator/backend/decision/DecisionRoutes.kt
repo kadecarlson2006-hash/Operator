@@ -1,5 +1,6 @@
 package com.operator.backend.decision
 
+import com.operator.backend.usage.SpendMeter
 import com.operator.backend.ai.MAX_TRANSCRIPT_LINES
 import com.operator.backend.ai.MAX_TRANSCRIPT_LINE_CHARS
 import com.operator.backend.memory.MemoryWriteEngine
@@ -79,6 +80,7 @@ fun Route.decisionRoutes(
     usage: UsageTracker,
     /** Lets "Operator, remember that..." work by voice. Null leaves it to the model, which cannot store. */
     writeEngine: MemoryWriteEngine? = null,
+    spend: SpendMeter? = null,
 ) {
     post("/decide") {
         val body = call.receive<DecideRequest>()
@@ -149,6 +151,12 @@ fun Route.decisionRoutes(
             return@post call.respond(HttpStatusCode.ServiceUnavailable, mapOf("error" to e.message))
         }
 
+        // Asked and refused is said aloud by the phone, in its own voice. An idle moment just passes.
+        if (outcome.reasonCode == ModelDecisionEngine.SPEND_LIMIT && trigger != DecisionTrigger.AMBIENT) {
+            return@post call.respond(HttpStatusCode.PaymentRequired, mapOf("error" to SpendMeter.REACHED))
+        }
+        val warning = if (decision.shouldSpeak && trigger != DecisionTrigger.AMBIENT) spend?.takeWarning() else null
+
         if (outcome.modelCalled) {
             usage.record(
                 kind = "decision",
@@ -165,7 +173,7 @@ fun Route.decisionRoutes(
                 shouldSpeak = decision.shouldSpeak,
                 category = decision.category.name,
                 reasonCode = decision.reasonCode,
-                response = decision.response,
+                response = listOfNotNull(decision.response, warning).joinToString(" ").ifEmpty { null },
                 confidence = decision.confidence,
                 urgency = decision.urgency,
                 relevance = decision.relevance,

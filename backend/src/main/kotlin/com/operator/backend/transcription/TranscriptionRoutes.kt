@@ -1,5 +1,6 @@
 package com.operator.backend.transcription
 
+import com.operator.backend.usage.SpendLimitException
 import com.operator.backend.ai.AIProviderException
 import com.operator.backend.providers.ProviderNotConfiguredException
 import com.operator.backend.usage.UsageTracker
@@ -103,6 +104,7 @@ fun Route.transcriptionRoutes(
         } catch (e: ProviderNotConfiguredException) {
             call.respond(HttpStatusCode.ServiceUnavailable, mapOf("error" to (e.message ?: "transcription not configured")))
         } catch (e: AIProviderException) {
+            if (e is SpendLimitException) return@post call.respond(HttpStatusCode.PaymentRequired, mapOf("error" to e.message))
             log.warn("Transcription failed: {}", e.message)
             usage.record(
                 kind = "transcription",

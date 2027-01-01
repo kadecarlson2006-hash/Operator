@@ -1,5 +1,7 @@
 package com.operator.backend.ai
 
+import com.operator.backend.usage.SpendMeter
+import com.operator.backend.usage.SpendLimitException
 import com.operator.backend.memory.MemoryRetrievalEngine
 import com.operator.backend.memory.MemoryWriteEngine
 import com.operator.backend.memory.RetrievalTrigger
@@ -91,6 +93,7 @@ fun Route.aiRoutes(
     writeEngine: MemoryWriteEngine? = null,
     /** Live web search for answers (ADR-052). Null leaves the provider's setting alone. */
     webSearch: WebSearchOptions? = null,
+    spend: SpendMeter? = null,
 ) {
     val log = LoggerFactory.getLogger("operator-ai")
 
@@ -212,6 +215,7 @@ fun Route.aiRoutes(
                 ),
             )
         } catch (e: AIProviderException) {
+            if (e is SpendLimitException) return@post call.respond(HttpStatusCode.PaymentRequired, mapOf("error" to e.message))
             usage.record(
                 kind = "model", provider = "openrouter", model = decision.modelId, tier = decision.tier.name,
                 latencyMillis = (System.nanoTime() - startedAt) / 1_000_000, sessionId = request.sessionId, failed = true,
@@ -258,7 +262,7 @@ fun Route.aiRoutes(
         )
     }
 
-    get("/usage") { call.respond(usage.report()) }
+    get("/usage") { call.respond(usage.report().copy(spend = spend?.report())) }
 }
 
 /** Uses [options] when the provider understands them; a test fake simply ignores them. */
