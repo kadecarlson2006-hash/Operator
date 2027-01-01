@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -72,7 +73,7 @@ internal fun HomeActions.tap(now: Now) = when (now.tap) {
 
 /** The one screen: the orb, one line of words, and what was last said. */
 @Composable
-internal fun HomeScreen(now: Now, level: Float, last: DecisionState, still: Boolean, actions: HomeActions) {
+internal fun HomeScreen(now: Now, level: () -> Float, last: DecisionState, still: Boolean, actions: HomeActions) {
     BoxWithConstraints(Modifier.fillMaxSize().background(OperatorColors.Background).safeDrawingPadding()) {
         val tall = maxHeight
         val orb = minOf(maxWidth * 0.72f, maxHeight * 0.42f, 300.dp)
@@ -98,7 +99,8 @@ internal fun HomeScreen(now: Now, level: Float, last: DecisionState, still: Bool
                 )
             }
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                LastExchange(last, actions.onVerdict)
+                // Room is kept for it, so that the orb stays where it is when an answer comes.
+                Box(Modifier.fillMaxWidth().heightIn(min = 130.dp), contentAlignment = Alignment.BottomCenter) { LastExchange(last, actions.onVerdict) }
                 TextButton(onClick = actions.onOpenSettings, modifier = Modifier.heightIn(min = 48.dp).testTag("settings")) {
                     Text("Settings", style = MaterialTheme.typography.bodyLarge, color = OperatorColors.CreamDim)
                 }

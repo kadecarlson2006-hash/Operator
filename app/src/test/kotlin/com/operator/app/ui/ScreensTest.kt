@@ -56,7 +56,7 @@ class ScreensTest {
     private fun picture(name: String) = compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
 
     private fun home(name: String, now: Now, level: Float = 0f, last: DecisionState = DecisionState(), fontScale: Float = 1f) {
-        show(fontScale) { HomeScreen(now, level, last, still = true, actions = HomeActions()) }
+        show(fontScale) { HomeScreen(now, { level }, last, still = true, actions = HomeActions()) }
         picture(name)
     }
 
@@ -70,7 +70,7 @@ class ScreensTest {
     @Test fun largeText() = home("home-large-text", on.copy(glasses = null), last = said, fontScale = 2f)
 
     private fun step(name: String, step: Step, now: Now, answered: Boolean = false, fontScale: Float = 1f) {
-        show(fontScale) { FirstRun(step, now, 0f, still = true, answered = answered, home = HomeActions(), actions = FirstRunActions()) }
+        show(fontScale) { FirstRun(step, now, { 0f }, still = true, answered = answered, spotsName = true, home = HomeActions(), actions = FirstRunActions()) }
         picture(name)
     }
 
@@ -101,7 +101,7 @@ class ScreensTest {
             onStart = { did += "start" }, onAsk = { did += "ask" }, onStopSpeaking = { did += "quiet" }, onStopListening = { did += "stop" },
             onToggleMute = { did += "mute" }, onPhoneSettings = { did += "phone" },
         )
-        show { HomeScreen(now.value, 0f, DecisionState(), still = true, actions = actions) }
+        show { HomeScreen(now.value, { 0f }, DecisionState(), still = true, actions = actions) }
         listOf(Now(), on, on.copy(speaking = true), on.copy(muted = true), on.copy(answering = true), Now(microphoneBlocked = true)).forEach {
             now.value = it
             compose.onNodeWithTag("orb").performClick()
@@ -116,7 +116,7 @@ class ScreensTest {
     fun `a verdict is asked for only where one can be kept`() {
         var verdict: String? = null
         val last = androidx.compose.runtime.mutableStateOf(said)
-        show { HomeScreen(on, 0f, last.value, still = true, actions = HomeActions(onVerdict = { verdict = it })) }
+        show { HomeScreen(on, { 0f }, last.value, still = true, actions = HomeActions(onVerdict = { verdict = it })) }
         compose.onNodeWithTag("bad").performScrollTo().performClick()
         assertEquals("WRONG", verdict)
         last.value = said.copy(reasonCode = com.operator.app.decision.Looker.LOOKED, decisions = 2)

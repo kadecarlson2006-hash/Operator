@@ -76,7 +76,7 @@ data class Now(
 
 /** How much Operator says unasked. One choice, in place of seven modes and a switch. */
 enum class Talk(val label: String, val detail: String, val volunteers: Boolean, val mode: OperatorMode) {
-    WHEN_ASKED("Only when asked", "Answers to its name. Nothing else is sent anywhere.", false, OperatorMode.STANDBY),
+    WHEN_ASKED("Only when asked", "Speaks only when you say its name.", false, OperatorMode.STANDBY),
     SOMETIMES("Sometimes chimes in", "Speaks up now and then. What is said around you is sent to be understood.", true, OperatorMode.STANDBY),
     TALKATIVE("Talkative", "Joins in readily. Costs the most, and sends what is said around you.", true, OperatorMode.ACTIVE),
     ;
@@ -101,15 +101,18 @@ enum class Personality(val label: String, val wit: WitLevel) {
     }
 }
 
+/** What keeps the room private while only its name is listened for, or what does not. */
+fun untilNamed(spotsName: Boolean): String =
+    if (spotsName) "Nothing said near you leaves the phone until it hears “Operator”."
+    else "This phone can't listen for the name by itself, so everything said near you is sent to be turned into words."
+
 /** What leaves the phone, in plain words (R-52). Every line has to be true of the code as it is. */
 fun privacy(talk: Talk, spotsName: Boolean): List<String> = listOf(
-    when {
-        talk.volunteers -> "Because Operator may speak up by itself, everything said near you is sent to be turned into words."
-        spotsName -> "Nothing said near you leaves the phone until it hears “Operator”."
-        else -> "This phone can't listen for the name by itself, so everything said near you is sent to be turned into words."
-    },
-    "What is sent goes through your own computer to OpenRouter. Its setting for not keeping your data doesn't cover the sound itself, only the words.",
+    if (talk.volunteers) "Because Operator may speak up by itself, everything said near you is sent to be turned into words." else untilNamed(spotsName),
+    "For a few seconds after its name, and after an answer, whatever is said is sent too, in case it is meant for Operator.",
+    "What is sent goes through your own computer to OpenRouter, which turns it into words and works out the answer. The setting there for not keeping your data covers the words, not the sound.",
+    "Answers go to the voice service set up on your computer, normally ElevenLabs, to be spoken. Weather questions send the place to the National Weather Service.",
+    "Your calendar, timers and reminders stay on the phone. The question itself is still sent to be turned into words, and an answer is sent to be spoken if the phone's own voice fails.",
     "No recording is saved, on the phone or on your computer. Mute closes the microphone and forgets the conversation.",
-    "A picture is taken only when you ask by name. It isn't saved.",
-    "Your calendar is read on the phone. Timers, reminders and the time need no one else either.",
+    "A picture is taken only when you ask for one. It is sent to be looked at, and isn't saved here.",
 )

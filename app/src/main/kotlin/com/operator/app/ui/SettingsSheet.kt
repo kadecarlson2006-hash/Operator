@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.operator.app.backend.Connection
 import com.operator.app.backend.Reach
@@ -82,7 +83,7 @@ internal fun SettingsContent(state: SettingsState, actions: SettingsActions, ope
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(title, style = MaterialTheme.typography.bodyLarge, color = OperatorColors.Cream, modifier = Modifier.weight(1f))
-                Text(now, style = MaterialTheme.typography.bodyMedium, color = OperatorColors.CreamDim, modifier = Modifier.weight(1f, fill = false).padding(start = 12.dp))
+                Text(now, style = MaterialTheme.typography.bodyMedium, color = OperatorColors.CreamDim, textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = 12.dp))
             }
             if (isOpen) Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) { content() }
             HorizontalDivider(color = OperatorColors.Outline)

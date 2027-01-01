@@ -16,6 +16,8 @@ interface OperatorSettings {
     var reminders: String?
     /** The first-run steps are done. */
     var setUp: Boolean
+    /** Listening, and not muted, when last seen. */
+    var listening: Boolean
 }
 
 class SavedOperatorSettings(context: Context) : OperatorSettings {
@@ -45,12 +47,17 @@ class SavedOperatorSettings(context: Context) : OperatorSettings {
         get() = text(SET_UP).toBoolean()
         set(value) = put(SET_UP, value.toString())
 
+    override var listening: Boolean
+        get() = text(LISTENING).toBoolean()
+        set(value) = put(LISTENING, value.toString())
+
     private fun text(key: String): String? = saved.getString(key, null)
     private fun put(key: String, value: String?) = saved.edit().putString(key, value).apply()
 
     private companion object {
         const val MODE = "mode"
         const val SET_UP = "set-up"
+        const val LISTENING = "listening"
         const val WIT = "wit"
         const val VOLUNTEERS = "volunteers"
         const val REMINDERS = "reminders"

@@ -486,6 +486,9 @@ class OperatorContainer(app: Application) {
             .launchIn(appScope)
         lookAgain()
         stateManager.state.map { it.mode }.distinctUntilChanged().drop(1).onEach { settings.mode = it }.launchIn(appScope)
+        // Muted counts as stopped: opening the app again must not undo a mute.
+        combine(glassesAudio.session, stateManager.state.map { it.muted }) { on, muted -> on && !muted }
+            .distinctUntilChanged().drop(1).onEach { settings.listening = it }.launchIn(appScope)
         stateManager.state.map { it.wit }.distinctUntilChanged().drop(1).onEach { settings.wit = it }.launchIn(appScope)
         stateManager.updateSubsystem(
             Subsystem.HEARING,

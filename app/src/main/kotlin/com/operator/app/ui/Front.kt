@@ -38,6 +38,8 @@ internal fun Front(
     val still = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
     val now = state.now(microphoneBlocked)
     val setUp by viewModel.setUp.collectAsStateWithLifecycle()
+    // Changes many times a second, so it is read only where it is drawn (F-054).
+    val level by viewModel.level.collectAsStateWithLifecycle()
     var settings by rememberSaveable { mutableStateOf(false) }
     var diagnostics by rememberSaveable { mutableStateOf(false) }
     var step by rememberSaveable { mutableStateOf(Step.MICROPHONE) }
@@ -62,17 +64,17 @@ internal fun Front(
         var before by rememberSaveable { mutableStateOf(-1) }
         LaunchedEffect(step) { if (step == Step.SAY_IT && before < 0) before = state.decision.spokenCount }
         FirstRun(
-            step, now, state.listen.level, still, answered = before >= 0 && state.decision.spokenCount > before, home,
+            step, now, { level }, still, answered = before >= 0 && state.decision.spokenCount > before, state.namesSpottedOnPhone, home,
             FirstRunActions(onAllow, onPhoneSettings, onBluetoothSettings, onNext = { step = Step.SAY_IT; actions.onStart() }, onDone = viewModel::finishSetUp),
         )
         return
     }
     if (diagnostics) {
         BackHandler { diagnostics = false }
-        DiagnosticsScreen(state, actions, onBack = { diagnostics = false })
+        DiagnosticsScreen(state.copy(listen = state.listen.copy(level = level)), actions, onBack = { diagnostics = false })
         return
     }
-    HomeScreen(now, state.listen.level, state.decision, still, home)
+    HomeScreen(now, { level }, state.decision, still, home)
     if (settings) {
         val volunteers by viewModel.volunteers.collectAsStateWithLifecycle()
         val memories by viewModel.memories.collectAsStateWithLifecycle()

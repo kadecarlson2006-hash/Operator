@@ -59,9 +59,12 @@ class StartTest {
 
         app.activityRule.scenario.recreate()
         app.waitUntil(10_000) { app.onAllNodesWithTag("orb").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("and would be after the phone restarts", container.settings.listening)
         assertTrue("still listening after the screen is made again", container.glassesAudio.session.value)
         app.onNodeWithTag("orb").performTouchInput { longClick() }
         app.waitUntil(15_000) { !container.glassesAudio.session.value }
+
+        app.waitUntil(5_000) { !container.settings.listening }
 
         // What a new process would read.
         val saved = com.operator.app.config.SavedOperatorSettings(app.activity)

@@ -125,6 +125,7 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
     // Asked for when the user first asks about their calendar, and no sooner.
     val calendarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.calendarAsked() }
     val calendarWanted by viewModel.calendarWanted.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.resume(activity) }
     LaunchedEffect(calendarWanted) { if (calendarWanted) calendarLauncher.launch(CalendarPermission.PERMISSION) }
 
     var blocked by rememberSaveable { mutableStateOf(false) }

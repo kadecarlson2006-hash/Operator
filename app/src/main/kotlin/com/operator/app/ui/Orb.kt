@@ -51,7 +51,7 @@ private val Grey = Color(0xFF6E6A61)
  * [still] draws it without moving, for people who have turned animations off.
  */
 @Composable
-internal fun Orb(now: Now, level: Float, still: Boolean, onTap: () -> Unit, onLongPress: () -> Unit, modifier: Modifier = Modifier, size: Dp = 260.dp) {
+internal fun Orb(now: Now, level: () -> Float, still: Boolean, onTap: () -> Unit, onLongPress: () -> Unit, modifier: Modifier = Modifier, size: Dp = 260.dp) {
     val face = now.face
     val color by animateColorAsState(
         when (face) {
@@ -67,7 +67,7 @@ internal fun Orb(now: Now, level: Float, still: Boolean, onTap: () -> Unit, onLo
             Face.HEARD -> 0.44f
             Face.SPEAKING -> 0.62f
             else -> 0.54f
-        } + if (face == Face.LISTENING || face == Face.HEARD) level.coerceIn(0f, 1f) * 0.22f else 0f,
+        } + if (face == Face.LISTENING || face == Face.HEARD) level().coerceIn(0f, 1f) * 0.22f else 0f,
         tween(if (still) 0 else CHANGE_MILLIS, easing = Ease), label = "core",
     )
     // Only what is happening moves: nothing does while asleep, muted or in trouble.

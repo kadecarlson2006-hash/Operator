@@ -23,7 +23,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.operator.app.front.Face
 import com.operator.app.front.Now
+import com.operator.app.front.untilNamed
 import com.operator.app.ui.theme.OperatorColors
 
 enum class Step { MICROPHONE, GLASSES, SAY_IT }
@@ -38,7 +40,7 @@ data class FirstRunActions(
 
 /** Three steps, one button each. [answered] once the user has heard a reply. */
 @Composable
-internal fun FirstRun(step: Step, now: Now, level: Float, still: Boolean, answered: Boolean, home: HomeActions, actions: FirstRunActions) {
+internal fun FirstRun(step: Step, now: Now, level: () -> Float, still: Boolean, answered: Boolean, spotsName: Boolean, home: HomeActions, actions: FirstRunActions) {
     BoxWithConstraints(Modifier.fillMaxSize().background(OperatorColors.Background).safeDrawingPadding()) {
         val tall = maxHeight
         val orb = minOf(maxWidth * 0.6f, maxHeight * 0.34f, 240.dp)
@@ -49,7 +51,7 @@ internal fun FirstRun(step: Step, now: Now, level: Float, still: Boolean, answer
         ) {
             when (step) {
                 Step.MICROPHONE -> {
-                    Explain("Let Operator hear you", "It listens for its name through your glasses. Until it hears “Operator”, nothing said near you leaves this phone.\n\nYour phone will ask about the microphone, nearby devices and notifications.")
+                    Explain("Let Operator hear you", "It listens for its name through your glasses. ${untilNamed(spotsName)}\n\nYour phone will ask about the microphone, nearby devices and notifications.")
                     if (now.microphoneBlocked) Explain("", "Your phone won't ask about the microphone again. Allow it in the phone's settings, under Permissions.")
                     if (now.microphoneBlocked) Main("Open phone settings", actions.onPhoneSettings) else Main("Allow", actions.onAllow)
                 }
@@ -63,7 +65,7 @@ internal fun FirstRun(step: Step, now: Now, level: Float, still: Boolean, answer
                     }
                 }
                 Step.SAY_IT -> {
-                    Explain("Say “Hey Operator, can you hear me?”", if (answered) "That works. You're all set." else if (now.inSession) now.words else "Tap the circle to start.")
+                    Explain("Say “Hey Operator, can you hear me?”", if (answered) "That works. You're all set." else if (now.face == Face.LISTENING) "Say it out loud, as you would to a person." else if (now.inSession) now.words else "Tap the circle to start.")
                     Orb(now, level, still, onTap = { home.tap(now) }, onLongPress = home.onStopListening, size = orb)
                     if (answered) Main("Done", actions.onDone) else Second("Skip", actions.onDone)
                 }

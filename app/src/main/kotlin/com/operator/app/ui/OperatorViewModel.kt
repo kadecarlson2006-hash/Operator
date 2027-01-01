@@ -36,6 +36,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class OperatorViewModel(private val container: OperatorContainer) : ViewModel() {
@@ -84,7 +87,7 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
     private val aiSection = combine(
         container.ask.state,
         container.glasses.state,
-        container.listen.state,
+        container.listen.state.map { it.copy(level = 0f) }.distinctUntilChanged(),
         container.transcript.state,
         combine(
             container.speech.state,
@@ -145,6 +148,15 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
     }
 
     // --- The front screen ---
+    /** How loud the microphone hears things, kept out of [uiState] because it never holds still. */
+    val level: StateFlow<Float> = container.listen.state.map { (it.level * 16).roundToInt() / 16f }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0f)
+
+    /** It was listening when the phone or the app was last stopped, and nobody asked it to stop. */
+    fun resume(context: Context) {
+        if (container.settings.setUp && container.settings.listening && container.microphonePermission.granted.value && !container.glassesAudio.session.value) start(context)
+    }
+
     private val _setUp = MutableStateFlow(container.settings.setUp)
     val setUp: StateFlow<Boolean> = _setUp.asStateFlow()
 

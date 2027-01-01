@@ -33,6 +33,12 @@ class FrontTest {
     }
 
     @Test
+    fun `the privacy page names everyone who is sent something`() {
+        val page = privacy(Talk.WHEN_ASKED, spotsName = true).joinToString(" ")
+        listOf("OpenRouter", "ElevenLabs", "National Weather Service", "not the sound").forEach { assertTrue(it, it in page) }
+    }
+
+    @Test
     fun `it is never said that nothing leaves the phone when something does`() {
         assertTrue("Nothing said near you leaves" in privacy(Talk.WHEN_ASKED, spotsName = true)[0])
         listOf(privacy(Talk.WHEN_ASKED, false), privacy(Talk.SOMETIMES, true), privacy(Talk.TALKATIVE, true)).forEach { assertTrue("everything said near you is sent" in it[0]) }
