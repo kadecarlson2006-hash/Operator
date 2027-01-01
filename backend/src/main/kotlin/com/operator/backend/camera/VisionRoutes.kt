@@ -17,6 +17,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import kotlinx.serialization.Serializable
 import org.slf4j.LoggerFactory
+import java.net.URLDecoder
 
 @Serializable
 data class LookResponse(
@@ -29,7 +30,8 @@ data class LookResponse(
 /**
  * Milestone 16 camera context.
  *
- *   POST /look?question=...   body: the image bytes, content type image/jpeg or image/png
+ *   POST /look   body: the image bytes, content type image/jpeg or image/png
+ *   X-Operator-Question: the question, URL-encoded. Not in the address, which servers and proxies write down.
  *
  * Raw bytes rather than JSON for the same reason `/transcribe` takes raw PCM: base64 would add a
  * third to every upload on a latency path, and the caller already holds the bytes.
@@ -60,7 +62,7 @@ fun Route.visionRoutes(
     }
 
     post("/look") {
-        val question = call.request.queryParameters["question"]?.trim()?.takeIf { it.isNotEmpty() }
+        val question = call.request.headers[QUESTION_HEADER]?.let { runCatching { URLDecoder.decode(it, Charsets.UTF_8) }.getOrNull() }?.trim()?.takeIf { it.isNotEmpty() }
             ?: DEFAULT_QUESTION
         val mimeType = call.request.headers["Content-Type"]
             ?.substringBefore(';')
@@ -131,6 +133,7 @@ fun Route.visionRoutes(
     }
 }
 
+private const val QUESTION_HEADER = "X-Operator-Question"
 private const val MAX_QUESTION_CHARS = 500
 private const val DEFAULT_QUESTION = "What is in front of me?"
 private val ALLOWED_IMAGE_TYPES = setOf("image/jpeg", "image/png", "image/webp")

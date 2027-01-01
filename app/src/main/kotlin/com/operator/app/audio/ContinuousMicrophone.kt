@@ -5,13 +5,12 @@ import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.SystemClock
 import android.util.Log
 import com.operator.app.permissions.MicrophonePermission
 import com.operator.core.audio.AudioException
 import com.operator.core.audio.AudioRoute
 import com.operator.core.audio.RouteSelection
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
@@ -83,17 +82,12 @@ class ContinuousMicrophone(
         try {
             record.startCaptureOrThrow()
             monitor.log("Listening [$fullNote]")
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                val frame = ShortArray(AudioFormatSpec.CHUNK_FRAMES)
-                val read = record.read(frame, 0, frame.size, AudioRecord.READ_BLOCKING)
-                if (read < 0) throw AudioException("AudioRecord.read error $read")
-                if (read == 0) continue
+            readFrames(AudioFormatSpec.CHUNK_FRAMES, { into, at, count -> record.read(into, at, count, AudioRecord.READ_NON_BLOCKING) }, SystemClock::elapsedRealtime) { frame ->
                 if (actualRoute == null) {
                     actualRoute = record.routedDevice?.let(AudioRouteMapper::toRoute)
                     actualRoute?.let { monitor.log("Listening routed to ${it.summary} [$fullNote]") }
                 }
-                emit(if (read == frame.size) frame else frame.copyOf(read))
+                emit(frame)
             }
         } finally {
             runCatching { record.stop() }.onFailure { Log.w(TAG, "stop() failed", it) }

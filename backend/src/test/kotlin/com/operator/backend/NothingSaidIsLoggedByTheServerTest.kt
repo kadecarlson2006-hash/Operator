@@ -89,7 +89,7 @@ class NothingSaidIsLoggedByTheServerTest {
             post("/decide", """{"trigger":"AMBIENT","mode":"ACTIVE","transcript":["Someone: $asked"]}"""), post("/decide", """{"trigger":"$asked","mode":{"$answered":"""),
             post("/ai/respond", """{"prompt":"tell me about $asked","transcript":["Someone: $asked"]}"""), post("/ai/respond", """{"prompt":"remember that $asked likes tea"}"""),
             post("/tts/synthesize", """{"text":"$answered"}"""), post("/transcribe?sampleRateHz=16000&channels=1&sessionId=$asked", "0".repeat(3_200), "application/octet-stream"),
-            post("/look?question=what%20is%20$asked", asked, "image/jpeg"), post("/feedback", """{"comment":"$answered","verdict":"UNWANTED","note":"$asked"}"""),
+            "/look" to to("/look").header("Content-Type", "image/jpeg").header("X-Operator-Question", "what+is+$asked").POST(HttpRequest.BodyPublishers.ofString(asked)).build(), post("/feedback", """{"comment":"$answered","verdict":"UNWANTED","note":"$asked"}"""),
             post("/memory", """{"content":"$asked likes tea","memoryType":"FACT"}"""), post("/memory/search/similar", """{"vector":"$asked"}"""), post("/memory/$id/mark-incorrect", """{"reason":"$asked"}"""),
             get("/memory/search?text=$asked"), get("/memory/$id"), get("/feedback/recent"), get("/health"), get("/usage"),
             "no token" to HttpRequest.newBuilder(URI("$at/decide")).header("Authorization", "Bearer $asked").POST(HttpRequest.BodyPublishers.ofString(asked)).build(),

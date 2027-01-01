@@ -410,7 +410,7 @@ class OperatorBackendClient(
 
     override suspend fun look(question: String, image: ByteArray, mimeType: String): LookResponse =
         post("/look", "Looking") {
-            url.parameters.append("question", question)
+            header("X-Operator-Question", java.net.URLEncoder.encode(question, "UTF-8"))
             contentType(ContentType.parse(mimeType))
             setBody(image)
         }

@@ -81,12 +81,17 @@ enum class Admission(val sent: Boolean) {
  */
 class NameGate(
     /** Null when the phone cannot run one. Everything is then sent, as before, or the name would do nothing. */
-    private val spotter: NameSpotter?,
+    private val spotterNow: () -> NameSpotter?,
     private val hearsEverything: () -> Boolean,
     /** Whether something said at this time could still be a reply to Operator. */
     private val attentive: (Long) -> Boolean,
     private val attentionMillis: Long = 8_000,
 ) {
+    constructor(spotter: NameSpotter?, hearsEverything: () -> Boolean, attentive: (Long) -> Boolean) : this({ spotter }, hearsEverything, attentive)
+
+    /** Asked for only when needed: it may still be loading, and then whoever asks waits for it. */
+    private val spotter: NameSpotter? get() = spotterNow()
+
     /** Until when the room is not sent because there was no money for it, and how many may still be checked. */
     @Volatile private var roomClosedUntil = Long.MIN_VALUE
     @Volatile private var checksLeft = 0

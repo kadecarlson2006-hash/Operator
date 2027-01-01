@@ -22,7 +22,7 @@ class UnheardTest {
 
     @Test
     fun `talk in the room never costs the next question its answer`() {
-        val u = Unheard(cues, { now }, spotsName = true)
+        val u = Unheard(cues, { now }, spotsName = { true })
         assertEquals(listOf("saving"), said { repeat(3) { u.report(spent, Admission.OVERHEARD); now += 60_000 } })
         assertEquals(listOf("spent"), said { repeat(2) { u.report(spent, Admission.SEND_NAMED) } })
         assertEquals(listOf("failed"), said { u.report(broken, Admission.SEND_NAMED) })
@@ -34,14 +34,14 @@ class UnheardTest {
     @Test
     fun `a clip only checked for the name says nothing, and a missing computer is mentioned on any phone`() {
         val gone = BackendException("x", unreachable = true)
-        assertEquals(emptyList<String>(), said { Unheard(cues, { now }, spotsName = true).apply { report(spent, Admission.NAME_CHECK); report(gone, Admission.NAME_CHECK) } })
-        val u = Unheard(cues, { now }, spotsName = false)
+        assertEquals(emptyList<String>(), said { Unheard(cues, { now }, spotsName = { true }).apply { report(spent, Admission.NAME_CHECK); report(gone, Admission.NAME_CHECK) } })
+        val u = Unheard(cues, { now }, spotsName = { false })
         assertEquals(listOf("failed"), said { repeat(5) { u.report(gone, Admission.SEND); now += 60_000 } })
     }
 
     @Test
     fun `a phone that cannot tell its name does not repeat itself at everything said`() {
-        val u = Unheard(cues, { now }, spotsName = false)
+        val u = Unheard(cues, { now }, spotsName = { false })
         assertEquals(listOf("spent"), said { repeat(5) { u.report(spent, Admission.SEND); u.report(broken, Admission.SEND); now += 60_000 } })
     }
 }

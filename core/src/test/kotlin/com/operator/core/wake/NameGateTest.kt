@@ -23,7 +23,7 @@ class NameGateTest {
 
     @Test
     fun `a name heard as it was said is not listened for again`() {
-        assertEquals(Admission.SEND_NAMED, NameGate({ error("asked again") }, { false }, { false }).admit(other, 0, 1, named = true))
+        assertEquals(Admission.SEND_NAMED, NameGate(NameSpotter { error("asked again") }, { false }, { false }).admit(other, 0, 1, named = true))
     }
 
     /** Frames as said: "n" the name becoming known, "l" a loud frame, "." a quiet one. Returns when it chimes. */

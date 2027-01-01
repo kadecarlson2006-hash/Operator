@@ -122,7 +122,7 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
             onCall = ai.voice.session.onCall,
             glassesAway = ai.voice.session.glassesAway,
             connection = ai.voice.connection,
-            namesSpottedOnPhone = container.nameSpotter != null,
+            namesSpottedOnPhone = container.spotsName,
             transcript = ai.transcript,
             speech = ai.voice.speech,
             decision = ai.voice.decision,

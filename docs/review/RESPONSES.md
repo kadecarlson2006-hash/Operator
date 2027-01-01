@@ -13,6 +13,17 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## Open parts and Phase 10 (before round 15)
+
+- **F-242, `/look`:** the question is now in a header (`X-Operator-Question`, URL-encoded) and no longer in the address. Phone and backend have to be updated together: an old one of
+  either gets "What is in front of me?". Still open: the 102 exchanges are not run through the logged server.
+- **F-241:** the name model loads off the main thread. Until it has, whatever is heard waits to be judged and nothing is sent.
+- **R-51, a stalled microphone:** the read was blocking, so a microphone that Android let go of without an error could hang for good while the screen said "listening". It no longer
+  blocks; three seconds without sound data is an error and it is opened again, as after a lost link (`Frames.kt`, `FramesTest`). HW: that the real recorder behaves in this mode over the glasses' link.
+  A microphone that gives pure silence (another app holding it) is still not recognised.
+- **R-50 (c), away from home:** ADR-070, *proposed*: a private tunnel now, the engine on the phone later. No code is needed for the first. You recommended the second; the reasons for
+  not starting with it are there. The user has to agree, since it means installing something.
+
 ## Round 14, part 2
 
 **F-250**

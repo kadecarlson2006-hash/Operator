@@ -39,7 +39,12 @@ class LookRouteTest {
             install(ContentNegotiation) { json() }
             routing { visionRoutes(eyes, UsageTracker()) }
         }
-        check(client.post("/look") { url.parameters.append("question", question); contentType(ContentType.Image.JPEG); setBody(byteArrayOf(1, 2)) }.bodyAsText())
+        check(client.post("/look") { headers.append("X-Operator-Question", java.net.URLEncoder.encode(question, Charsets.UTF_8)); contentType(ContentType.Image.JPEG); setBody(byteArrayOf(1, 2)) }.bodyAsText())
+    }
+
+    @Test
+    fun `the question arrives whole, whatever is in it`() = look("What's on the menu at “Café Zoë” & how much?") {
+        assertEquals(listOf("What's on the menu at “Café Zoë” & how much?"), asked)
     }
 
     @Test

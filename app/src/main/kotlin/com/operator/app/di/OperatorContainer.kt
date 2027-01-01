@@ -79,6 +79,9 @@ import com.operator.core.tools.LocalRequests
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -250,7 +253,14 @@ class OperatorContainer(app: Application) {
     private val conversation = ConversationTracker()
 
     /** Listens for the name without sending anything. Null when this phone cannot. */
-    val nameSpotter: NameSpotter? = OnDeviceNameSpotter.load(app.assets)
+    private val loadingSpotter = appScope.async(Dispatchers.Default) { OnDeviceNameSpotter.load(app.assets) }
+
+    /** Waits for it if it is still loading, so never for the screen. */
+    private fun nameSpotter(): NameSpotter? = runBlocking { loadingSpotter.await() }
+
+    /** True while it loads too: until it has, nothing heard is judged, and so nothing is sent. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val spotsName: Boolean get() = !loadingSpotter.isCompleted || loadingSpotter.getCompleted() != null
 
     private val _attentive = MutableStateFlow(false)
 
@@ -350,16 +360,16 @@ class OperatorContainer(app: Application) {
         cues.attention()
     }
 
-    private val unheard = Unheard(cues, clock = SystemClock::elapsedRealtime, spotsName = nameSpotter != null)
+    private val unheard = Unheard(cues, clock = SystemClock::elapsedRealtime, spotsName = ::spotsName)
 
-    private val nameGate = NameGate(nameSpotter, hearsEverything = ::volunteering, attentive = conversation::attentive)
+    private val nameGate = NameGate(::nameSpotter, hearsEverything = ::volunteering, attentive = conversation::attentive)
 
     /** Nothing unasked is said out loud to a room, so the room is not sent for it either. */
     private fun volunteering(): Boolean = ambient.enabled && surelyWorn()
 
     /** Milestone 8: open microphone, gated by voice-activity detection before anything is sent. */
     private val continuousMicrophone = ContinuousMicrophone(app, audioRouteMonitor, communicationLink)
-    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, ignoring = { cues.sounding }, admits = nameGate::admit, follows = { rate -> nameSpotter?.follow(rate) }, onName = { attend(true) }, onNameAlone = ::acknowledgeName, admitOn = Dispatchers.Default, onFailed = { failure, admission ->
+    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, ignoring = { cues.sounding }, admits = nameGate::admit, follows = { rate -> nameSpotter()?.follow(rate) }, onName = { attend(true) }, onNameAlone = ::acknowledgeName, admitOn = Dispatchers.Default, onFailed = { failure, admission ->
         if (failure.spent && admission == Admission.OVERHEARD) nameGate.roomRefused(System.currentTimeMillis())
         unheard.report(failure, admission)
     }, spares = nameGate::spares, reselect = { audioSelection() })
