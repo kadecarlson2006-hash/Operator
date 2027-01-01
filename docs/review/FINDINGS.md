@@ -1,10 +1,19 @@
 # Review findings
 
-Reviewed up to: 4975ec0 (weather at 475e924 is still being checked)
+Reviewed up to: 4975ec0
 Verdict: CHANGES NEEDED
 Round: 15
 
 Open: 4 BLOCKER, 36 MAJOR, 13 MINOR. Verified: 77. Plus the build requirements in Part 2.
+
+## Round 15, part 3 (475e924): weather
+
+- **Phase 4 is accepted off the hardware.** The listed 158 from ten homes, both earlier attack
+  sets, and 174 plain questions: no wrong forecast. The list runs through the real decision path
+  in CI.
+- F-220 stays open on one thing: when home is assumed for a place phrase that was not
+  understood, say the town, so the assumption can be heard.
+- Accepted off the hardware so far: Phases 1, 2, 3, 4, 5 and the spending limit.
 
 ## Round 15, part 2 (dc807ea, 626763f, 4975ec0): a stalled microphone, away from home
 
@@ -2513,7 +2522,34 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 ### V. Round 12, part 4 (261ee86): weather acceptance re-run
 
 ### F-220 [MAJOR] Weather: two rules short, and the last fix sends plain home questions to search
-- Status: REOPENED
+- Status: OPEN
+- Round 15 (475e924), real output, and the replay checked against the real engine on 4,059
+  decisions: **the three items are done, and Phase 4 is accepted off the hardware.**
+  - The listed 158 from ten homes: 0 wrong, 0 needlessly searched. The earlier attack sets: 0
+    wrong. All fifteen items from round 14 are fixed. No plain question gets another town's
+    forecast (174 tried). The list runs through the real decision path
+    (`WeatherSentencesTest`), byte-identical to the file I committed, no expectation changed.
+    Putting the old alert rule back now fails a test.
+  - What keeps this finding open is the cost the reply admits, which is larger than stated and
+    silent. After "at the / on the / my / our", anything not on the away list is home. In small
+    letters, 31 of 146 away places get home's forecast (9 one commit ago): "at the lake of the
+    ozarks", "on the outer banks", "at the national mall", "in the bay area", "at the ranch",
+    "at the state fair", "at the vacation house", "at the ski lodge", "at the hunting lodge",
+    "at my daughter's college", "at the place we're staying". About fourteen of those are
+    common nouns no transcriber will ever capitalise. New wrong answers from this commit's
+    word lists: "what's the weather on vacation" and "will it rain on maui all day" (the
+    "... day" rule). And nothing tells the model to say the town with a home forecast, so the
+    user hears "Seventy-nine with showers" and cannot know home was assumed.
+  - **One change ends this class, and the lists can stop growing:** when the question carried a
+    place phrase that was not understood and home was assumed, the forecast text tells the model
+    to open with the town: "In Salina: ...". A wrong assumption is then heard at once and costs
+    one more question. With that in, and tested, this finding closes.
+  - Smaller: "she's in Tulsa" is not taken as the answer to "Which town do you mean?"; single
+    ordinary-word towns in small letters ("weather in surprise", "in normal", "in hope") get
+    home; "Denver and what about here", "Denver or where I am" give Denver only; five new
+    needless searches from the high/low rule ("what's the weather in high winds"); 15 of 41 new
+    one-line changes pass every test, among them removing "vacation" from the day list, which
+    would fix a wrong answer.
 - Round 14 (8f6de1a), real output from ten homes:
   - **The listed 158: 0 wrong, 0 needlessly searched.** "At lake tahoe", "on the coast", "where
     we're going", the filler openers and "high temperature today" all behave. Only the two weather
@@ -3350,3 +3386,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 14 part 5, dd43267: F-280 (blocker) opened; F-212, F-242, F-233 narrowed.
 - Round 15 part 1, 4ede81d: F-250, F-211, F-232 narrowed.
 - Round 15 part 2, 4975ec0: F-290 (blocker) and F-291 opened; F-231, F-242, F-250 annotated.
+- Round 15 part 3, 475e924: Phase 4 (weather) accepted off the hardware; F-220 open on one item.
