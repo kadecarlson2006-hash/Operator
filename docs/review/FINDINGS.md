@@ -1,10 +1,18 @@
 # Review findings
 
-Reviewed up to: f052559 (defa2bb, 5ad3cd8 and d0261c2 are being checked)
+Reviewed up to: defa2bb (5ad3cd8, d0261c2, 8d54bcf and 1e1285b are being checked)
 Verdict: CHANGES NEEDED
-Round: 17
+Round: 18
 
-Open: 1 BLOCKER, 37 MAJOR, 13 MINOR. Verified: 83. Plus the build requirements in Part 2.
+Open: 1 BLOCKER, 38 MAJOR, 13 MINOR. Verified: 83. Plus the build requirements in Part 2.
+
+## Round 18, part 1 (defa2bb): the exchange suite
+
+- 140 exchanges that compare what is said, set, told and kept. **R-46 is not met yet: 25 of the
+  105 breakages pass the suites** (39 before; the bar is under ten). With the unit tests added,
+  3 pass. F-190 says what five things close it.
+- F-340: the fix for corrections made without the name sends some room talk to the model and
+  makes Operator say "say my name" to ordinary sentences.
 
 ## Round 17, part 2 (f052559): the name rule and Stop, replayed
 
@@ -2259,6 +2267,35 @@ memory package from this commit and drove them; "run" is real output.
 
 ### F-190 [MAJOR] The 69 exchanges check which door a line goes through, not what happened behind it
 - Status: OPEN
+- Round 18 (defa2bb): 140 exchanges; `says=`, `set=`, `told=`, `kept=` are compared as whole
+  strings, and both halves pass under four time zones. All six additions are in. **25 of the 105
+  breakages still pass both suites (39 before; the bar is under ten).** With every unit test
+  added, 3 pass: forget-by-words matching inside a word; **private memories shown to the model for
+  an un-named asker** (`ModelDecisionEngine.kt:263` can be deleted with nothing noticing; 1e1285b
+  says a test now pins it, being checked); the un-named asker not told to use the name for memory.
+  Of 78 new breakages aimed at the newest code, 42 pass the suites and 16 pass everything.
+  - Why the 25 pass: 52 of the 71 rows the computer is asked are label only (every search,
+    every forecast but one, every model row but two): the question the engine received, the town
+    and day of the forecast, and what the model was shown are not compared. The phone's fake
+    computer returns no reason code and no "expects a reply", so nothing that crosses the two
+    halves is exercised: the memory-left-out-of-context rule never fires (five breakages of it
+    pass) and the natural un-named "Denver" to "Which town do you mean?" cannot be written. The
+    computer half has no clock and the phone half's nudge limit runs on the wall clock. The
+    sentence limit is still read from the code it checks.
+  - Expectations that record what the harness does, not what the app does:
+    `... remember that Dana prefers email / forget that` expects context the real phone would not
+    send; `Operator, set a timer for ten minutes / never mind` expects silence where the app says
+    "That's still set. To cancel it, say my name first."; `Operator, set a timer / (quick) for
+    ten minutes` expects "Say my name with that." and no timer, where the app should join the
+    two halves and set it; the `[ear] The opera tonight.` row inside a window is answered as the
+    question, so it does not test the window.
+  - A suite that cannot lose rows silently: commenting out the last 40 exchanges passes both
+    halves; with no exchanges at all the computer half passes. Assert the exact count in both.
+  - To meet the bar: (1) compare, for every computer row, the question as the engine received it
+    and for a forecast the town and day; (2) have the phone's fake computer return the reason
+    code and "expects a reply" the real one would, or feed the computer half what the phone half
+    actually sent; (3) a clock in both halves; (4) the two limits written as 2 and 6 in the
+    test; (5) the exact count. Then the list again.
 - Round 14 (6160378): much better, not there. 102 exchanges, both suites pass, the fifth column is compared whole. Of the earlier 61 breakages 37 are now caught (23 before); of 45 new ones 29. **39 of 105 still pass**, among them: the un-named gate for timers and reminders removed; every phone request treated as harmless; a reminder 12 hours late or without its words; "Cancelled" said and nothing removed; the phone an hour off; room talk sent with volunteering off; the spending limit not returned; an unreadable model reply read out raw. Why: no exchange has an un-named "set a timer" in a follow-up window; timers and reminders are counted, not compared by time and words; what the phone says is never compared; `named` from the spotter is always false in the harness; the computer half has no fifth column (nothing checks what was stored or deleted); TOWN is expected by none. Add those six things and re-run the list in F-190; R-46 is met when fewer than ten of the 105 pass.
 - Commit: e77b910   File: docs/eval/exchanges.txt; app/src/test/.../decision/ExchangesTest.kt; backend/src/test/.../decision/ExchangesTest.kt;
   docs/eval/RESULTS.md
@@ -3320,6 +3357,34 @@ transcription calls cost money: get the owner's yes first.
 - Suggested fix: as given with each item; and one exchange through both halves for the refused
   memory, and one backend test that an un-named question's prompt holds no private memory.
 
+
+### AI. Round 18, part 1 (defa2bb)
+
+### F-340 [MAJOR] The fix for un-named corrections sends room talk to the model and answers it aloud
+- Status: OPEN
+- Commit: defa2bb   File: core/.../conversation/ConversationTracker.kt:139,288; app/.../tools/LocalTools.kt:367-369;
+  app/.../decision/DecisionController.kt:268,282
+- What goes wrong (run; nothing is changed in any of these, the rule holds):
+  - A new pattern makes an un-named line in the follow-up window a question when it opens with
+    "make it", "change that to", "snooze", "wake me", or has "cancel/delete/stop ... timer/alarm/
+    reminder". It is wider than what the phone then handles. Silent before, now sent to the
+    computer and possibly answered aloud: "and make it snappy", "please make it stop", "cancel
+    the reminder email", "delete the timer app", "No. Make it two."
+  - Ordinary room lines now draw a spoken "Say my name first, and I'll do that.": "wake me up
+    when it's over", "wake me when dinner's ready", "snooze button is broken"; and within a
+    minute of anything being set, "make it a double" draws "Say my name with that.", every time,
+    with no once-a-minute limit.
+  - The likeliest transcript misses: "No. Make it six." with a full stop goes to the model,
+    un-named and named alike (named, the reminder stays at five). Un-named "I meant six" is
+    still met with silence, contrary to the reply.
+  - A bystander's matching line closes the user's follow-up window: `who wrote Moby Dick? / make
+    it two / when was he born?` drops the last line.
+  - The new pattern has no unit test; four exchanges cover it.
+- Suggested fix: one shared pattern for the tracker and the phone; a line the phone does not
+  answer is dropped, never sent on; the nudge only when a time or length parses, or "snooze"
+  stands alone; any punctuation between "no" and the rest; restore the window when a line was not
+  for Operator.
+
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
 
@@ -3588,3 +3653,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 16 part 2, db09d4a: F-260 and F-270 verified; F-280 reopened; F-310 (blocker) opened; F-271, F-241, F-231 narrowed.
 - Round 17 part 1, 32e7c51: name rule holds; F-320 (blocker) opened; F-261, F-250, F-231 narrowed.
 - Round 17 part 2, f052559: F-310, F-280, F-300 verified; F-330 opened; F-271, F-220, F-291 narrowed.
+- Round 18 part 1, defa2bb: exchange suite at 25 of 105 unnoticed; F-340 opened.
