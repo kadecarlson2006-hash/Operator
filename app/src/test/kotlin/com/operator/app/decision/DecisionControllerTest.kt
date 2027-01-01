@@ -615,6 +615,18 @@ class DecisionControllerTest {
     fun `the phone outwaits the computer`() = assertTrue(DecisionController.ANSWER_MILLIS >= com.operator.core.config.OperatorConfig().answerDeadlineMillis + 1_000)
 
     @Test
+    fun `nothing is set while the glasses are gone for a moment, nor ever if they stay gone`() = runTest {
+        val done = mutableListOf<String>(); val back = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val c = DecisionController(answering(), RollingTranscript(), this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },
+            onPhone = { q, _, _ -> done += q; PhoneAnswer("Done.") }, changes = { true }, awaitSpeechFree = { back.await() })
+        c.ask("remind me at five"); advanceTimeBy(600)
+        c.abandon(); back.complete(Unit); advanceUntilIdle()
+        assertEquals(emptyList<String>(), done)
+        c.ask("remind me at five"); advanceUntilIdle()
+        assertEquals(listOf("remind me at five"), done)
+    }
+
+    @Test
     fun `half of a request that changes something is not acted on while the rest is being said`() = runTest {
         val done = mutableListOf<String>()
         val c = DecisionController(answering(), RollingTranscript(), this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },

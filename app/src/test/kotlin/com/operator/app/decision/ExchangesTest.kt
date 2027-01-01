@@ -57,6 +57,7 @@ class ExchangesTest {
         var says: String? = null
         var photos = 0
         var lastSpoken: String? = null
+        var speaking = false
         val backend = object : OperatorBackend {
             override val configured = true
             override suspend fun ask(prompt: String, tier: String?, sessionId: String?, mode: String?, wit: String?, transcript: List<String>): AskResponse = error("not asked")
@@ -66,7 +67,17 @@ class ExchangesTest {
                 sent = "sent=$question" + (if (named) "" else "; no name") + (if (conversation.isEmpty()) "" else "; context=${conversation.size}")
                 // About as long as a real one, so that what is said meanwhile is said meanwhile.
                 delay(1_500)
-                return DecideResponse(shouldSpeak = true, response = ANSWER, reasonCode = "MEMORY_KEPT".takeIf { named && question?.startsWith("remember that") == true })
+                val q = question.orEmpty().lowercase()
+                // What the computer says of each, as its own half of these shows.
+                val reason = when {
+                    "my mom's house" in q -> "WHICH_TOWN"
+                    !named -> null
+                    q.startsWith("remember that") -> "MEMORY_KEPT"
+                    q == "forget that" -> "MEMORY_FORGOTTEN"
+                    q.startsWith("forget about") || q.startsWith("what do you know about me") -> "MEMORY_COMMAND"
+                    else -> null
+                }
+                return DecideResponse(shouldSpeak = true, response = ANSWER, reasonCode = reason, expectsReply = reason == "WHICH_TOWN")
             }
             override suspend fun canLook() = true
             override suspend fun look(question: String, image: ByteArray, mimeType: String) = LookResponse("A red barn.")
@@ -91,12 +102,14 @@ class ExchangesTest {
             backend, transcript, this, speak = { lastSpoken = it; if (it != ANSWER) says = it; finished(); true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) },
             onAsked = conversation::expectReply, onKept = { conversation.onKept(now()) }, cues = cues, changes = tools::changes,
             onPhone = { q, more, named -> tools.respond(q, more, named)?.also { did = if (it.text == LocalTools.NAME_FIRST || it.text == LocalTools.WITH_NAME) "NAME" else "PHONE" } },
-            look = { q, mode, muted, more -> looker.answer(q, mode, muted, more)?.also { did = if (photos > 0) "CAMERA" else "PHONE" } }, onDropped = looker::stop, onNotMeant = conversation::wasNotForUs,
+            look = { q, mode, muted, more -> looker.answer(q, mode, muted, more)?.also { did = if (photos > 0) "CAMERA" else "PHONE" } }, onDropped = looker::stop, onNotMeant = conversation::wasNotForUs, clock = now,
+            // Nothing is done or said while somebody is still talking, and a pause this short is not noticed as one.
+            awaitQuiet = { delay(600); while (speaking) delay(50) },
         )
         val decider = AmbientDecider(transcript, this, { decision.request(it) }, { true }, conversation = conversation, ask = { decision.ask(it) }, onAddressed = { turn ->
             when (turn) {
                 Turn.Attention -> cues.attention()
-                Turn.Dismissed -> { did = "STOP"; val done = decision.cancelQuestion(); says = tools.dismissed(conversation.byName, done && conversation.tookBack).said }
+                Turn.Dismissed -> { did = "STOP"; val done = decision.cancelQuestion(); says = tools.dismissed(conversation.byName, done && conversation.tookBack).said ?: LocalTools.STILL_SET.takeIf { conversation.wantedBack && tools.stillSet() } }
                 else -> Unit
             }
         })
@@ -111,14 +124,16 @@ class ExchangesTest {
             says = null
             photos = 0
             val began = now()
+            speaking = true
             advanceTimeBy(700)
             val ear = said.startsWith(EAR)
             // The phone takes something in it for the name, hears a pause, and says to go ahead.
             if (ear) { conversation.nameHeard(now()); cues.attention(); advanceTimeBy(500) }
             transcript.add(said.removePrefix(EAR), named = ear, atMillis = now(), startedAtMillis = began)
+            speaking = false
             runCurrent()
         }
-        advanceTimeBy(1_700)
+        advanceTimeBy(2_500)
         val set = reminders.all().map { "set=${it.kind.name.lowercase()} ${DUE.format(Instant.ofEpochMilli(it.atMillis).atZone(ZoneId.of("America/Chicago")))} ${it.line}" }
         val state = listOfNotNull(sent, says?.let { "says=$it" }) + set + listOfNotNull("photos=$photos".takeIf { photos > 0 })
         decider.attend(false)
@@ -137,8 +152,8 @@ private const val ANSWER = "An answer."
 /** docs/eval/exchanges.txt, for the half of it that runs here. */
 internal class Exchange(val area: String, val phone: String, val computer: String, val state: String, val script: String) {
     /** What is left afterwards on the phone, and on the computer. */
-    val onPhone: String = state.split("; ").filterNot { it.startsWith("kept=") || it.startsWith("told=") }.joinToString("; ").ifEmpty { "-" }
-    val onComputer: String = state.split("; ").filter { it.startsWith("kept=") || it.startsWith("told=") }.joinToString("; ").ifEmpty { "-" }
+    val onPhone: String = state.split("; ").filterNot(::there).joinToString("; ").ifEmpty { "-" }
+    val onComputer: String = state.split("; ").filter(::there).joinToString("; ").ifEmpty { "-" }
 
     /** How long after what came before, and what is said. */
     val lines: List<Pair<Long, String>> = script.split(" / ").map { raw ->
@@ -147,6 +162,9 @@ internal class Exchange(val area: String, val phone: String, val computer: Strin
     }
 
     companion object {
+        /** What the phone is not there to see: what was told, what is kept, and what the model was given. */
+        private val THERE = listOf("kept=", "told=", "asked=", "for=", "shown=")
+        private fun there(part: String) = THERE.any { part.startsWith(it) }
         private fun file(): File =
             generateSequence(File(System.getenv("OPERATOR_REPO") ?: ".").absoluteFile) { it.parentFile }.map { File(it, "docs/eval/exchanges.txt") }.first { it.isFile }
 

@@ -13,6 +13,17 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## Round 18, what was left of it
+
+- **F-190:** (1) for every computer row the question the phone sends is compared with the one the computer's half got, and what the model was asked with both (`asked=` where it differs); `for=` is the town of the
+  forecast it was given and `shown=` each memory it was shown. The day is not chosen before the model, which gets every period, so there is none to compare. (2) The phone's fake computer returns the reason
+  codes and "expects a reply", by a small table; un-named "Denver" to "Which town do you mean?" is an exchange. (3) One clock in each half, for the engine and for the nudge. Of the three expectations: "never
+  mind" after a timer now says "That's still set..."; "set a timer / (quick) for ten minutes" is joined and set; "forget that" gets its reason code. Two breakages tried: private memories for an un-named asker,
+  and the lost notice; both are noticed. I have not run your list of 105.
+- **The "I've kept that memory" notice** is kept when the phone answers in between or the answer is silence, and said with the next one. An exchange pins it.
+- **F-250:** a request that sets something waits for the glasses to be back, and is not done if they stay gone; the held answer waits 700 ms for the route, as the tone does; a voice cut off twice in a row is
+  said again or owned up to with the tone; `holding` after the drop is asserted. Read, not run on a device: the wiring. Left: (7), and the emulator test counting speech from before the question.
+
 ## Round 18
 
 - **F-350 (blocker):** (1) whatever is ringing is stopped first by any named cancelling word ("cancel it", "no", "undo", "scratch that"), nothing else is touched, and an open question stays open. (2) A bare "no",

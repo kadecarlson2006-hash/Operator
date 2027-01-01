@@ -218,7 +218,8 @@ class DecisionController(
             }
             try {
                 // What is being said now may be the rest of it, and then this is cancelled and asked again whole.
-                if (question != null && changes(question)) awaitQuiet()
+                // Nor while the glasses are gone for a moment: if they stay gone this is dropped, and must not have been done.
+                if (question != null && changes(question)) { awaitSpeechFree(); awaitQuiet() }
                 val decision = (asked?.let { onPhone(it.question, it.continues && phoneHadChain == it.chain, it.named).also { _ -> phoneHadChain = it.chain }?.let { said -> if (!it.named) turn++; done(said) } ?: notMeant(it) } ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window, it.byEar) } ?: withTimeoutOrNull(ANSWER_MILLIS) { backend.decide(
                     trigger = trigger,
                     transcript = window.map { "${it.speaker.label}: ${it.text}" },

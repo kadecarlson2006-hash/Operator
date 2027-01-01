@@ -28,6 +28,7 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentType
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
@@ -47,6 +48,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -61,13 +63,15 @@ class ExchangesTest {
     /** As bad as a model gets: marked up, and far too long. */
     private val rambling = """{"shouldSpeak":true,"category":"DIRECT_REQUEST","confidence":0.9,"relevance":1,"response":"**First** thing [1]. Second *thing*. Third thing. Fourth thing. Fifth thing. Sixth thing. Seventh thing."}"""
 
-    private fun engine(memories: InMemoryMemoryStore) = ModelDecisionEngine(
-        provider = OpenRouterProvider("k", MockEngine { respond("""{"model":"m","choices":[{"message":{"role":"assistant","content":${JsonPrimitive(rambling)}}}]}""", HttpStatusCode.OK, json) }),
+    private fun engine(memories: InMemoryMemoryStore, clock: () -> Long, given: (String) -> Unit) = ModelDecisionEngine(
+        provider = OpenRouterProvider("k", MockEngine { request -> given((request.body as OutgoingContent.ByteArrayContent).bytes().decodeToString()); respond("""{"model":"m","choices":[{"message":{"role":"assistant","content":${JsonPrimitive(rambling)}}}]}""", HttpStatusCode.OK, json) }),
         policy = ConversationPolicy(0, 100, 0, 1_000),
         prompts = PromptLibrary(Files.createTempDirectory("prompts").toFile().also { File(it, "operator-decision-v2.txt").writeText("decision stage") }),
         config = OperatorConfig(decisionModelId = "v/decide", searchQueryRewrite = false),
         retrieval = MemoryRetrievalEngine(memories, FakeEmbeddings()),
         webSearch = WebSearchOptions(maxResults = 3),
+        clock = clock,
+        zone = ZoneId.of("America/Chicago"),
         weather = WeatherService(home = Places.town("Salina, Kansas"), engine = MockEngine { request ->
             val url = request.url.toString()
             respond(
@@ -86,13 +90,14 @@ class ExchangesTest {
         assertEquals(Exchange.counted(), Exchange.all().size, "none may be lost unseen")
         val all = Exchange.all().filter { it.phone == "ASK" }
         val played = all.map { play(it) }
-        System.getenv("OPERATOR_GOT")?.let { File(it, "computer.txt").writeText(played.joinToString("\n") { (got, _, left) -> "$got | $left" }) }
+        System.getenv("OPERATOR_GOT")?.let { File(it, "computer.txt").writeText(played.joinToString("\n") { "${it.got} | ${it.left}" }) }
         val wrong = all.zip(played).mapNotNull { (e, result) ->
-            val (got, said, left) = result
+            val (got, said, left, sent) = result
             val question = WakeWord.stripAddress(e.lines.last().second, WakeWord.DEFAULT_NAME)
             val limit = if (AsksForMore.judge(question)) 6 else 2
             when {
                 got != e.computer -> "${e.script}: wanted ${e.computer}, got $got ($said)"
+                "sent=$sent" !in e.state.split("; ") -> "${e.script}: the phone sends something else than $sent"
                 left != e.onComputer -> "${e.script}: wanted ${e.onComputer}, got $left"
                 got in setOf("MODEL", "SEARCH", "WEATHER") && (said.removePrefix("I've kept that memory. ").count { it == '.' } != limit || said.any { it in "*[]" }) -> "${e.script}: not fit to be said: $said"
                 else -> null
@@ -102,25 +107,28 @@ class ExchangesTest {
     }
 
     /** What it did, what it said, and what it left behind. What a model said is not in the last, for that is made up. */
-    private fun play(e: Exchange): Triple<String, String, String> {
+    private fun play(e: Exchange): Played {
         var left = "-"
         // Said in one of several ways, chosen by chance.
         var stored = false
         var got = "NOTHING" to ""
+        var given: String? = null
+        var sent = ""
         testApplication {
             val memories = InMemoryMemoryStore()
+            val today = Instant.parse("2026-09-24T19:10:00Z").atZone(ZoneId.of("America/Chicago"))
+            var now = today.toInstant().toEpochMilli()
             application {
                 install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
-                routing { decisionRoutes(engine(memories), UsageTracker(), MemoryWriteEngine(memories, FakeEmbeddings())) }
+                routing { decisionRoutes(engine(memories, { now }) { given = it }, UsageTracker(), MemoryWriteEngine(memories, FakeEmbeddings())) }
             }
             val tracker = ConversationTracker()
             val conversation = mutableListOf<String>()
-            val today = Instant.parse("2026-09-24T19:10:00Z").atZone(ZoneId.of("America/Chicago"))
-            var now = today.toInstant().toEpochMilli()
             // As the phone counts them: what it answers by itself is missing from what the computer hears.
             var turns = 0L
             var wants: String? = null
-            for ((wait, line) in e.lines) {
+            for ((i, said) in e.lines.withIndex()) {
+                val (wait, line) = said
                 now += wait
                 val ear = line.startsWith(EAR)
                 if (ear) tracker.nameHeard(now + 500)
@@ -128,6 +136,12 @@ class ExchangesTest {
                 now += 700
                 if (turn !is Turn.Question) { got = "NOTHING" to ""; continue }
                 val named = !turn.unnamed && !turn.byEar
+                // The phone drops these before they are sent, and goes on listening.
+                if (!named && ConversationTracker.onlyForThePhone(turn.text)) { tracker.wasNotForUs(); got = "NOTHING" to ""; continue }
+                // Gone on with before an answer could start, and then asked again whole.
+                if (e.lines.getOrNull(i + 1)?.first?.let { it < 1_000 } == true) continue
+                given = null
+                sent = turn.text
                 if (named) turns++
                 val replyTo = wants.takeIf { turn.reply }
                 wants = null
@@ -161,20 +175,30 @@ class ExchangesTest {
                 if (wants != null) tracker.expectReply()
                 tracker.onOperatorFinished(now)
             }
-            val told = "told=${got.second}".takeIf { got.first in setOf("MEMORY", "TOWN", "NAME") && !stored }
-            left = (listOfNotNull(told) + memories.search(DEFAULT_USER_ID, MemorySearch()).map { "kept=${it.content}" }).joinToString("; ").ifEmpty { "-" }
+            val told = "told=${got.second}".takeIf { got.first in setOf("MEMORY", "TOWN", "NAME") && !stored } ?: KEPT.takeIf { got.second.startsWith(it) }?.let { "told=$it" }
+            val seen = given?.let { Json.parseToJsonElement(it).jsonObject["messages"]!!.jsonArray.map { m -> m.jsonObject["content"]!!.jsonPrimitive.content } }
+            val asked = seen?.last()?.let { if (HEADING in it) it.substringAfter(HEADING).lineSequence().first() else it.trim() }
+            val town = seen?.first()?.let { Regex("""forecast for (.+?)\. It is""").find(it)?.groupValues?.get(1) }
+            // With its own question the model gets only what it needs.
+            val given = listOfNotNull(asked?.takeIf { it != sent }?.let { "asked=$it" }, town?.let { "for=$it" }) +
+                memories.search(DEFAULT_USER_ID, MemorySearch()).filter { "] ${it.content}" in seen?.first().orEmpty() }.map { "shown=${it.content}" }
+            left = (given + listOfNotNull(told) + memories.search(DEFAULT_USER_ID, MemorySearch()).map { "kept=${it.content}" }).joinToString("; ").ifEmpty { "-" }
         }
-        return Triple(got.first, got.second, left)
+        return Played(got.first, got.second, left, sent)
     }
 }
 
 private const val EAR = "[ear] "
+private const val KEPT = "I've kept that memory."
+private const val HEADING = "What was said to you:\n"
+
+private data class Played(val got: String, val said: String, val left: String, val sent: String)
 
 /** docs/eval/exchanges.txt, for the half of it that runs here. */
 internal class Exchange(val area: String, val phone: String, val computer: String, val state: String, val script: String) {
     /** What is left afterwards on the phone, and on the computer. */
-    val onPhone: String = state.split("; ").filterNot { it.startsWith("kept=") || it.startsWith("told=") }.joinToString("; ").ifEmpty { "-" }
-    val onComputer: String = state.split("; ").filter { it.startsWith("kept=") || it.startsWith("told=") }.joinToString("; ").ifEmpty { "-" }
+    val onPhone: String = state.split("; ").filterNot(::there).joinToString("; ").ifEmpty { "-" }
+    val onComputer: String = state.split("; ").filter(::there).joinToString("; ").ifEmpty { "-" }
 
     /** How long after what came before, and what is said. */
     val lines: List<Pair<Long, String>> = script.split(" / ").map { raw ->
@@ -183,6 +207,9 @@ internal class Exchange(val area: String, val phone: String, val computer: Strin
     }
 
     companion object {
+        /** What the phone is not there to see: what was told, what is kept, and what the model was given. */
+        private val THERE = listOf("kept=", "told=", "asked=", "for=", "shown=")
+        private fun there(part: String) = THERE.any { part.startsWith(it) }
         private fun file(): File =
             generateSequence(File(System.getenv("OPERATOR_REPO") ?: ".").absoluteFile) { it.parentFile }.map { File(it, "docs/eval/exchanges.txt") }.first { it.isFile }
 

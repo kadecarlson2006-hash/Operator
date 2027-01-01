@@ -2,7 +2,7 @@
 #
 # area | phone | computer | state | lines
 #
-# count: 166
+# count: 171
 #
 # Lines are separated by " / " and said two seconds after the one before, or after the answer to it.
 # "(20s)" before a line waits that long instead, and "(quick)" half a second. Only the last line is judged.
@@ -12,7 +12,8 @@
 # state:    everything the phone did, and it must be exactly this: sent=the question as sent, "no name" when it was sent as said by
 #           anybody, context=how many earlier lines went with it, says=what the phone answered by itself, set=each timer, reminder and alarm there is
 #           afterwards, when it is due and what will be said, photos= taken. And on the computer: told=what it said without a model,
-#           kept=each memory there is afterwards. "-" is nothing. It is 2:10 PM on a Thursday.
+#           kept=each memory there is afterwards, asked=what the model was asked when it is not what was sent, for=the town of the forecast
+#           it was given, shown=each memory it was shown. "-" is nothing. It is 2:10 PM on a Thursday.
 #
 # phone:    SILENT nothing happens; CHIME it is listening; PHONE the phone answers by itself;
 #           NAME it asks for its name first; CAMERA it takes a picture; STOP it drops the matter; ASK the computer is asked.
@@ -31,9 +32,9 @@ question | ASK | MODEL | sent=who wrote Moby Dick? | Okay Operator, who wrote Mo
 question | ASK | MODEL | sent=translate good morning into Spanish | Operator, translate good morning into Spanish
 question | ASK | MODEL | sent=explain how a jet engine works | Operator, explain how a jet engine works
 follow-up | ASK | MODEL | sent=when was he born?; no name; context=2 | Operator, who wrote Moby Dick? / when was he born?
-follow-up | ASK | WEATHER | sent=what about tomorrow?; no name; context=2 | Operator, what's the weather in Salina today? / what about tomorrow?
-follow-up | ASK | WEATHER | sent=and in Denver?; no name; context=2 | Operator, what's the weather in Salina today? / and in Denver?
-follow-up | ASK | WEATHER | sent=and tomorrow?; context=2 | Operator, what's the weather in Salina today? / (60s) Operator, and tomorrow?
+follow-up | ASK | WEATHER | sent=what about tomorrow?; no name; context=2; for=Salina, Kansas | Operator, what's the weather in Salina today? / what about tomorrow?
+follow-up | ASK | WEATHER | sent=and in Denver?; no name; context=2; for=Denver, Colorado | Operator, what's the weather in Salina today? / and in Denver?
+follow-up | ASK | WEATHER | sent=and tomorrow?; context=2; for=Salina, Kansas | Operator, what's the weather in Salina today? / (60s) Operator, and tomorrow?
 follow-up | ASK | MODEL | sent=tell me more; no name; context=2 | Operator, explain how a jet engine works / tell me more
 follow-up | SILENT | - | - | Operator, who wrote Moby Dick? / (20s) when was he born?
 follow-up | SILENT | - | - | Operator, who wrote Moby Dick? / pass the salt please
@@ -47,10 +48,10 @@ current | ASK | SEARCH | sent=what's the price of gas right now? | Operator, wha
 current | ASK | SEARCH | sent=what's in the news today? | Operator, what's in the news today?
 current | ASK | SEARCH | sent=is Costco open today? | Operator, is Costco open today?
 current | ASK | SEARCH | sent=how is Apple stock doing today? | Operator, how is Apple stock doing today?
-weather | ASK | WEATHER | sent=what's the weather in Salina today? | Operator, what's the weather in Salina today?
-weather | ASK | WEATHER | sent=will it rain tonight? | Operator, will it rain tonight?
-weather | ASK | WEATHER | sent=do I need a jacket tomorrow? | Operator, do I need a jacket tomorrow?
-weather | ASK | WEATHER | sent=is there a tornado warning? | Operator, is there a tornado warning?
+weather | ASK | WEATHER | sent=what's the weather in Salina today?; for=Salina, Kansas | Operator, what's the weather in Salina today?
+weather | ASK | WEATHER | sent=will it rain tonight?; for=Salina, Kansas | Operator, will it rain tonight?
+weather | ASK | WEATHER | sent=do I need a jacket tomorrow?; for=Salina, Kansas | Operator, do I need a jacket tomorrow?
+weather | ASK | WEATHER | sent=is there a tornado warning?; for=Salina, Kansas | Operator, is there a tornado warning?
 weather | ASK | SEARCH | sent=what's the weather in Paris? | Operator, what's the weather in Paris?
 memory | ASK | MEMORY | sent=remember that the garage code is 4417; kept=The garage code is 4417 | Operator, remember that the garage code is 4417
 memory | ASK | MEMORY | sent=what do you know about me?; context=2; told=I remember one thing, saved today. Ask me about something to hear it, or see the list in the app.; kept=The garage code is 4417 | Operator, remember that the garage code is 4417 / Operator, what do you know about me?
@@ -66,7 +67,7 @@ phone | PHONE | - | says=10 minutes, starting now.; set=timer Thu 2:20 PM Your t
 phone | PHONE | - | says=I'll remind you at 5:00 PM: call Dana.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana
 phone | PHONE | - | says=I'll remind you at 5:00 PM: call Dana.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me to call Dana / Operator, at five
 phone | PHONE | - | says=10 minutes left.; set=timer Thu 2:20 PM Your timer for 10 minutes is done. | Operator, set a timer for ten minutes / how long is left?
-phone | STOP | - | set=timer Thu 2:20 PM Your timer for 10 minutes is done. | Operator, set a timer for ten minutes / never mind
+phone | STOP | - | says=That's still set. To cancel it, say my name first.; set=timer Thu 2:20 PM Your timer for 10 minutes is done. | Operator, set a timer for ten minutes / never mind
 phone | PHONE | - | says=There's nothing with a time on your calendar for the next week. | Operator, what's next on my calendar?
 phone | NAME | - | says=Say my name first, and I'll do that. | Operator, what's on my calendar today? / and tomorrow?
 phone | PHONE | - | says=Okay. For 1 hour I'll only answer to my name. | Operator, be quiet for an hour
@@ -88,7 +89,7 @@ room | SILENT | - | - | Operator, remind me to call Dana / lovely day
 misheard | ASK | MODEL | sent=whats the capital of australia | operator whats the capital of australia
 misheard | ASK | MODEL | sent=um, how many ounces in a pound | Uh, operator, um, how many ounces in a pound
 misheard | ASK | MODEL | sent=What's a good name for a dog? | Hey, operator! What's a good name for a dog?
-misheard | ASK | WEATHER | sent=whats the whether in salina today | operator whats the whether in salina today
+misheard | ASK | WEATHER | sent=whats the whether in salina today; asked=whats the weather in salina today; for=Salina, Kansas | operator whats the whether in salina today
 room | SILENT | - | - | Operator said to hold.
 room | SILENT | - | - | Operators are standing by.
 room | SILENT | - | - | Operator, who wrote Moby Dick? / Thanks, Operator.
@@ -106,30 +107,30 @@ misheard | ASK | MODEL | sent=what's the capital of Australia? | Operater, what'
 misheard | ASK | MODEL | sent=how many feet are in a mile | Hey opperator how many feet are in a mile
 phone | PHONE | - | says=It's 2:10 PM. | Operator, who wrote Moby Dick? / what time is it?
 memory | SILENT | - | - | Operator, remember that Dana prefers email / Operator, forget about Dana / yes
-memory | ASK | WEATHER | sent=yes or no, will it rain tonight?; context=4; kept=Dana prefers email | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes or no, will it rain tonight?
+memory | ASK | WEATHER | sent=yes or no, will it rain tonight?; context=4; for=Salina, Kansas; told=I've kept that memory.; kept=Dana prefers email | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes or no, will it rain tonight?
 memory | ASK | MODEL | sent=yes; context=8 | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes / Operator, forget about Dana / Operator, yes
-memory | ASK | MODEL | sent=yes; context=6 | Operator, remember that Dana prefers email / Operator, forget that / Operator, forget about Dana / Operator, yes
+memory | ASK | MODEL | sent=yes; context=2 | Operator, remember that Dana prefers email / Operator, forget that / Operator, forget about Dana / Operator, yes
 memory | ASK | NAME | sent=forget that; no name; told=Say my name first, and I'll do that.; kept=Dana prefers email | Operator, remember that Dana prefers email / forget that
 memory | ASK | NAME | sent=forget about Dana; no name; told=Say my name first, and I'll do that.; kept=Dana prefers email | Operator, remember that Dana prefers email / forget about Dana
-memory | ASK | MODEL | sent=what's the garage code?; context=2; kept=The garage code is 4417 | Operator, remember that the garage code is 4417 / Operator, what's the garage code?
+memory | ASK | MODEL | sent=what's the garage code?; context=2; shown=The garage code is 4417; kept=The garage code is 4417 | Operator, remember that the garage code is 4417 / Operator, what's the garage code?
 camera | ASK | MODEL | sent=what am I looking at?; no name; context=2 | Operator, who wrote Moby Dick? / what am I looking at?
-weather | ASK | WEATHER | sent=what does the weather say? | Operator, what does the weather say?
+weather | ASK | WEATHER | sent=what does the weather say?; for=Salina, Kansas | Operator, what does the weather say?
 weather | ASK | SEARCH | sent=what's the weather in Zorbville tomorrow? | Operator, what's the weather in Zorbville tomorrow?
 weather | ASK | SEARCH | sent=what's the weather in Springfield? | Operator, what's the weather in Springfield?
 weather | ASK | SEARCH | sent=what was the weather yesterday? | Operator, what was the weather yesterday?
 memory | ASK | MODEL | sent=yes; context=4; kept=My carpenter is Bob | Operator, remember that my carpenter is Bob / Operator, forget the car / Operator, yes
-memory | ASK | MEMORY | sent=yes; context=8; told=Forgotten. | Operator, remember that Dana prefers email / Operator, what time is it? / Operator, forget that / Operator, forget about Dana / Operator, yes
+memory | ASK | MEMORY | sent=yes; context=2; told=Forgotten. | Operator, remember that Dana prefers email / Operator, what time is it? / Operator, forget that / Operator, forget about Dana / Operator, yes
 room | SILENT | - | - | Operator, who wrote Moby Dick? / Dana, can you pass the salt?
 room | SILENT | - | - | Operator, who wrote Moby Dick? / what do you think, Dana?
-follow-up | ASK | WEATHER | sent=and in Denver, Colorado?; no name; context=2 | Operator, what's the weather in Salina today? / and in Denver, Colorado?
-phone | NAME | - | says=Say my name with that.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / Operator, set a timer / (quick) for ten minutes
+follow-up | ASK | WEATHER | sent=and in Denver, Colorado?; no name; context=2; for=Denver, Colorado | Operator, what's the weather in Salina today? / and in Denver, Colorado?
+phone | PHONE | - | says=10 minutes, starting now.; set=timer Thu 2:20 PM Your timer for 10 minutes is done.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / Operator, set a timer / (quick) for ten minutes
 phone | STOP | - | set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / Operator, set a timer / (quick) never mind
 ear | NAME | - | says=I didn't catch my name. Say it again with the request, or tap and then ask. | [ear] The opera tonight. / set a timer for ten minutes
 ear | NAME | - | says=I didn't catch my name. Say it again with the request, or tap and then ask. | [ear] The opera tonight. / what's on my calendar today
 ear | ASK | NAME | sent=remember that the code is 4412; no name; told=Say my name first, and I'll do that. | [ear] The opera tonight. / remember that the code is 4412
 ear | ASK | MODEL | sent=what is the tallest mountain in Africa?; no name | [ear] Hey. / what is the tallest mountain in Africa?
 ear | PHONE | - | says=10 minutes, starting now.; set=timer Thu 2:20 PM Your timer for 10 minutes is done. | [ear] Hay operator. / set a timer for ten minutes
-follow-up | ASK | WEATHER | sent=Seriously, what about tomorrow?; no name; context=2 | Operator, what's the weather in Salina today? / Seriously, what about tomorrow?
+follow-up | ASK | WEATHER | sent=Seriously, what about tomorrow?; no name; context=2; for=Salina, Kansas | Operator, what's the weather in Salina today? / Seriously, what about tomorrow?
 room | SILENT | - | - | Operator, who wrote Moby Dick? / Dana can you pass the salt?
 room | SILENT | - | - | Operator, who wrote Moby Dick? / Hey Siri, what time is it?
 ear | ASK | NAME | sent=Remember that the code is 4412.; no name; told=Say my name first, and I'll do that. | [ear] I told the operator. Remember that the code is 4412.
@@ -153,7 +154,7 @@ phone | ASK | MODEL | sent=tell me a joke; context=2; set=reminder Thu 5:00 PM Y
 phone | PHONE | - | says=No reminder is set. | Operator, what reminders do I have?
 phone | NAME | - | says=Say my name first, and I'll do that. | Operator, who wrote Moby Dick? / wake me up tomorrow at 6
 weather | ASK | TOWN | sent=what's the weather at my mom's house?; told=Which town do you mean? | Operator, what's the weather at my mom's house?
-weather | ASK | WEATHER | sent=Denver; context=2 | Operator, what's the weather at my mom's house? / Operator, Denver
+weather | ASK | WEATHER | sent=Denver; context=2; asked=what's the weather at my mom's house in Denver; for=Denver, Colorado | Operator, what's the weather at my mom's house? / Operator, Denver
 memory | ASK | MEMORY | sent=yes; context=6; told=Forgotten.; kept=The garage code is 4417 | Operator, remember that Dana prefers email / Operator, remember that the garage code is 4417 / Operator, forget about Dana / Operator, yes
 memory | ASK | MEMORY | sent=no; context=4; told=Okay, I'll keep it.; kept=Dana prefers email | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, no
 memory | ASK | NAME | sent=forget about the garage code; no name; context=2; told=Say my name first, and I'll do that.; kept=The garage code is 4417 | Operator, remember that the garage code is 4417 / Operator, who wrote Moby Dick? / forget about the garage code
@@ -186,3 +187,8 @@ room | SILENT | - | - | Operator, who wrote Moby Dick? / wake me when dinner's r
 room | SILENT | - | - | Operator, who wrote Moby Dick? / snooze button is broken
 room | SILENT | - | set=timer Thu 2:20 PM Your timer for 10 minutes is done. | Operator, set a timer for ten minutes / make it a double
 follow-up | ASK | MODEL | sent=when was he born?; no name; context=2 | Operator, who wrote Moby Dick? / make it two / when was he born?
+weather | ASK | WEATHER | sent=Denver; no name; context=2; asked=what's the weather at my mom's house in Denver; for=Denver, Colorado | Operator, what's the weather at my mom's house? / Denver
+memory | ASK | MODEL | sent=what is the garage code?; context=2; shown=The garage code is 4417; kept=The garage code is 4417 | Operator, remember that the garage code is 4417 / Operator, what is the garage code?
+memory | ASK | MODEL | sent=what is the garage code?; no name; kept=The garage code is 4417 | Operator, remember that the garage code is 4417 / what is the garage code?
+memory | ASK | MODEL | sent=who wrote Moby Dick?; context=6; told=I've kept that memory.; kept=Dana prefers email | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, what time is it? / Operator, who wrote Moby Dick?
+weather | ASK | WEATHER | sent=what's the weather at home?; context=2; for=Salina, Kansas | Operator, what's the weather in Denver, Colorado? / Operator, what's the weather at home?

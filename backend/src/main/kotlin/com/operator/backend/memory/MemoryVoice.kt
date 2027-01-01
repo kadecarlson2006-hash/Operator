@@ -46,6 +46,9 @@ class MemoryVoice(
     /** True once when a deletion that was asked about was not done, because something else was said. */
     fun takeLeft(): Boolean = left.also { left = false }
 
+    /** What [takeLeft] gave was not said after all. */
+    fun stillOwed() { owed = true }
+
     /**
      * Operator is saying something that is not about memory. A "yes" after it is an answer to that, and
      * "forget that" is about that, whoever it was said to.
@@ -76,7 +79,11 @@ class MemoryVoice(
         val asked = pending
         // The phone answered something itself since, or the user said never mind. "That" is no longer this.
         val last = lastTurn
-        if (turn != null && last != null && turn != last + 1) { pending = null; justStored = null }
+        if (turn != null && last != null && turn != last + 1) {
+            left = left || pending?.let { !it.outdated && clock() <= it.untilMillis } == true
+            pending = null
+            justStored = null
+        }
         lastTurn = turn
         val waiting = pending?.takeIf { clock() <= it.untilMillis }
         val stored = justStored?.takeIf { clock() <= it.untilMillis }?.memory

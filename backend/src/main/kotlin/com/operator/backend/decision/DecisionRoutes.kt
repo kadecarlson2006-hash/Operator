@@ -196,7 +196,7 @@ fun Route.decisionRoutes(
             )
         }
 
-        if (decision.shouldSpeak) memory?.saidElse()
+        if (decision.shouldSpeak) memory?.saidElse() else if (keptMemory) memory.stillOwed()
         call.respond(
             DecideResponse(
                 shouldSpeak = decision.shouldSpeak,

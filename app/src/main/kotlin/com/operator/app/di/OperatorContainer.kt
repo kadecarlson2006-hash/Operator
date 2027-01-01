@@ -477,8 +477,11 @@ class OperatorContainer(app: Application) {
 
     private suspend fun speechFree() { withTimeoutOrNull(SPEECH_WAIT_MILLIS) {
         // The glasses may be back at once. If they are not, the question is dropped with the rest.
+        val away = glassesAway.value || pausing.holding.value
         withTimeoutOrNull(BACK_AT_ONCE_MILLIS) { glassesAway.first { !it } }
         pausing.holding.first { !it }
+        // Seen again is not yet heard through: their link takes a moment to come up.
+        if (away) delay(ROUTE_SETTLE_MILLIS)
         speech.state.first { !it.busy }
         cues.speaking.first { !it }
     } }
@@ -588,7 +591,11 @@ class OperatorContainer(app: Application) {
         talking = ::talking,
     )
 
+    /** A voice was cut off, and neither said again nor owned up to. The glasses may drop out twice before there is a chance. */
+    private var owesTone = false
+
     private fun hearAgain(cut: Boolean) {
+        owesTone = owesTone || cut
         glassesAudio.unmute()
         val dropped = droppedByCall
         droppedByCall = false
@@ -596,7 +603,10 @@ class OperatorContainer(app: Application) {
         appScope.launch {
             delay(ROUTE_SETTLE_MILLIS)
             // They heard half of it, or none, and would wait for the rest.
-            if (glassesAudio.session.value && !silenced() && !glassesAudio.sayAgain() && cut) cues.failed()
+            if (glassesAudio.session.value && !silenced()) {
+                if (!glassesAudio.sayAgain() && owesTone) cues.failed()
+                owesTone = false
+            }
             reminders.check()?.join()
             if (dropped && glassesAudio.session.value) sayOnPhone(DROPPED_BY_CALL)
         }
@@ -608,6 +618,7 @@ class OperatorContainer(app: Application) {
         // Forget what was already heard: keeping it would feed prompts the conversation the user
         // just muted.
         transcript.clear()
+        owesTone = false
         droppedByCall = calls.active.value && decision.state.value.answering
         abandonConversation()
         volunteeringBeforeMute = ambient.state.value.enabled
