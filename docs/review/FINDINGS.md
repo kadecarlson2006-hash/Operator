@@ -1,10 +1,10 @@
 # Review findings
 
-Reviewed up to: 9439464 (the head of main; nothing is waiting to be reviewed)
+Reviewed up to: f31aebf for buttons, sound tests and documents (its memory and conversation side is being checked; aa71fe6 is the handover note)
 Verdict: CHANGES NEEDED
-Round: 26
+Round: 27
 
-Open: 1 BLOCKER, 10 MAJOR, 24 MINOR. Verified: 106. Plus the build requirements in Part 2.
+Open: 1 BLOCKER, 10 MAJOR, 23 MINOR. Verified: 107. Plus the build requirements in Part 2.
 
 
 ## Where each phase stands (round 21)
@@ -22,6 +22,20 @@ Open: 1 BLOCKER, 10 MAJOR, 24 MINOR. Verified: 106. Plus the build requirements 
 
 Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
 "ready for review". Please bring it in line with this one.
+
+## Round 27, part 1 (f31aebf): the button and the mute
+
+**For the build agent on the owner's PC, while the phone is on the table:**
+- **Add the "Last button" line to Diagnostics before the button rows are tried** (F-053). Without
+  it the day cannot tell which key the glasses send, and that decides whether PLAY and PAUSE
+  stay in the set.
+- Row 30: if one press and two presses both fail to unmute, unmute from the notification, write
+  it down and carry on. Row 34 needs the app's data cleared first.
+- Results go in `docs/PLUG_IN_RESULTS.md`, one line per row: passed, failed or not tried, with
+  what was seen or heard and the log line where there is one. A row without that is "not tried".
+
+The rule "only a deliberate press ends a mute" holds in every sequence run but two: a stale
+key-down that makes a later lone key-up whole, and the same PLAY or PAUSE twice. F-062 closed.
 
 ## Round 26, part 3: the newer findings checked again at 9439464
 
@@ -1248,6 +1262,14 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-053 [MAJOR] The remote path cannot work for the glasses, and "push to talk" does not capture
 - Status: OPEN
+- Round 27 (f31aebf): **the rule is in, in a pure class, and tested; two narrow ways past it are left, and the plug-in page cannot yet tell which key the glasses send.** Run on the real `RemoteControlCoordinator` and `PressRoute`, every sequence in every state:
+  - Holds: a lone key-up does nothing while muted or away; nor do two or three; nor a cancelled press; nor the end of another key; nor one PLAY or PAUSE; nor PLAY then PAUSE, PAUSE then PLAY, or four of them alternating (earbuds out and in stay muted). A slow press that pauses music goes whole to the music and Operator stays muted. Muted and stopped, nothing opens.
+  - **Way 1: a stale key-down makes a later lone key-up "whole".** A key-down whose key-up never reached the coordinator (Bluetooth loss; `hold(false)` at a call or Stop; the key-up routed to the music because music began mid-press) stays for ever; ten minutes later a lone key-up of the same key is a press held ten minutes: push-to-talk, **unmute**. Treat a key-down older than about five seconds as none, and clear it in `hold(false)`. (And a press sat on for a minute unmutes: a hold has no upper limit. Cap it.)
+  - **Way 2: the same PLAY or PAUSE twice within 350 ms unmutes** (`both` ignores which key; the build agent's stated "two presses do"). A car that repeats PLAY until it sees "playing" would do it, and Operator's session always reports paused unless it is speaking (speculation; HW). Keep it only if the glasses turn out to send these keys; otherwise require HEADSETHOOK or PLAY_PAUSE for any unmute.
+  - **Nothing shows which key arrived**: `RemoteState` (last key, presses, last action) is shown nowhere, and a refused press logs nothing. On the day, "the glasses send PLAY and were refused" looks exactly like "the glasses send nothing". **Add one line to Diagnostics now: "Last button: 126 PLAY, ignored (muted)".** The claim that rows 10, 16 and 30 tell which keys the glasses send is untrue without it.
+  - The glasses may be unable to unmute at all: if the temple tap arrives as PLAY or PAUSE one tap never unmutes, and if a double tap is "next track" it is ignored. That fails safe; row 30 needs "if neither works, unmute from the notification and write that down", and must not stop the run.
+  - With the microphone in error while listening, a lone key-up still reaches `retry()` and reopens it: acceptable (not muted).
+  - Unpinned (15 of 43 one-line changes pass): the key-down not cleared on key-up, so a later lone key-up can unmute; a tap followed by a lone key-up toggling; `reset()` keeping the key-down; PLAY_PAUSE (85) treated as unsure (the tests use only 79); in `PressRoute`, the end of any key finishing a handed one. Nothing tests `HeadsetButton` or the container's `press()`.
 - Round 26 (e6a9ce8): **raised to major again: one stray media-key event can undo a mute.** The build agent asked whether the lone key-up has been seen to misfire; run on the real `RemoteControlCoordinator`, it has consequences it should not have:
   - A lone key-up becomes "ask now" after 350 ms. **While muted that is `unmute()`, and the microphone reopens** (`OperatorContainer.kt:697`, `:379`). With the glasses away it resumes on the phone's microphone. While listening it chimes and opens eight seconds in which anybody is answered.
   - `HeadsetButton.kt:77-86` can make such a key-up itself: with music playing the key-down is handed to the music and the session steps aside for 300 ms; if the key-up arrives after that and the music has paused, it is taken as Operator's own. So **pausing music with a press held a third of a second can unmute Operator** (coordinator: run; that Android delivers it so: HW).
@@ -1298,6 +1320,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-060 [MAJOR] Tests that would stay green with the behaviour removed
 - Status: OPEN
+- Round 27 (f31aebf): the eight seconds in `NameGate` and "nothing from before a pause arrives after a stop" are pinned now (the four changes fail). 28 of 76 still pass: the detector (adaptation, reset, calibration, onset), the room's memory, own sounds, the order of lines; and the follow-up window after Operator speaks as four seconds.
 - Round 26 (e6a9ce8): on the sound path 31 of 76 one-line changes still pass (42 before); the new tests are honest (real classes, literal figures). Killed now: the cap, the hangover beyond about 0.66 to 0.76 s, the detector's factor beyond 2.6 to 3.5, the pre-roll, `overheard`. Still passing:
   - **The eight seconds that decide what leaves the phone.** The new test is on `ConversationTracker`, whose window was already pinned; `NameGate.attentionMillis` as four or six seconds, or counted from the clip's start, fails nothing. Pin it with a 7.9 s / 8.1 s pair.
   - **Nothing said before a mute may arrive after it** (`ListenController.kt:391`): deleting the cancel of uploads still delivering from before a pause fails nothing. Start, speak, pause, stop, then let the answer arrive: it must not be delivered.
@@ -1355,7 +1378,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: cover each as its area is touched; contract test now.
 
 ### F-062 [MINOR] Ways CI is green without proof, and docs that contradict the code
-- Status: OPEN
+- Status: VERIFIED
+- Round 27 (f31aebf): closed: the three lines are right (a clip begun within eight seconds of the name, a tap or Operator speaking goes whole, up to twenty seconds; README no longer says the APK is uploaded; the phone's own spoken lines are deleted, at the next start if it crashed). What else in the documents lags the code is listed with the findings it belongs to.
 - Round 26 (e6a9ce8): README and `ARCHITECTURE.md` now say what is sent. Three inexact lines: "eight seconds" where a clip begun in that window goes whole, up to twenty seconds, and a tap opens the same window; README line 171 still says CI uploads the APK; "written to its cache ... and then deleted" has no sweep after a crash (delete `phone-voice-*.wav` at start: a reminder's spoken text can otherwise outlive a crash).
 - Round 24 (0838205): four of the six documents now match the code. README and `ARCHITECTURE.md` are still inexact: when the phone cannot run the name spotter everything is sent, and after the name or after Operator speaks anything in the next eight seconds is sent, not "only the name"; and "never in a file" is untrue for Operator's own synthesized lines, reminder texts included, which are written to the cache directory and deleted. Say both.
 - Round 22 stock-take (079ddab): an emulator job exists. Left: no lint; cancel-in-progress on pushes; the database job calls only health and one memory test. Documents that contradict the code: `ARCHITECTURE.md` "no files, no uploads", README "silence never leaves the device", the prompts README "No prompt is committed yet", `MEMORY_SCHEMA.md` "Not yet" for things that exist, `CURRENT_STATUS.md` saying the glasses are not wired.
@@ -3063,6 +3087,7 @@ pictures. Nothing was built or run; on-device behaviour is inference and marked 
 
 ### F-231 [MAJOR] Controls that strand, mislead or surprise
 - Status: OPEN
+- Round 27 (f31aebf): half met: Settings says "Notifications are off for Operator, so there is no Stop or Mute on the lock screen, and reminders can only be said aloud." and "Operator isn't allowed to see nearby devices, so it may not find your glasses.", with a button to the phone's settings. But only inside Settings, in body text: a user who never opens Settings never learns. Put a small mark on the home screen's settings control (or one line under the orb) while either is refused. No picture of the new state is committed (the test asserts text only); a blocked notification channel is not detected.
 - Round 26 stock-take (9439464): left: with notifications refused there is no Stop in the shade and nothing says so on the product screens; a refused Bluetooth permission is mentioned only in Diagnostics, and first-run step 2 offers Bluetooth settings, not the permission.
 - Round 18 (d0261c2): returning from the phone's settings clears the locked button, and the rule's values survive rotation (read only; compiled by CI). Left as the reply says: telling the user that Stop is not in the notifications when those are refused, and a refused Bluetooth permission.
 - Round 17 (32e7c51): the microphone is asked for alone; a second refusal is known at once. Left: a third dismissal (tap outside) locks the button to Settings with "Your phone won't ask about the microphone again", which is false, and it stays locked after the user fixes it in Settings until the app is swiped away: clear it on resume. Rotation mid-dialog loses the two values the rule needs, giving one dead tap. With notifications refused the listening notification and its Stop are invisible and the user is still not told. Nothing on the product screens mentions a refused Bluetooth permission.
@@ -3265,6 +3290,7 @@ exported, and the tile is bound by the system only.
 
 ### F-242 [MINOR] The log test (R-52) covers one class
 - Status: OPEN
+- Round 27 (f31aebf): dated names are shown (`gpt-4o-2024-08-06`, `o1-2024-12-17`, `mistral-large-2411`, `deepseek-r1-0528`); `gemini-2.5-flash-preview-09-2025` is still hidden. A date glued to a model word now passes (`openai/gpt-2006-05-03`): low risk, it needs a provider to echo such a string.
 - Round 26 stock-take (9439464): left: dated model names are hidden in the log (see the round 26 note).
 - Round 26 (e6a9ce8): `gemma-3-27b-it` is shown and `gpt-4417` hidden. Regression: real dated model names are now hidden, so a wrong-model error no longer says which (`openai/gpt-4o-2024-08-06`, `openai/o1-2024-12-17`, `mistralai/mistral-large-2411`, `deepseek/deepseek-r1-0528`, and a dozen more). Allow a date or a four-digit suffix after a known model word; or simply show any word equal to a configured model id.
 - Round 24 (a991471): most makers' names are now shown; `google/gemma-3-27b-it` is still hidden, and digits after a model word pass (`openai/gpt-4417`).
@@ -4056,6 +4082,7 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-400 [MINOR] Rows to add to `docs/PLUG_IN_DAY.md`, and small things found on the way
 - Status: OPEN
+- Round 27 (f31aebf): rows 27 to 34 are in and eight of the ten are covered. To fix: row 16 leaves out "hold the press a moment" and does not say where "still muted" is seen; add "then press again to resume the music: still muted"; row 31 gives nothing to expect; a car kit or earbuds with no glasses has no row; **row 34 cannot be done in order** (the microphone was allowed at step 6: it needs "clear the app's data first" or to move to the very start); row 30 needs the fallback above; the heading still says "about an hour" for 34 rows.
 - Commit: 9439464   File: docs/PLUG_IN_DAY.md
 - The findings closed off the hardware in round 26 each leave a check that only the phone and
   glasses can make. Add these rows (the existing rows 1, 3, 8, 10, 11, 12, 15 to 20, 22, 24 to
@@ -4420,3 +4447,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 26 part 3: stock-take of 16 newer findings: 7 closed, 8 lowered to minor, F-231 stays; F-400 opened for plug-in rows.
 - Round 27: F-291 script expectations checked against Tailscale's source on GitHub (the documentation cannot be opened from here).
 - Round 27: R-60 added (knowing who is speaking), asked for by the owner; for after the first hardware run.
+- Round 27 part 1, f31aebf: F-053 narrowed to two ways and a missing Diagnostics line; F-062 verified; F-060 28 of 76; F-231 half met; F-400 rows.
