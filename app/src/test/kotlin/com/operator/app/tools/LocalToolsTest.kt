@@ -171,7 +171,7 @@ class LocalToolsTest {
         assertEquals("Cancelled the reminder for 3:10 PM: eat.", t.answer("Forget that."))
         assertNull("not the phone's to forget", t.answer("forget that"))
         t.answer("remind me in an hour to eat"); t.answer("what's the weather")
-        assertNull(t.answer("forget that"))
+        assertEquals("Cancel the reminder for 3:10 PM: eat? Say: Operator, yes.", t.answer("forget that"))
         assertEquals(1, r.all().size)
         r.clear()
     }
@@ -451,4 +451,22 @@ class LocalToolsTest {
     fun `an all-day event is on its own day here`() = assertEquals(
         Instant.parse("2026-09-24T05:00:00Z").toEpochMilli(), PhoneCalendar.startOfDayHere(Instant.parse("2026-09-24T00:00:00Z").toEpochMilli(), ZoneId.of("America/Chicago")),
     )
+
+    @Test
+    fun `a question about cancelling takes a real yes, as the next thing said, with nothing ringing`() = runTest {
+        val kept = reminders(); var ringing = false; var said: String? = null
+        val t = LocalTools(kept, clock = { start + currentTime }, zone = { ZoneId.of("America/Chicago") }, stopRinging = { ringing.also { ringing = false } }, lastSaid = { said })
+        fun asking() { kept.all().forEach { kept.remove(it) }; kept.add(Reminder(start + 3_600_000, "Reminder: eat.")) }
+        suspend fun asked() { asking(); said = t.answer("remind me at five to call Dana"); said = "An answer."; said = t.answer("cancel it"); assertTrue(said!!, said!!.startsWith("Cancel the reminder")) }
+        for (no in listOf("no", "forget that", "no, cancel that")) { asked(); assertEquals(no, "Okay. It's still set.", t.answer(no)); assertEquals(no, 2, kept.all().size) }
+        for (unsure in listOf("okay", "sure", "yes?")) { asked(); assertEquals(unsure, said, t.answer(unsure)); assertEquals(unsure, 2, kept.all().size) }
+        asked(); assertEquals(Ended(said = "Okay. It's still set."), t.dismissed(byName = true, takesBack = true)); assertEquals(2, kept.all().size)
+        asked(); assertEquals(Ended(), t.dismissed(byName = false, takesBack = true, cancels = true)); assertEquals(2, kept.all().size)
+        asked(); ringing = true; assertEquals("Stopped.", t.answer("yes")); assertEquals(2, kept.all().size)
+        asked(); said = null; assertNull("a tone came in between", t.answer("yes")); assertEquals(2, kept.all().size)
+        asked(); testScheduler.advanceTimeBy(40_000); assertEquals("said once more", said, t.answer("yes")); assertEquals(2, kept.all().size)
+        asked(); assertEquals("Cancelled the reminder for 5:00 PM: call Dana.", t.answer("cancel it")); assertEquals(1, kept.all().size)
+        asked(); assertEquals("Cancelled the reminder for 5:00 PM: call Dana.", t.dismissed(byName = true, takesBack = true, cancels = true).said)
+        kept.all().forEach { kept.remove(it) }
+    }
 }

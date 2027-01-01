@@ -246,7 +246,7 @@ class OperatorContainer(app: Application) {
     private val phoneVoice = PhoneVoice(app)
     internal val cues = CuePlayer(appScope, audioRouteMonitor, selectionSupplier = ::audioSelection, line = phoneVoice::line, inaudible = { voiceLink ->
         app.getSystemService(AudioManager::class.java)?.getStreamVolume(if (voiceLink) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_MUSIC) == 0
-    })
+    }, onVerdict = { lastSpoken = null })
 
     /** What is being said, in either voice. */
     val voice: StateFlow<SpeechState> = combine(speech.state, cues.speaking) { paid, own -> if (own && !paid.busy) paid.copy(phase = SpeechPhase.PLAYING) else paid }
@@ -580,7 +580,7 @@ class OperatorContainer(app: Application) {
                     val idle = !decision.state.value.answering
                     val done = decision.cancelQuestion()
                     responseTimes.dropped()
-                    val ended = localTools.dismissed(conversation.byName, takesBack = done && conversation.tookBack || idle && conversation.saidCancel)
+                    val ended = localTools.dismissed(conversation.byName, takesBack = done && conversation.tookBack || idle && conversation.saidCancel, cancels = conversation.saidCancel)
                     if (ended.alarm) cues.dismissed()
                     else if (ended.said != null) appScope.launch { if (!sayOnPhone(ended.said)) { if (ended.asked) cues.dismissed() else cues.undone() } }
                     else if (conversation.wantedBack && localTools.stillSet()) appScope.launch { sayOnPhone(LocalTools.STILL_SET) }

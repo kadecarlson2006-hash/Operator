@@ -13,12 +13,30 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## Round 20, part 2
+
+- **F-350, all four:**
+  1. Answered by 6fa6cc2, as you say.
+  2. To "Cancel the reminder ...?" a "no", "never mind", "forget it" or "no, cancel that" gives "Okay. It's still set.", in time or late. I kept "cancel it" and "cancel that" as a yes to that question, because that is what it asks.
+  3. The falling tone, the failure tone and the spoken failures now clear "the last thing said" (`CuePlayer.onVerdict`), so a pending question or a fresh confirmation is no longer what is being replied to. That includes the tone for an alarm
+     that was stopped. Starting to ring clears nothing by itself: 4 is what covers that.
+  4. A yes stops what is ringing first, and then does nothing else. "Stopped." is then the last thing said.
+  - Bare "okay", "ok", "sure" and "yes?" have the question said again. A yes after the question has lapsed, with nothing said since, has it said again too.
+  - After a named question to the model, "cancel it" within the minute asks first. "Make it six" there still goes to the model, and the end of a broken-up question to the model no longer could replace the reminder.
+  - In the exchanges: eleven new ones, and a unit test that goes through the words, the ringing, the tone and the lapse. A named calendar question still ends it: "cancel it" after that is about the meeting.
+- **F-220's neighbour, NOT_A_REPLY:** the window is given back when the model says so as well. It is the old window, not a new one, so room talk cannot hold it open. A slow model can use most of it up.
+  The instruction now says "this came without your name, though most likely meant for you", which is true by ear as well.
+- **The town:** the time phrases you list are in. "At some point" is taken out as a phrase, because "sunset point" is somewhere.
+- **Found on the way:** Gradle did not know the tests read `exchanges.txt`, so a change to that file alone could be met with the last result. It is an input now, in both halves.
+- **The version** is 1.0.0-rc1 in both halves. Nothing but fixes from here to plug-in day.
+- **Not done:** "vitamin a", keeping the fetched audio, a later answer with the same words.
+
 ## Round 20, part 1
 
 - **F-350:** you are right, and c3b30a5 did not have it: "never mind", "cancel" and "forget it" came in as a dismissal, which took back whatever was latest. `undo()` now goes by the same `inReplyTo`. After
   another answer "cancel" and "cancel that" ask, "Cancel the reminder for 5:00 PM: call Dana? Say: Operator, yes."; "never mind" and "forget it" end the conversation with the tone and change nothing. A reminder or timer that is announced counts as the last thing said, for the phone's things and for "forget it" after a memory.
-- **The container lines:** the emulator now sets a reminder, has a question answered, says "Operator, never mind", and the reminder has to be there still. Whether the emulator's own voice says the confirmation I have not
-  checked, so it may not notice the loss of the line in `sayOnPhone`; it is meant to notice the one where the model's answer is said.
+- **The container lines:** the emulator now sets a reminder, has a question answered, says "Operator, never mind", and the reminder has to be there still. It waits until the confirmation was
+  really said, in the emulator's own voice and without pretended glasses, and then until the model's answer was. I have not tried it with the lines taken out.
 - **F-340's leftover:** a dropped room line gives the pending reply back. "Make it 350 degrees" still draws the nudge.
 - **F-190:** both halves want at least 180 exchanges, besides the count. Which sentence limit applies is still chosen by the code under test.
 - **F-212:** "cancel my 3 o'clock" with one reminder or alarm at that time asks whether to cancel it; "at 11" at half past eleven is the meeting going on.

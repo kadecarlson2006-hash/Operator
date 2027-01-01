@@ -83,6 +83,8 @@ class CuePlayer(
     private val line: (String) -> PcmClip? = { null },
     /** True when what is played cannot be heard, because the volume is at nothing. */
     private val inaudible: (voiceLink: Boolean) -> Boolean = { false },
+    /** Something was sounded that tells the user how it ended, and is now the last thing they heard. */
+    private val onVerdict: () -> Unit = {},
 ) : Cues {
     /** True while a cue is sounding, so the open microphone can ignore it. */
     val sounding: Boolean get() = playing.get() > 0
@@ -124,17 +126,17 @@ class CuePlayer(
     }
     override fun working() = over(Tone(660.0, 60))
     override fun looked() = over(Tone(1_320.0, 30), Tone(880.0, 30), Tone(1_320.0, 30))
-    override fun dismissed() = over(Tone(660.0, 60), Tone(495.0, 70))
+    override fun dismissed() { onVerdict(); over(Tone(660.0, 60), Tone(495.0, 70)) }
 
     private fun over(vararg tones: Tone) { scope.launch { renderSafely(tones(tones.toList()), deafen = false) } }
 
     override fun muted() = play(Tone(495.0, 70), Tone(330.0, 110))
     override fun unmuted() = play(Tone(330.0, 70), Tone(495.0, 70), Tone(660.0, 70))
-    override fun failed() = play(Tone(440.0, 80), Tone(330.0, 80))
-    override fun unreachable() = say(UNREACHABLE)
-    override fun spent() = say(SPENT)
+    override fun failed() { onVerdict(); play(Tone(440.0, 80), Tone(330.0, 80)) }
+    override fun unreachable() { onVerdict(); say(UNREACHABLE) }
+    override fun spent() { onVerdict(); say(SPENT) }
     override fun savingMoney() = say(SAVING)
-    override fun undone() = say(UNDONE)
+    override fun undone() { onVerdict(); say(UNDONE) }
 
     /** Says a prepared line and returns when it is over. False when it was not heard. */
     suspend fun sayNow(text: String): Boolean = line(text)?.takeIf { it.channels == 1 }?.let { renderSafely(it, words = true) } ?: false

@@ -1,6 +1,6 @@
 # CURRENT STATUS — OPERATOR
 
-**January 2027:** Phases 1-9 of [the plan](docs/PLAN_TO_PLUG_IN_DAY.md) are built and under review in `docs/review/`. Nothing since 2026-09-25 has
+**January 2027, version 1.0.0-rc1:** Phases 1-9 of [the plan](docs/PLAN_TO_PLUG_IN_DAY.md) are built and under review in `docs/review/`. Nothing since 2026-09-25 has
 run on the phone or the glasses; [docs/PLUG_IN_DAY.md](docs/PLUG_IN_DAY.md) is how that is done. What follows was written in September 2026.
 
 **Current milestone:** 16 — Camera context. Milestones 14, 15 and 16 landed on 2026-09-06 and are

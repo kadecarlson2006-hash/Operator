@@ -56,6 +56,9 @@ class LocalTools(
     private var latestSaid: String? = null
     private var answered: String? = null
 
+    /** Something else was asked since. It can still be cancelled, after asking, but is no longer corrected or added to. */
+    private var aside = false
+
     /**
      * Whether what is said now is the direct reply to [words]. The one rule for taking anything back (F-320, F-350, F-360): at once
      * only in reply to the words that confirmed it, and in every other case it is asked about first. Each list of
@@ -105,6 +108,8 @@ class LocalTools(
         }
         val was = latest
         return answerPlainly(question, continues, named)?.let { answered = it; if (latest !== was) latestSaid = it; PhoneAnswer(it) }
+            // Somebody else answers it.
+            ?: null.also { if (named) answered = null }
     }
 
     /** [respond], for the words alone. */
@@ -115,14 +120,20 @@ class LocalTools(
         // "Remind me in ten minutes" ... "to call Dana" is one reminder.
         val asked = open?.takeIf { clock() <= openUntil }
         // Somebody else talking does not answer for the user, nor end the wait for their answer.
+        val late = (open as? Open.Cancelling)?.takeIf { asked == null && inReplyTo(it.question) }
         if (named) open = null
         val q = question.lowercase().replace('’', '\'').trim { !it.isLetterOrDigit() }
         // What is ringing comes first, whatever word is used for stopping it. What was being asked about can wait.
-        if (named && (RINGING.matches(q) || FORGET_THAT.matches(q) || NO.matches(q)) && stopRinging()) { open = asked; return "Stopped." }
+        if (named && (RINGING.matches(q) || FORGET_THAT.matches(q) || NO.matches(q) || YES.matches(q)) && stopRinging()) { open = asked; return "Stopped." }
         if (named && asked is Open.Cancelling && inReplyTo(asked.question)) {
-            if (YES.matches(q) || FORGET_THAT.matches(q)) { latest = null; return if (reminders.remove(asked.reminder)) cancelled(asked.reminder) else "That's already gone." }
-            if (NO.matches(q)) return "Okay. It's still set."
+            // "Yes?" is somebody who did not hear.
+            val doubtful = question.trim().endsWith("?")
+            if (!doubtful && (YES.matches(q) || CANCEL_IT.matches(q))) return cancelNow(asked.reminder)
+            if (NO.matches(q) || FORGET_THAT.matches(q) && !CANCEL_IT.matches(q)) return STILL_SET_THEN
+            if (doubtful && YES.matches(q) || OKAY.matches(q)) return askToCancel(asked.reminder)
         }
+        // Nothing was said since, but it is a while ago: what the yes is to is said once more.
+        if (named && late != null && YES.matches(q)) return if (late.reminder in reminders.all()) askToCancel(late.reminder) else GONE
         if (named && (FORGET_THAT.matches(q) || asked == null && NO.matches(q))) {
             val last = latest?.takeIf { clock() - latestAt <= FORGET_MILLIS && it in reminders.all() }
             if (last != null && inReplyTo(latestSaid)) { latest = null; reminders.remove(last); return cancelled(last) }
@@ -131,7 +142,7 @@ class LocalTools(
         }
         // "I meant to ask about the weather" corrects nothing that was set.
         CORRECTION.matchEntire(q)?.takeIf { TIMELY.containsMatchIn(it.groupValues[1]) }?.let { m ->
-            val last = latest?.takeIf { clock() - latestAt <= FORGET_MILLIS && it in reminders.all() } ?: return@let
+            val last = latest?.takeIf { !aside && clock() - latestAt <= FORGET_MILLIS && it in reminders.all() } ?: return@let
             return if (named) correct(last, m.groupValues[1]) else WITH_NAME
         }
         SNOOZE.matchEntire(q)?.let { m ->
@@ -152,7 +163,7 @@ class LocalTools(
         }
         val request = LocalRequests.parse(question, now())
         if (!named && request != null && !request.harmless) return NAME_FIRST.takeUnless { request is LocalRequest.NeedsTime && WAKE_ME.containsMatchIn(q) }
-        val before = latest?.takeIf { continues && named && clock() - latestAt <= UNDO_MILLIS }
+        val before = latest?.takeIf { continues && named && !aside && clock() - latestAt <= UNDO_MILLIS }
         val was = latest
         if (named) latest = null
         if (before != null) {
@@ -167,11 +178,13 @@ class LocalTools(
                 tell(request)
             }
             null -> {
-                val was = open
+                val waiting = open
                 val until = openUntil
                 open = null
                 // What was not an answer does not end the wait for one.
-                reply(question, asked, named).also { if (!named) open = was else if (it == null && asked != null) { open = asked; openUntil = until } }
+                reply(question, asked, named).also { if (!named) open = waiting else if (it == null && asked != null) { open = asked; openUntil = until }
+                    if (named && it == null && before == null && was != null) { latest = was; aside = true }
+                }
             }
             LocalRequest.NeedsLength -> ask(Open.Length(), "For how long?")
             is LocalRequest.NeedsTime -> ask(Open.Time(request), if (request.alarm) "For what time?" else WHEN)
@@ -261,17 +274,31 @@ class LocalTools(
 
     /** "Never mind" from nobody in particular. Said once, so the user does not think it is gone. */
     fun stillSet(): Boolean {
-        val last = latest?.takeIf { clock() - latestAt <= FORGET_MILLIS && it != saidStillSet && it in reminders.all() } ?: return false
+        val last = latest?.takeIf { clock() - latestAt <= FORGET_MILLIS && !aside && it != saidStillSet && it in reminders.all() } ?: return false
         saidStillSet = last
         return true
     }
 
     /**
      * "Never mind" and "stop". An alarm going off is what they are about, and then nothing else goes (F-320). Only from whoever used the
-     * name ([byName]). [takesBack] when it was said about something the phone did.
+     * name ([byName]). [takesBack] when it was said about something the phone did, and [cancels] when the word was "cancel".
      */
-    fun dismissed(byName: Boolean, takesBack: Boolean): Ended =
-        if (byName && stopRinging()) Ended(alarm = true) else if (byName && takesBack) undo().let { Ended(said = it, asked = open is Open.Cancelling) } else Ended()
+    fun dismissed(byName: Boolean, takesBack: Boolean, cancels: Boolean = false): Ended {
+        if (!byName) return Ended()
+        if (stopRinging()) return Ended(alarm = true)
+        val pending = (open as? Open.Cancelling)?.takeIf { inReplyTo(it.question) }
+        val inTime = clock() <= openUntil
+        open = null
+        // To "cancel the reminder?", "never mind" is a no.
+        if (pending != null && !cancels) return Ended(said = STILL_SET_THEN.also { answered = it })
+        if (pending != null && inTime) return Ended(said = cancelNow(pending.reminder).also { answered = it })
+        return if (takesBack) undo().let { Ended(said = it, asked = open is Open.Cancelling) } else Ended()
+    }
+
+    private fun cancelNow(reminder: Reminder): String {
+        latest = null
+        return if (reminders.remove(reminder)) cancelled(reminder) else GONE
+    }
 
     private fun askToCancel(reminder: Reminder): String {
         val question = cancelled(reminder).replaceFirst("Cancelled", "Cancel").trimEnd('.') + "? Say: Operator, yes."
@@ -361,6 +388,7 @@ class LocalTools(
         reminders.add(reminder)
         latest = reminder
         latestAt = clock()
+        aside = false
         if (timerMillis != null) return "${LocalRequests.sayLength(timerMillis, exact = true).replaceFirstChar(Char::titlecase)}, starting now."
         // The time is always said back, because it may have been misheard.
         if (alarm) return "Alarm set for ${clockTime(atMillis)}."
@@ -456,7 +484,12 @@ class LocalTools(
         /** "Wake me when dinner's ready" is asked of somebody in the house. */
         private val WAKE_ME = Regex("""\bwake me\b""")
         private val NO = Regex("""(?:no|nope|wrong|that's wrong)""")
-        private val YES = Regex("""(?:yes|yeah|yep|yup|sure|okay|ok)(?:,? (?:please|do it|do that|cancel it|go ahead|please do))?|do it|go ahead|please do""")
+        private val YES = Regex("""(?:yes|yeah|yep|yup)(?:,? (?:please|do it|do that|cancel it|go ahead|please do))?|(?:sure|okay|ok),? (?:do it|do that|cancel it|go ahead|please do)|do it|go ahead|please do""")
+        /** Heard, but not a yes to taking something away. */
+        private val OKAY = Regex("sure|okay|ok|alright")
+        private val CANCEL_IT = Regex("""(?:please )?(?:delete|erase|cancel|undo|remove) (?:that|this|it|(?:the|that) last one)(?: please)?""")
+        private const val STILL_SET_THEN = "Okay. It's still set."
+        private const val GONE = "That's already gone."
         private const val FORGET_MILLIS = 60_000L
         private const val WHEN = "When should I remind you?"
         private const val LEFT_AS_IT_WAS = "I've left that set as it was."

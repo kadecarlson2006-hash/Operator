@@ -34,8 +34,8 @@ android {
         applicationId = "com.operator.app"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.10.0-m10"
+        versionCode = 2
+        versionName = "1.0.0-rc1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Meta Wearables DAT attestation. "0"/"0" = Developer Mode (Meta AI app must have Developer Mode on).
@@ -200,4 +200,9 @@ dependencies {
     testImplementation(libs.androidx.test.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi)
+}
+
+// A change to these alone must run the tests again, and not be met with the last result.
+tasks.withType<Test>().configureEach {
+    inputs.file(rootProject.file("docs/eval/exchanges.txt")).withPathSensitivity(PathSensitivity.NONE)
 }

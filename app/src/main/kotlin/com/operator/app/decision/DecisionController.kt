@@ -236,6 +236,8 @@ class DecisionController(
                     named = asked?.named ?: true,
                     turn = asked?.turn,
                 ) } ?: DecideResponse(reasonCode = TOO_SLOW).also { if (wanted && question == null) cues.failed() }).let { nudge(it, byEar = asked?.byEar == true) }
+                // The model may be wrong about that too, so the user may still go on without the name.
+                if (decision.reasonCode == NOT_A_REPLY) onNotMeant()
                 // Two words already being said are finished.
                 if (begun) patience?.join() else patience?.cancelAndJoin()
                 if (question != null) awaitSpeechFree()
@@ -293,7 +295,7 @@ class DecisionController(
     private fun notMeant(asked: Asked): DecideResponse? =
         // "Weather tomorrow", after a chime that said to go ahead: a tone alone does not say what was wrong.
         if (!asked.named && asked.byEar && !ConversationTracker.soundsLikeARequest(asked.question) && asked.question.trim().split(' ').size <= SHORT_WORDS) done(PhoneAnswer(LocalTools.TOGETHER)) else
-        DecideResponse(reasonCode = NOT_A_REPLY).takeIf { !asked.named && (asked.byEar && !ConversationTracker.soundsLikeARequest(asked.question) || asked.replyTo == ON_PHONE && !ConversationTracker.soundsLikeARequest(asked.question) || LocalTools.corrects(asked.question) || ConversationTracker.onlyForThePhone(asked.question)) }?.also { onNotMeant() }
+        DecideResponse(reasonCode = NOT_A_REPLY).takeIf { !asked.named && (asked.byEar && !ConversationTracker.soundsLikeARequest(asked.question) || asked.replyTo == ON_PHONE && !ConversationTracker.soundsLikeARequest(asked.question) || LocalTools.corrects(asked.question) || ConversationTracker.onlyForThePhone(asked.question)) }
 
     /**
      * Turns a silent reply to a direct question into an admission. Silence is Operator's default

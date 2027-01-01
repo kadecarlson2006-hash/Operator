@@ -2,7 +2,7 @@
 #
 # area | phone | computer | state | lines
 #
-# count: 184
+# count: 195
 #
 # Lines are separated by " / " and said two seconds after the one before, or after the answer to it.
 # "(20s)" before a line waits that long instead, and "(quick)" half a second. Only the last line is judged.
@@ -205,3 +205,14 @@ ear | NAME | - | says=I didn't catch my name. Say it again with the request, or 
 phone | STOP | - | set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, never mind
 phone | PHONE | - | says=Cancelled the alarm for 3:00 PM. | Operator, set an alarm for three / Operator, cancel my 3 o'clock / Operator, yes
 phone | STOP | - | says=Cancel the reminder for 5:00 PM: call Dana? Say: Operator, yes.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel that
+phone | STOP | - | says=Okay. It's still set.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel that / Operator, never mind
+phone | PHONE | - | says=Okay. It's still set.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel that / Operator, forget that
+phone | PHONE | - | says=Cancelled the reminder for 5:00 PM: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel that / Operator, cancel it
+phone | PHONE | - | says=Cancel the reminder for 5:00 PM: call Dana? Say: Operator, yes.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel that / Operator, okay
+phone | PHONE | - | says=Cancel the reminder for 5:00 PM: call Dana? Say: Operator, yes.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel that / Operator, yes?
+phone | PHONE | - | says=Cancel the reminder for 5:00 PM: call Dana? Say: Operator, yes.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel that / (40s) Operator, yes
+phone | STOP | - | says=Okay. It's still set.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel that / (40s) Operator, never mind
+phone | ASK | MODEL | sent=yes; context=6; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel that / what time is it? / Operator, yes
+phone | PHONE | - | says=Cancel the reminder for 5:00 PM: call Dana? Say: Operator, yes.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / Operator, what's the capital of France / Operator, cancel it
+phone | ASK | MODEL | sent=make it six; context=4; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / Operator, what's the capital of France / Operator, make it six
+phone | ASK | MODEL | sent=what's the capital of France; context=2; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / Operator, what's the capital of / (quick) France

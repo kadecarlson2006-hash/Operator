@@ -86,7 +86,8 @@ class ExchangesTest {
         val cues = object : Cues {
             override fun attention() { did = "CHIME" }
             override fun working() = Unit
-            override fun failed() { did = "FAILED" }
+            override fun failed() { did = "FAILED"; lastSpoken = null }
+            override fun dismissed() { lastSpoken = null }
         }
         val transcript = RollingTranscript(clock = now)
         val conversation = ConversationTracker()
@@ -110,7 +111,7 @@ class ExchangesTest {
         val decider = AmbientDecider(transcript, this, { decision.request(it) }, { true }, conversation = conversation, ask = { decision.ask(it) }, onAddressed = { turn ->
             when (turn) {
                 Turn.Attention -> cues.attention()
-                Turn.Dismissed -> { did = "STOP"; val idle = !decision.state.value.answering; val done = decision.cancelQuestion(); says = tools.dismissed(conversation.byName, done && conversation.tookBack || idle && conversation.saidCancel).said ?: LocalTools.STILL_SET.takeIf { conversation.wantedBack && tools.stillSet() } }
+                Turn.Dismissed -> { did = "STOP"; val idle = !decision.state.value.answering; val done = decision.cancelQuestion(); says = tools.dismissed(conversation.byName, done && conversation.tookBack || idle && conversation.saidCancel, conversation.saidCancel).said ?: LocalTools.STILL_SET.takeIf { conversation.wantedBack && tools.stillSet() }; lastSpoken = says; if (says != null) finished() }
                 else -> Unit
             }
         })

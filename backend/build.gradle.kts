@@ -57,6 +57,8 @@ dependencies {
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
+    // A change to these alone must run the tests again, and not be met with the last result.
+    inputs.file(rootProject.file("docs/eval/exchanges.txt")).withPathSensitivity(PathSensitivity.NONE)
     testLogging {
         events("passed", "failed", "skipped")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

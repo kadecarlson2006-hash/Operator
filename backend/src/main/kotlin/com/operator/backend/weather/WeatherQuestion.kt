@@ -58,7 +58,7 @@ object WeatherQuestion {
      * guess costs is hearing the town's name.
      */
     fun saysSomewhere(question: String): Boolean {
-        val said = question.lowercase().replace('’', '\'')
+        val said = question.lowercase().replace('’', '\'').replace("at some point", "")
         if (THERE.containsMatchIn(said)) return true
         return PLACED.findAll(said).any { m ->
             val words = WORD.findAll(said.substring(m.range.last + 1).takeWhile { it !in ",.?!;" }).map { it.value }.takeWhile { it !in ENDS_IT }.toList()
@@ -71,9 +71,9 @@ object WeatherQuestion {
     private val PLACED = Regex("""\b(?:at|on|in|near|around|by|over|up|down)\s+(?=\w)""")
     private val WORD = Regex("[\\p{L}\\p{N}']+")
     private val ENDS_IT = "at on in near around by over up down for and or if when with without will be is are was than then before after during because so but until till through from to about right outside there where while".split(' ').toSet()
-    private val SMALL = "the this that my our an a of next last later early late all any".split(' ').toSet()
+    private val SMALL = "the this that my our an a of next last later early late all any some little i get past".split(' ').toSet()
     private val TIMES = (
-        "noon midday midnight recess lunch lunchtime dinner dinnertime breakfast supper dawn dusk sunrise sunset christmas thanksgiving easter halloween new year valentine " +
+        "bedtime birthday quarter noon midday midnight recess lunch lunchtime dinner dinnertime breakfast supper dawn dusk sunrise sunset christmas thanksgiving easter halloween new year valentine " +
             "spring summer fall autumn winter holiday season eve break now moment second minute hour day week weekend month today tonight tomorrow night evening morning afternoon time while bit few couple half meantime " +
             "monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december " +
             "one two three four five six seven eight nine ten eleven twelve first third fourth fifth sixth seventh eighth ninth tenth twelfth o'clock am pm " +

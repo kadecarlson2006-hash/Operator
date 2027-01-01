@@ -79,7 +79,7 @@ import kotlinx.coroutines.runBlocking
 import java.io.File
 import org.slf4j.LoggerFactory
 
-const val BACKEND_VERSION = "0.16.0-m16"
+const val BACKEND_VERSION = "1.0.0-rc1"
 
 /**
  * How many rejected remarks go into the decision prompt. Enough to show a pattern, few enough

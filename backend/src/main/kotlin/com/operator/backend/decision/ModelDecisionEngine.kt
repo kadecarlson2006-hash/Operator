@@ -734,7 +734,7 @@ class ModelDecisionEngine(
         const val WHICH_TOWN = "WHICH_TOWN"
         /** The phone plays nothing for it, where any other silence is owned up to. */
         const val NOT_A_REPLY = "NOT_A_REPLY"
-        private const val UNNAMED = "This came just after you spoke, without your name. Answer it as a question to you. Only if it is plainly said to " +
+        private const val UNNAMED = "This came without your name, though most likely meant for you. Answer it as a question to you. Only if it is plainly said to " +
             "somebody else in the room, like \"can you pass the salt, Dana\", set shouldSpeak false and reasonCode $NOT_A_REPLY."
 
         /** As a name, and not the word: "Normal highs near 79" does not say the town of Normal. */
