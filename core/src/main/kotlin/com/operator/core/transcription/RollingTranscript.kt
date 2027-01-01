@@ -65,22 +65,22 @@ class RollingTranscript(
     private val entries = ArrayDeque<TranscriptEntry>()
     private var lastSeq = 0L
 
-    private class Exchange(val lines: List<String>, val atMillis: Long)
+    private class Exchange(val lines: List<String>, val atMillis: Long, val forUser: Boolean)
     private val exchanges = ArrayDeque<Exchange>()
 
     /**
      * Keeps a question and its answer for longer than the room, so that "and tomorrow?" still means
      * something after a few minutes. Only what passed between the user and Operator; in memory only.
      */
-    fun keepExchange(question: String, answer: String) = lock.withLock {
-        exchanges.addLast(Exchange(listOf("${Speaker.UNKNOWN.label}: $question", "${Speaker.OPERATOR.label}: $answer"), clock()))
+    fun keepExchange(question: String, answer: String, forUser: Boolean = false) = lock.withLock {
+        exchanges.addLast(Exchange(listOf("${Speaker.UNKNOWN.label}: $question", "${Speaker.OPERATOR.label}: $answer"), clock(), forUser))
         while (exchanges.size > MAX_EXCHANGES) exchanges.removeFirst()
     }
 
-    /** Those of the last ten minutes, oldest first. */
-    fun conversation(): List<String> = lock.withLock {
+    /** Those of the last ten minutes, oldest first. Without [named], not what was only for whoever used the name, such as a memory. */
+    fun conversation(named: Boolean = true): List<String> = lock.withLock {
         while (exchanges.isNotEmpty() && exchanges.first().atMillis < clock() - EXCHANGE_MILLIS) exchanges.removeFirst()
-        exchanges.flatMap { it.lines }
+        exchanges.filter { named || !it.forUser }.flatMap { it.lines }
     }
 
     /** The [TranscriptEntry.seq] of the newest line ever added, whether or not it is still held. */

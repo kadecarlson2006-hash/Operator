@@ -128,3 +128,8 @@ ear | PHONE | - | timers=1 | [ear] Hay operator. / set a timer for ten minutes
 follow-up | ASK | WEATHER | sent=Seriously, what about tomorrow?; no name; context=2 | Operator, what's the weather in Salina today? / Seriously, what about tomorrow?
 room | SILENT | - | - | Operator, who wrote Moby Dick? / Dana can you pass the salt?
 room | SILENT | - | - | Operator, who wrote Moby Dick? / Hey Siri, what time is it?
+ear | ASK | NAME | sent=Remember that the code is 4412.; no name | [ear] I told the operator. Remember that the code is 4412.
+ear | ASK | NAME | sent=remember that the operator code is 4412.; no name | [ear] Okay, remember that the operator code is 4412.
+ear | CHIME | - | - | [ear] Smooth operator. Look at that.
+ear | NAME | - | - | [ear] I'm the operator. / set a timer for ten minutes
+ear | NAME | - | - | Hey Operator. / (4s) [ear] The opera tonight. / (4s) set a timer for ten minutes

@@ -64,7 +64,7 @@ private fun ComputerAddress(state: OperatorUiState, actions: OperatorActions) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var typed by rememberSaveable { mutableStateOf("") }
     if (!editing) {
-        TextButton(onClick = { typed = state.connection.address.orEmpty(); editing = true }, modifier = Modifier.testTag("address")) {
+        TextButton(onClick = { typed = (state.connection.typed ?: state.connection.address).orEmpty(); editing = true }, modifier = Modifier.testTag("address")) {
             Text("Computer: ${state.connection.address ?: "not found yet"}", style = MaterialTheme.typography.bodySmall, color = OperatorColors.CreamDim)
         }
         return
@@ -78,7 +78,7 @@ private fun ComputerAddress(state: OperatorUiState, actions: OperatorActions) {
         placeholder = { Text("192.168.1.20") },
         textStyle = MaterialTheme.typography.bodyMedium.copy(color = OperatorColors.Cream),
     )
-    TextButton(onClick = { if (actions.onSetAddress(typed)) editing = false }, modifier = Modifier.testTag("address-save")) {
+    TextButton(onClick = { if (state.connection.typed == null && typed == state.connection.address || actions.onSetAddress(typed)) editing = false }, modifier = Modifier.testTag("address-save")) {
         Text("SAVE", color = OperatorColors.Amber)
     }
 }

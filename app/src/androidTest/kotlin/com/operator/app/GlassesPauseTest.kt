@@ -34,6 +34,27 @@ class GlassesPauseTest {
     private fun wait(millis: Long = 10_000, until: () -> Boolean) = app.waitUntil(millis) { until() }
 
     @Test
+    fun aRemarkBeingConsideredWhenStopIsPressedIsNotMade() = FakeComputer("By the way, it starts at eight.", seconds = 1).use { computer ->
+        try {
+            wear(true)
+            app.runOnUiThread { container.useAddress(computer.address); container.prepareToStart(); assertTrue(container.glassesAudio.startListening()) }
+            wait { container.locator.state.value.reach == Reach.CONNECTED }
+            app.runOnUiThread { container.ambient.setEnabled(true); container.transcript.add("I wonder when the opera starts tonight.") }
+            wait(2_000) { container.ambient.state.value.waiting }
+            app.runOnUiThread { container.glassesAudio.stopListening() }
+            Thread.sleep(5_000)
+            assertEquals(0, computer.asked.count { it.first == "/decide" || it.first == "/tts/synthesize" })
+        } finally {
+            app.runOnUiThread {
+                container.ambient.setEnabled(false)
+                container.glassesAudio.stopListening()
+                container.transcript.clear()
+                container.audioRouteMonitor.pretend(null)
+            }
+        }
+    }
+
+    @Test
     fun nothingUnaskedOnThePhoneAndNothingAtAllWhileTheGlassesAreAway() = FakeComputer("It starts at seven.", seconds = 1).use { computer ->
         fun decisions() = computer.asked.count { it.first == "/decide" }
         try {

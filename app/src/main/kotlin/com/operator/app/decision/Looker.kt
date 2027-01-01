@@ -107,7 +107,7 @@ class Looker(
                     if (e.spent || e.unreachable || e.extrasSpent) throw e
                     policy.lastLookFailed()
                     if (this.shot === shot) this.shot = null
-                    return say("I took a picture but couldn't make it out. Try again.", "LOOK_FAILED")
+                    return say("I took a picture but couldn't make it out. If that keeps happening, update the app and the computer together.", "LOOK_FAILED")
                 }
                 // Answered, so there is nothing left to finish and the picture can go.
                 if (this.shot === shot) this.shot = null

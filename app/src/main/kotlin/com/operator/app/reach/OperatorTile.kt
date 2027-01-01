@@ -5,12 +5,14 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.operator.app.OperatorApplication
+import com.operator.app.transcription.ListenStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /** Quick Settings: shows whether Operator is listening, and one tap asks. */
@@ -21,9 +23,9 @@ class OperatorTile : TileService() {
 
     override fun onStartListening() {
         showing = scope.launch {
-            combine(container.glassesAudio.session, container.stateManager.state, container.calls.active, container.glassesAway, container.voice) { on, state, onCall, away, speech ->
-                if (!on) "Off" else if (state.muted) "Muted" else if (onCall) "On a call" else if (away) "Tap to use phone" else if (speech.busy) "Speaking" else "Listening"
-            }.collect { said ->
+            combine(container.glassesAudio.session, container.stateManager.state, container.calls.active, container.glassesAway, combine(container.voice, container.listen.state, ::Pair)) { on, state, onCall, away, (speech, listen) ->
+                if (!on) "Off" else if (state.muted) "Muted" else if (onCall) "On a call" else if (away) "Tap to use phone" else if (speech.busy) "Speaking" else if (listen.status == ListenStatus.TAKEN) "Mic in use" else if (listen.status.deaf) "Can't hear" else "Listening"
+            }.distinctUntilChanged().collect { said ->
                 qsTile?.apply {
                     state = if (said == "Listening" || said == "Speaking") Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
                     subtitle = said

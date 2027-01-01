@@ -237,7 +237,8 @@ class ListenController(
                 listenWithRetry(selection) { frame ->
                     if (taken()) {
                         if (_state.value.status != ListenStatus.TAKEN) {
-                            segmenter.reset()
+                            // What was said until then is still wanted, and the room has not changed.
+                            segmenter.flush()?.let { clip -> channel.trySend(Utterance(clip, clock(), following?.heard == true)) }
                             following = null
                             _state.update { it.copy(status = ListenStatus.TAKEN, level = 0f, error = ListenStatus.TAKEN.label) }
                         }
@@ -403,9 +404,12 @@ class ListenController(
         _state.update { it.copy(transcripts = emptyList(), utterances = 0) }
     }
 
+    /** Writing something down says nothing about who has the microphone now. */
+    private fun ListenState.afterUpload() = if (status == ListenStatus.TAKEN) status else if (listening) ListenStatus.LISTENING else ListenStatus.IDLE
+
     /** The network half: may run alongside other uploads. Only a backend failure is caught. */
     private suspend fun upload(utterance: Utterance, admission: Admission): Result<TranscribeResponse> {
-        _state.update { it.copy(status = ListenStatus.TRANSCRIBING) }
+        _state.update { if (it.status == ListenStatus.TAKEN) it else it.copy(status = ListenStatus.TRANSCRIBING) }
         return try {
             // Capped because lines are delivered in order: past this, everything said since is being
             // held up by one request that is not coming back.
@@ -443,8 +447,8 @@ class ListenController(
             _state.update {
                 it.copy(
                     transcripts = (it.transcripts + line).takeLast(maxTranscripts),
-                    status = if (it.listening) ListenStatus.LISTENING else ListenStatus.IDLE,
-                    error = null,
+                    status = it.afterUpload(),
+                    error = it.error.takeIf { _ -> it.status == ListenStatus.TAKEN },
                 )
             }
         } catch (e: CancellationException) {
@@ -458,7 +462,7 @@ class ListenController(
             _state.update {
                 it.copy(
                     failed = it.failed + if (saving) 0 else 1,
-                    status = if (it.listening) ListenStatus.LISTENING else ListenStatus.IDLE,
+                    status = it.afterUpload(),
                     error = if (saving) it.error else e.message,
                 )
             }

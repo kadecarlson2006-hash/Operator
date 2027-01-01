@@ -19,7 +19,7 @@ import java.security.SecureRandom
 
 enum class Reach { UNKNOWN, LOOKING, CONNECTED, NOT_PAIRED, NOT_FOUND }
 
-data class Connection(val address: String?, val reach: Reach = Reach.UNKNOWN)
+data class Connection(val address: String?, val reach: Reach = Reach.UNKNOWN, /** What the user typed, which need not be the one in use. */ val typed: String? = null)
 
 /**
  * Knows where the Operator computer is, and finds it again when it has moved (ADR-057).
@@ -38,7 +38,7 @@ class BackendLocator(
     private val loadTyped: () -> String? = { null },
     private val saveTyped: (String?) -> Unit = {},
 ) {
-    private val _state = MutableStateFlow(Connection(loadTyped() ?: load() ?: builtIn?.takeIf { it.isNotBlank() }))
+    private val _state = MutableStateFlow(Connection(loadTyped() ?: load() ?: builtIn?.takeIf { it.isNotBlank() }, typed = loadTyped()))
     val state: StateFlow<Connection> = _state.asStateFlow()
     val address: String? get() = _state.value.address
 
@@ -62,7 +62,7 @@ class BackendLocator(
             }
             val port = address?.let { runCatching { URI(it).port }.getOrNull() }?.takeIf { it > 0 }
             discover(port)?.let { if (probe(it) == Reach.CONNECTED) return found(it) }
-            _state.update { if (unpaired != null) Connection(unpaired, Reach.NOT_PAIRED) else it.copy(reach = Reach.NOT_FOUND) }
+            _state.update { if (unpaired != null) Connection(unpaired, Reach.NOT_PAIRED, loadTyped()) else it.copy(reach = Reach.NOT_FOUND) }
         } finally {
             // Cancelled part way through: nothing was learned.
             _state.update { if (it.reach == Reach.LOOKING) it.copy(reach = Reach.UNKNOWN) else it }
@@ -72,7 +72,7 @@ class BackendLocator(
 
     private fun found(at: String) {
         if (at != load() && at != loadTyped()) save(at)
-        _state.value = Connection(at, Reach.CONNECTED)
+        _state.value = Connection(at, Reach.CONNECTED, loadTyped())
     }
 
     /** What the user typed. An empty box goes back to the address the app was built with. */
@@ -81,7 +81,7 @@ class BackendLocator(
         saveTyped(said)
         if (said == null) save(null)
         val next = said ?: builtIn?.takeIf { it.isNotBlank() }
-        _state.value = Connection(next)
+        _state.value = Connection(next, typed = said)
         return true
     }
 

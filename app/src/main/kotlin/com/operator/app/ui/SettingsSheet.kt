@@ -189,7 +189,9 @@ internal fun Address(connection: Connection, onSave: (String) -> Boolean) {
             else -> "Your computer is looked for by itself. If it isn't found, type the address it shows when Operator starts."
         },
     )
-    var typed by rememberSaveable(connection.address) { mutableStateOf(connection.address.orEmpty().removePrefix("http://")) }
+    val shown = (connection.typed ?: connection.address).orEmpty().removePrefix("http://")
+    if (connection.typed != null && connection.address != connection.typed) Words("Using ${connection.address?.removePrefix("http://")} for now.")
+    var typed by rememberSaveable(shown) { mutableStateOf(shown) }
     var wrong by rememberSaveable { mutableStateOf(false) }
     OutlinedTextField(
         value = typed,
@@ -200,5 +202,8 @@ internal fun Address(connection: Connection, onSave: (String) -> Boolean) {
         supportingText = if (wrong) { { Text("That doesn't look like an address.") } } else null,
         modifier = Modifier.fillMaxWidth().testTag("address-box"),
     )
-    TextButton(onClick = { wrong = !onSave(typed) }, modifier = Modifier.heightIn(min = 48.dp).testTag("address-save")) { Text("Save", color = OperatorColors.Amber) }
+    TextButton(onClick = { 
+        // One that was found is not one that was typed, just because Save was pressed.
+        wrong = !(connection.typed == null && typed == shown || onSave(typed))
+    }, modifier = Modifier.heightIn(min = 48.dp).testTag("address-save")) { Text("Save", color = OperatorColors.Amber) }
 }

@@ -132,6 +132,8 @@ class DecisionController(
     /** A question and whatever completed it are one. What the phone did for an earlier one is not this one's to replace (F-260). */
     private var chain = 0
     private var phoneHadChain = -1
+    /** What was said to and about memory lately, by the user and back to them. */
+    private val forUser = ArrayDeque<String>()
     private var nudgedAt = Long.MIN_VALUE / 2
 
     /** The reason code of the last thing Operator said that wants an answer. */
@@ -196,7 +198,8 @@ class DecisionController(
             return false
         }
         val (mode, wit, muted) = stateSupplier()
-        val window = transcript.entries()
+        // What the user had remembered is not handed to whoever speaks next without the name.
+        val window = transcript.entries().filter { e -> asked?.named != false || forUser.none { it in e.text || e.text.length > 3 && e.text in it } }
         answeringQuestion = question != null
         _state.update { it.copy(inFlight = true, answering = wanted, error = null) }
         lateinit var started: Job
@@ -222,11 +225,11 @@ class DecisionController(
                     sessionId = sessionId,
                     question = question,
                     // An unasked remark has no use for it, so it is not sent for one.
-                    conversation = if (wanted) transcript.conversation() else emptyList(),
+                    conversation = if (wanted) transcript.conversation(named = asked?.named != false) else emptyList(),
                     replyTo = asked?.replyTo,
                     named = asked?.named ?: true,
                     turn = asked?.turn,
-                ) } ?: DecideResponse(reasonCode = TOO_SLOW).also { if (wanted && question == null) cues.failed() }).let(::nudge)
+                ) } ?: DecideResponse(reasonCode = TOO_SLOW).also { if (wanted && question == null) cues.failed() }).let { nudge(it, byEar = asked?.byEar == true) }
                 // Two words already being said are finished.
                 if (begun) patience?.join() else patience?.cancelAndJoin()
                 if (question != null) awaitSpeechFree()
@@ -236,8 +239,9 @@ class DecisionController(
                 // The other voice belongs to a company, which has no business with the calendar.
                 val sayable = if (decision.reasonCode == PRIVATE && !saidHere) done(PhoneAnswer(NOT_ALOUD)) else decision
                 // It said "go ahead", or might have, and what came was not for it: the falling tone, rather than nothing.
-                if (asked?.byEar == true && decision.reasonCode == NOT_A_REPLY) cues.dismissed()
-                apply(if (question != null) sayable.orAdmission(question) else sayable, trigger, question, saidHere)
+                val notForUs = asked?.byEar == true && (decision.response.isNullOrBlank() || !decision.shouldSpeak) && decision.reasonCode !in FAILED
+                if (notForUs) cues.dismissed()
+                apply(if (question != null && !notForUs) sayable.orAdmission(question) else sayable, trigger, question, saidHere)
             } catch (e: CancellationException) {
                 // Only if nothing has taken over: the decision that replaced this one is in flight.
                 if (job === started) _state.update { it.copy(inFlight = false, answering = false) }
@@ -260,8 +264,10 @@ class DecisionController(
     }
 
     /** "Say my name first" is said once. The room saying more of the same is not told again each time. */
-    private fun nudge(decision: DecideResponse): DecideResponse {
+    private fun nudge(decision: DecideResponse, byEar: Boolean): DecideResponse {
         if (decision.response != LocalTools.NAME_FIRST) return decision
+        // They may well have said it, and it was not written down. Then it is said every time, and how to get past it.
+        if (byEar) return decision.copy(reasonCode = ON_PHONE, response = LocalTools.TOGETHER)
         val now = clock()
         if (now - nudgedAt < NUDGE_MILLIS) return DecideResponse(reasonCode = NOT_A_REPLY)
         nudgedAt = now
@@ -354,7 +360,12 @@ class DecisionController(
             val kept = if (looked) Looker.PLACEHOLDER else if (decision.reasonCode == PRIVATE) LocalTools.CALENDAR_PLACEHOLDER else text!!
             if (decision.expectsReply) { wantsAnswer = decision.reasonCode; onAsked() }
             transcript.add(kept, Speaker.OPERATOR)
-            if (question != null && decision.reasonCode != "MEMORY_FORGOTTEN") transcript.keepExchange(question, kept)
+            val memory = decision.reasonCode?.startsWith("MEMORY_") == true
+            if (memory) {
+                forUser += listOfNotNull(question, kept)
+                while (forUser.size > FOR_USER) forUser.removeFirst()
+            }
+            if (question != null && decision.reasonCode != "MEMORY_FORGOTTEN") transcript.keepExchange(question, kept, forUser = memory)
             if (decision.notice == null) return@launch
             // If this is lost the notice is only said again.
             try { backend.noticeHeard() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "Notice not acknowledged") }
@@ -393,6 +404,8 @@ class DecisionController(
 
     companion object {
         const val STILL_LOOKING = "Still looking."
+        private const val FOR_USER = 16
+        private val FAILED = setOf(TOO_SLOW, "MODEL_UNAVAILABLE", "UNREADABLE_DECISION", "MUTED", "MODE_OFF")
         private const val NUDGE_MILLIS = 60_000L
         const val ON_PHONE = "ON_PHONE"
         /** Said by the phone, and not to be sent, stored or said by anything else. */

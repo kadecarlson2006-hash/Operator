@@ -63,11 +63,14 @@ class BackendLocatorTest {
         alive[NEW] = Reach.CONNECTED
         answering = NEW
         locator.locate()
-        assertEquals("found at home in the meantime", NEW, locator.address)
+        assertEquals("found at home in the meantime, and the typed one still shown as typed", NEW to AWAY, locator.address to locator.state.value.typed)
         alive.clear(); answering = null
         alive[AWAY] = Reach.CONNECTED
         locator.locate()
-        assertEquals(Connection(AWAY, Reach.CONNECTED), locator.state.value)
+        assertEquals(Connection(AWAY, Reach.CONNECTED, AWAY), locator.state.value)
+        alive[NEW] = Reach.CONNECTED
+        locator.locate()
+        assertEquals("the typed one is tried first", AWAY, locator.address)
         assertEquals("and after a restart", AWAY, locator().address)
         locator.use("")
         assertEquals(listOf(null, null, OLD), listOf(typed, saved, locator.address))

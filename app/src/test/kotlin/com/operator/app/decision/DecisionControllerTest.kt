@@ -541,6 +541,42 @@ class DecisionControllerTest {
         assertEquals(1 to 0, own.size to paid.size)
         now = 61_000; heard()
         assertEquals(2, own.size)
+        // They may have said it. Then it is said every time, with the way round it.
+        repeat(2) { c.ask(com.operator.core.conversation.Turn.Question("set a timer", byEar = true)); advanceUntilIdle() }
+        assertEquals(List(2) { com.operator.app.tools.LocalTools.TOGETHER }, own.drop(2))
+    }
+
+    @Test
+    fun `a memory is not handed to whoever speaks next without the name`() = runTest {
+        val transcript = RollingTranscript()
+        var reason = "MEMORY_STORED"
+        val sent = mutableListOf<List<String>>()
+        val backend = object : OperatorBackend by SlowBackend(reply = { speaks.copy(response = "Saved: the gate code is 4412.", reasonCode = reason) }) {
+            override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean, turn: Long?): DecideResponse {
+                sent += transcript + conversation + recentComments
+                return speaks.copy(response = if (reason == "ANSWERED") "Yes." else "Saved: the gate code is 4412.", reasonCode = reason)
+            }
+        }
+        val c = DecisionController(backend, transcript, this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) })
+        transcript.add("Operator, remember that the gate code is 4412")
+        c.ask("remember that the gate code is 4412"); advanceUntilIdle()
+        reason = "ANSWERED"
+        c.ask(com.operator.core.conversation.Turn.Question("what was that", unnamed = true)); advanceUntilIdle()
+        assertTrue(sent.last().toString(), sent.last().none { "4412" in it })
+        c.ask("what was that"); advanceUntilIdle()
+        assertTrue("the user still has it", sent.last().any { "4412" in it })
+    }
+
+    @Test
+    fun `what the phone misheard and the computer has nothing to say to ends in a tone`() = runTest {
+        var tones = 0; val said = mutableListOf<String>()
+        val cues = object : Cues { override fun attention() = Unit; override fun working() = Unit; override fun failed() = Unit; override fun dismissed() { tones++ } }
+        val c = DecisionController(SlowBackend(reply = { DecideResponse(reasonCode = "NOT_ADDRESSED") }), RollingTranscript(), this, speak = { said += it; true },
+            stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) }, cues = cues)
+        c.ask(com.operator.core.conversation.Turn.Question("pass the salt", byEar = true)); advanceUntilIdle()
+        assertEquals(1 to 0, tones to said.size)
+        c.ask("pass the salt"); advanceUntilIdle()
+        assertEquals("somebody who used the name is told", 1 to 1, tones to said.size)
     }
 
     @Test

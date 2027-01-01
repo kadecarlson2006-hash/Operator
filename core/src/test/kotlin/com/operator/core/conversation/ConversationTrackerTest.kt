@@ -243,15 +243,44 @@ class ConversationTrackerTest {
     }
 
     @Test
+    fun `the word operator in what was heard is not the name being used`() {
+        fun promised(line: String) = ConversationTracker().let { t -> t.nameHeard(1_200); t to t.onHeard(line, 0, 2_500, named = true) }
+        assertEquals(Turn.Question("Remember that the code is 4412.", byEar = true), promised("I told the operator. Remember that the code is 4412.").second)
+        assertEquals(Turn.Question("remember that the operator code is 4412.", byEar = true), promised("Okay, remember that the operator code is 4412.").second)
+        assertEquals(Turn.Question("Look at that.", byEar = true), promised("Smooth operator. Look at that.").second)
+        listOf("Call the operator.", "I'm the operator.", "Smooth operator.").forEach {
+            assertEquals(Turn.Question("look at that", byEar = true), promised(it).first.onHeard("look at that", 3_500, 4_000), it)
+        }
+    }
+
+    @Test
+    fun `a mishearing makes what was sure last no longer`() {
+        ConversationTracker().let { t ->
+            assertEquals(Turn.Attention, t.onHeard("Hey Operator.", 0, 1_000))
+            t.nameHeard(6_000)
+            assertEquals(Turn.Question("set a timer", byEar = true), t.onHeard("set a timer", 11_000, 12_000))
+        }
+        ConversationTracker().let { t ->
+            t.invite(0); t.nameHeard(5_000); t.nameHeard(10_000)
+            assertEquals(Turn.Question("remember that", byEar = true), t.onHeard("remember that", 12_000, 13_000))
+        }
+        // In the middle of the question itself, it changes nothing.
+        ConversationTracker().let { t ->
+            t.onHeard("Hey Operator.", 0, 1_000); t.nameHeard(4_000)
+            assertEquals(Turn.Question("look up who wrote the opera Carmen"), t.onHeard("look up who wrote the opera Carmen", 2_500, 5_000, named = true))
+        }
+    }
+
+    @Test
     fun `a follow-up is for somebody else only when it is somebody it is said to`() {
         fun after(line: String, asked: Boolean = false) = ConversationTracker().apply { if (asked) expectReply(); onOperatorFinished(0) }.onHeard(line, 1_000, 2_000)
         listOf(
             "Dana, can you pass the salt?", "Dana can you pass the salt?", "Sarah! What time is it?", "What do you think, sarah?", "Hey Mike, what time is the game?",
-            "So, Dana, what did you think?", "Hey Siri, what time is it?", "Hey Google, what time is it?", "mom, where are my shoes?",
+            "So, Dana, what did you think?", "Hey Siri, what time is it?", "Hey Google, what time is it?", "mom, where are my shoes?", "What do you think Sarah?", "Mike I need to know, what time is it?", "Google, what's the weather?",
         ).forEach { assertEquals(Turn.Ambient, after(it), it) }
         listOf(
             "Seriously, what about tomorrow?", "Honestly, will it rain?", "Again, what was that?", "Good, and tomorrow?", "Denver, then?", "who wrote it, Melville?",
-            "what about the capital, Topeka?", "how about next month, April?", "And in denver, Colorado?", "Will it rain?", "Taylor Swift, when does she tour?", "what about Dana?",
+            "what about the capital, Topeka?", "how about next month, April?", "And in denver, Colorado?", "Will it rain?", "Taylor Swift, when does she tour?", "what about Dana?", "and John?", "Mom?", "who wrote it, Stephen?", "taylor swift, when does she tour?", "Peter the Great, when did he rule?", "Adam and Eve, who were they?", "Jack, how do I change a tire with one?", "Robin, what kind of bird is it?",
         ).forEach { assertEquals(Turn.Question(it, unnamed = true), after(it), it) }
         listOf("Salina, Kansas", "Denver, Colorado", "Paris, France").forEach { assertEquals(Turn.Question(it, unnamed = true, reply = true), after(it, asked = true), it) }
     }

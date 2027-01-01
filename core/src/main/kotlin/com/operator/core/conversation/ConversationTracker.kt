@@ -57,8 +57,8 @@ class ConversationTracker(
     /** When the phone heard the name and then a pause, and said "go ahead". */
     private var promisedAt = Long.MIN_VALUE
 
-    /** The floor was given on the phone's ear alone, and nothing written down has shown the name yet. */
-    private var earOnly = false
+    /** Until when the floor was given by somebody known to have asked for it. Past this only the phone's ear says so. */
+    private var sureUntil = Long.MIN_VALUE
     private var followUpUntil = Long.MIN_VALUE
     private var openQuestion: String? = null
     private var openUnnamed = false
@@ -92,19 +92,22 @@ class ConversationTracker(
 
         if (named && !WakeWord.isAddressed(text, name)) {
             // It was told to go ahead and did, whatever the name was written down as.
-            val written = name in words(text)
+            val sure = asking(startedAtMillis) && startedAtMillis <= sureUntil
+            // Only as it is said to somebody. "I told the operator" and "smooth operator" have the word in them too (F-310).
+            val written = CALLED.containsMatchIn(text.replace(name, CALLED_NAME, ignoreCase = true))
             if (promisedAt in startedAtMillis..endedAtMillis) {
-                if (written) earOnly = false
-                requestIn(text)?.let { return question(it, endedAtMillis, byEar = !written) }
+                if (written) sureUntil = attentionUntil
+                if (!sure) requestIn(text)?.let { return question(it, endedAtMillis, byEar = !written) }
             }
             when (val request = mangledAddress(text)) {
                 null -> Unit
                 "" -> {
+                    val before = sureUntil.takeIf { sure }
                     listenFrom(endedAtMillis)
-                    earOnly = !written
+                    if (!written) sureUntil = before ?: Long.MIN_VALUE
                     return Turn.Attention
                 }
-                else -> return question(request, endedAtMillis, byEar = !written)
+                else -> return question(request, endedAtMillis, byEar = !written && !sure)
             }
         }
 
@@ -115,7 +118,7 @@ class ConversationTracker(
         if (WakeWord.isAddressed(text, name)) return question(WakeWord.stripAddress(text, name), endedAtMillis)
 
         // Right after the name, anything at all is the question: they just asked for the floor.
-        if (asking(startedAtMillis)) return question(text, endedAtMillis, byEar = earOnly)
+        if (asking(startedAtMillis)) return question(text, endedAtMillis, byEar = startedAtMillis > sureUntil)
 
         val open = openQuestion
         if (open != null && startedAtMillis - openQuestionEndedAt <= continuationMillis) {
@@ -150,18 +153,22 @@ class ConversationTracker(
     /** The phone heard the name by itself and answered it, so the question is wanted whatever the transcript makes of the name. */
     @Synchronized
     fun nameHeard(atMillis: Long) {
-        // A tap a moment ago was not a mishearing.
-        val sure = asking(atMillis) && !earOnly
-        listenFrom(atMillis)
-        earOnly = !sure
-        invitedAt = atMillis
         promisedAt = atMillis
+        openQuestion = null
+        // A tap or the name a moment ago was no mishearing. This may be one, so it makes that last no longer.
+        if (asking(atMillis)) {
+            attentionUntil = atMillis + attentionMillis
+            return
+        }
+        listenFrom(atMillis)
+        sureUntil = Long.MIN_VALUE
+        invitedAt = atMillis
     }
 
     private fun listenFrom(atMillis: Long) {
         attentionUntil = atMillis + attentionMillis
+        sureUntil = attentionUntil
         invitedAt = Long.MIN_VALUE
-        earOnly = false
         openQuestion = null
     }
 
@@ -251,6 +258,10 @@ class ConversationTracker(
         private val GREETINGS = setOf("hey", "hi", "hello", "ok", "okay", "yo")
         private const val MANGLED_WORDS = 4
 
+        /** The name by itself, as somebody calls it and as it gets written down: "Hay operator", "the operator". Or that and a request. */
+        private const val CALLED_NAME = "operator"
+        private val CALLED = Regex("""^\W*(?:(?:hey|hi|hello|ok|okay|yo|hay|heya|ey|a|the)\W+)?$CALLED_NAME\W*$|^\W*(?:hay|heya|ey)\W+$CALLED_NAME,""", RegexOption.IGNORE_CASE)
+
         /**
          * What was asked, when the phone heard the name but the transcript wrote something else:
          * "Hey operate her, what's the weather". Empty when it was the name alone, null when this
@@ -293,12 +304,15 @@ class ConversationTracker(
             fun said(m: MatchResult) = m.value.lowercase()
             val opening = found.takeWhile { said(it) in GREETINGS || said(it) in CONNECTIVES }.size
             val first = found.getOrNull(opening) ?: return false
-            // "Taylor Swift, when does she tour?" is about somebody, and not to them.
-            val surname = found.getOrNull(opening + 1)?.let { it.value.first().isUpperCase() && text.substring(first.range.last + 1, it.range.first).isBlank() } ?: false
-            if (said(first) in People.NAMES && !surname) return true
-            if (said(first) == "google" && opening > 0) return true
-            val last = found.last()
-            return found.size > 1 && said(last) in People.NAMES && ',' in text.substring(found[found.size - 2].range.last + 1, last.range.first)
+            // "Mom?" by itself asks about her.
+            val next = found.getOrNull(opening + 1) ?: return false
+            val touching = text.substring(first.range.last + 1, next.range.first).isBlank()
+            // "Taylor Swift, when does she tour?" and "Adam and Eve" are about somebody, and not to them.
+            val about = touching && (next.value.first().isUpperCase() && next.value != "I" || said(next) in setOf("the", "and", "or") || text.getOrNull(next.range.last + 1) == ',')
+            if (said(first) in People.NAMES && !about) return true
+            if (said(first) == "google" && (opening > 0 || !touching)) return true
+            // "Who wrote it, Stephen?" is a guess. "What do you think, Dana?" is put to her.
+            return said(found.last()) in People.NAMES && found.any { said(it) == "you" }
         }
 
         fun isDismissal(text: String): Boolean =

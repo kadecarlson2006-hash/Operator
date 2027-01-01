@@ -85,6 +85,7 @@ class LocalTools(
     suspend fun answer(question: String, continues: Boolean = false, named: Boolean = true): String? = respond(question, continues, named)?.text
 
     private fun answerPlainly(question: String, continues: Boolean, named: Boolean): String? {
+        if (!named && LocalRequests.isMute(question)) return NAME_FIRST
         // "Remind me in ten minutes" ... "to call Dana" is one reminder.
         val asked = open?.takeIf { clock() <= openUntil }
         // Somebody else talking does not answer for the user, nor end the wait for their answer.
@@ -355,6 +356,7 @@ class LocalTools(
         private const val ABOUT_THEN_MILLIS = 30 * 60_000L
         private const val MOST_OF_A_TITLE = 80
         const val NAME_FIRST = "Say my name first, and I'll do that."
+        const val TOGETHER = "Say Operator and the request together, and I'll do that."
         const val WITH_NAME = "Say my name with that."
         const val STILL_SET = "That's still set. To cancel it, say my name first."
         private val FORGET_THAT = Regex("""(?:please )?(?:forget|delete|erase) (?:that|this|(?:the|that) last one)(?: please)?""")

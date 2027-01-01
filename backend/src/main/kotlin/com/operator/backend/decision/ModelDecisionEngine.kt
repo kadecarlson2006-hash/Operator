@@ -17,7 +17,6 @@ import com.operator.backend.memory.MemoryRetrievalEngine
 import com.operator.backend.memory.RetrievalResult
 import com.operator.backend.memory.RetrievalTrigger
 import com.operator.backend.weather.Places
-import com.operator.backend.weather.Town
 import com.operator.backend.weather.WeatherQuestion
 import com.operator.backend.weather.WeatherReport
 import com.operator.backend.weather.WeatherService
@@ -367,7 +366,12 @@ class ModelDecisionEngine(
             ))
         }
 
-        val reviewed = policy.review(parsed, request)
+        // Which town is not left to the model to mention: a wrong guess about the place has to be heard.
+        val reviewed = policy.review(parsed, request).let { r ->
+            val said = r.response
+            val town = report?.assumed?.takeIf { r.shouldSpeak && said != null && !said.contains(it, ignoreCase = true) }
+            if (town == null) r else r.copy(response = "In $town: $said")
+        }
         if (reviewed.shouldSpeak) policy.recordSpoken(clock())
 
         val outcome = DecisionOutcome(
@@ -500,11 +504,8 @@ class ModelDecisionEngine(
             ?: return ASK_WHICH
         val report = service.forecast(town, warningsAsked = WARNINGS.containsMatchIn(asked)) ?: return null
         // "At the lake of the ozarks", and home was assumed. Said out loud, a wrong guess costs one more question instead of an umbrella.
-        return if (where == null && WeatherQuestion.saysSomewhere(asked)) report.copy(text = report.text + "\n" + assumedHome(town)) else report
+        return if (where == null && WeatherQuestion.saysSomewhere(asked)) report.copy(text = report.text + "\n" + ASSUMED, assumed = town.name) else report
     }
-
-    private fun assumedHome(town: Town) =
-        "The user mentioned a place that was not recognised, so this is for their home town. Begin the answer with \"In ${town.name}:\" so that they can tell."
 
     /** The lines before the question that were put to Operator: by name, or because it answered them. */
     private fun askedBefore(lines: String): List<String> = lines.lines().let { all ->
@@ -727,6 +728,7 @@ class ModelDecisionEngine(
         /** A bystander must not be able to ask what the user has told Operator. */
         private const val NAME_FOR_MEMORY = "This was asked without your name, so you have not been shown anything the user told you to remember. If it needs that, say only that they should ask again with your name."
         const val WHICH_TOWN = "WHICH_TOWN"
+        private const val ASSUMED = "The user mentioned a place that was not recognised, so this is for their home town."
         private val ASK_WHICH = WeatherReport("", "")
         private const val TOWN_WANTED_MILLIS = 60_000L
         private const val SEARCH_NEEDS_MILLIS = 6_000L

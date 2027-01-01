@@ -224,10 +224,9 @@ class LookingUpTest {
     fun `when home is only assumed the town is said`(): Unit = runBlocking {
         suspend fun told(question: String, before: String = ""): Boolean {
             sent.clear()
-            engine(home = "Salina, Kansas") { speaks }.decide(ask(question, before))
-            return "Begin the answer with \\\"In Salina:\\\"" in sent.last()
+            return engine(home = "Salina, Kansas") { speaks }.decide(ask(question, before)).response!!.startsWith("In Salina: ")
         }
-        listOf("what's the weather at the lake of the ozarks", "will it rain at the state fair tomorrow", "what's the weather on the outer banks").forEach { assertTrue(told(it), it) }
-        listOf("what's the weather today", "will it rain on Friday", "how hot will it be at 5", "will it rain in the morning", "what's the weather in Salina", "what's the weather at home", "will it rain in an hour", "is it cold outside").forEach { assertFalse(told(it), it) }
+        listOf("what's the weather at the lake of the ozarks", "will it rain at the state fair tomorrow", "what's the weather on the outer banks", "will it rain at six flags", "what's the weather there", "what's the weather across the river").forEach { assertTrue(told(it), it) }
+        listOf("what's the weather today", "will it rain on Friday", "how hot will it be at 5", "will it rain in the morning", "what's the weather in Salina", "what's the weather at home", "will it rain in an hour", "is it cold outside", "will it rain on Christmas Day", "will it snow in December", "any rain in the forecast", "will it rain on us", "will it be windy at kickoff", "will it rain on the fourth of July").forEach { assertFalse(told(it), it) }
     }
 }

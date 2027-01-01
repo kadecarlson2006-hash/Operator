@@ -13,6 +13,29 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## Round 16, parts 1 and 2
+
+- **F-310 (blocker):** the name counts as written down only when the clip is the name by itself, with a greeting or an article. "I told the operator. Remember...", "smooth operator. Look
+  at that." and "I'm the operator." stay by ear. What is sure ends when it would have ended; a hit inside it makes what follows by ear, not sure. Memory exchanges, and the lines they came
+  from, are left out of what is sent with an un-named question. Refused by ear, the way round it is said every time: "Say Operator and the request together, and I'll do that.", for mute as well.
+  Unit tests for each, and exchanges through both halves.
+  - Not done as suggested: conversation still goes with un-named questions, without the memory exchanges, because "what about tomorrow?" means nothing without it. Known rest: the answer to
+    a named "what's the garage code?" is an ordinary exchange and stays in it. It was said aloud seconds before the window in which anybody can ask again.
+- **F-280 (blocker, reopened):** an unasked remark needs a session, asked again after the pause, so Stop within it ends it. A phone-voiced line being got ready when Stop is pressed is dropped.
+  The end of speech opens no follow-up window without a session. New device test: a remark is waiting, Stop, five seconds, and the computer was asked nothing.
+  The gate is on unasked remarks and not in `speak`: the button for a remark and the Ask box work without a session, on purpose. A reminder cut by Stop stays on the notification. Swiping the
+  app away leaves the session on, on purpose: the notification says so and has Stop.
+- **F-300:** writing something down no longer clears "taken", so no false rising tone; a tap while taken plays the falling tone and reopens nothing; the tile says "Mic in use" or "Can't hear";
+  what was said until then is sent, and the room is not learned again. Left: the words for the microphone switch, and the log of zeros. Exact zeros on the phone's own microphone are not taken as
+  "taken": the emulator and a muted switch give them too, and the second is the HW question.
+- **F-271:** when in doubt the line is kept: one-word questions, "Peter the Great", "Adam and Eve", a surname in small letters, and a closing name without "you" stay. Roger, Tyler, Eugene,
+  Jack and Robin are off the list. "What do you think Sarah?", "Mike I need to know" and "Google, ..." are for somebody else. Left: "Dr. Patel", "Dude", "Kids".
+- **F-220:** "In Salina:" is put there in code when the answer does not name the town. Holidays, months, ordinals, "us", "the forecast", "kickoff" are no places; "six flags", "there" and "across the
+  river" are.
+- **Un-heard name, by-ear line with nothing to say to it:** the falling tone instead of "I don't have an answer".
+- **F-291:** Settings shows what was typed, with "Using ... for now" when another is in use, and Save without a change types nothing. "Tried first" is pinned.
+- **/look:** the phone's words now name the likely cause.
+
 ## F-261, F-250, F-231: conversation, the microphone really in use, permission
 
 - **F-261, done:** "Start with my name" is said once a session, then only the question. An answer not understood is asked for again once, and the question stays open until it lapses, also when

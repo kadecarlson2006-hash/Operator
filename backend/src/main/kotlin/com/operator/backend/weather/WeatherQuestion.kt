@@ -53,11 +53,13 @@ object WeatherQuestion {
     }
 
     /** "At the lake", "on maui": a place of some kind, as opposed to "on Friday" or "in the morning". Broad, because all it costs is hearing the town's name. */
-    fun saysSomewhere(question: String): Boolean = SOMEWHERE.containsMatchIn(question.lowercase())
+    fun saysSomewhere(question: String): Boolean = question.lowercase().let { SOMEWHERE.containsMatchIn(it) || THERE.containsMatchIn(it) }
 
     private val SOMEWHERE = Regex(
-        """\b(at|on|in|near|around|by|over|up|down)\s+(?!(?:the |this |my |an |a )?(?:\d|one\b|two\b|three\b|four\b|five\b|six\b|seven\b|eight\b|nine\b|ten\b|eleven\b|twelve\b|few\b|couple\b|half\b|next\b|last\b|later\b|now\b|noon|midnight|night|evening|morning|afternoon|moment|hours?\b|minutes?\b|days?\b|week|month|mon|tues|wednes|thurs|fri|satur|sun\b|sunday|today|tonight|tomorrow|all\b|time\b|home\b|house\b|here\b|degrees|celsius|fahrenheit|average)|and\b|or\b)[a-z]""",
+        """\b(at|on|in|near|around|by|over|up|down)\s+(?!(?:the |this |my |an |a )?(?:\d|one\b|two\b|three\b|four\b|five\b|six\b(?! flags)|seven\b|eight\b|nine\b|ten\b|eleven\b|twelve\b|few\b|couple\b|half\b|next\b|last\b|later\b|now\b|noon|midnight|night|evening|morning|afternoon|moment|hours?\b|minutes?\b|days?\b|week|month|mon|tues|wednes|thurs|fri|satur|sun\b|sunday|today|tonight|tomorrow|all\b|time\b|home\b|house\b|here\b|degrees|celsius|fahrenheit|average|us\b|me\b|it\b|bit\b|lunch|dinner|breakfast|supper|work\b|school\b|bed|dawn|dusk|sunrise|sunset|forecast|general|case\b|kick-?off|game day|halftime|christmas|thanksgiving|easter|halloween|new year|valentine|labor day|memorial day|independence day|mother\'?s day|father\'?s day|january|february|march\b|april|may\b|june|july|august|september|october|november|december|spring\b(?! [a-z])|summer|fall\b|autumn|winter|first\b|second\b|third\b|fourth\b|fifth\b|sixth\b|seventh\b|eighth\b|ninth\b|tenth\b|\w+teenth\b|twent|thirt|weather\b|much\b|like\b)|and\b|or\b)[a-z]""",
     )
+
+    private val THERE = Regex("""\b(?:weather|rain(?:ing)?|snow(?:ing)?|hot|cold|warm|windy)(?: like)? there\b|\bacross the \w""")
 
     fun asksWhen(question: String): Boolean = WHEN.containsMatchIn(question.lowercase())
 }

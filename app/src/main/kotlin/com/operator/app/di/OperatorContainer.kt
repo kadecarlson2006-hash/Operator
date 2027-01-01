@@ -322,6 +322,8 @@ class OperatorContainer(app: Application) {
 
     /** Something is wrong, and the user has asked for another try. */
     fun retry() {
+        // Opening it again does not get it back from another app. That it is still gone is all there is to say.
+        if (listen.state.value.status == ListenStatus.TAKEN) return cues.muted()
         microphonePermission.refresh()
         audioRouteMonitor.refresh()
         lookAgain()
@@ -451,14 +453,17 @@ class OperatorContainer(app: Application) {
     /** What the phone did by itself is confirmed by itself. */
     private suspend fun sayOnPhone(text: String): Boolean {
         if (silenced()) return false
+        val during = glassesAudio.session.value
         phoneVoice.prepare(listOf(text))
         withTimeoutOrNull(CONFIRMATION_WAIT_MILLIS + text.length * RECORDING_MILLIS_A_LETTER) { while (phoneVoice.line(text) == null) delay(50) }
         if (phoneVoice.line(text) == null) return false
+        // Stop was pressed while it was being got ready.
+        if (during && !glassesAudio.session.value) { phoneVoice.drop(text); return false }
         // Not the answer, so nothing that waits for one is told.
         if (text == DecisionController.STILL_LOOKING) return cues.sayNow(text)
         conversation.onAnswering()
         firstWord(ResponseTimes.Kind.PHONE)
-        return cues.sayNow(text).also { phoneVoice.drop(text); if (it && text != LocalTools.NAME_FIRST && text != DROPPED_BY_CALL) conversation.onOperatorFinished(System.currentTimeMillis()) }
+        return cues.sayNow(text).also { phoneVoice.drop(text); if (it && text != LocalTools.NAME_FIRST && text != LocalTools.TOGETHER && text != DROPPED_BY_CALL) conversation.onOperatorFinished(System.currentTimeMillis()) }
     }
 
     /** Until whoever is talking stops, and what they said has come back as words. */
@@ -513,7 +518,8 @@ class OperatorContainer(app: Application) {
         transcript = transcript,
         scope = appScope,
         decide = { trigger -> surelyWorn() && decision.request(trigger = trigger) },
-        audioAllowed = { !silenced() && stateManager.current.isProcessing },
+        // Asked again when the pause after a remark is over: Stop may have been pressed in it, and then there is nothing left to stop it with.
+        audioAllowed = { glassesAudio.session.value && !silenced() && stateManager.current.isProcessing },
         conversation = conversation,
         ask = { question -> if (isMute(question)) { stateManager.emergencyMute(); true } else decision.ask(question) },
         onAddressed = { turn ->
@@ -690,7 +696,7 @@ class OperatorContainer(app: Application) {
             var wasBusy = false
             speech.state.collect { now ->
                 if (wasBusy && !now.busy) {
-                    conversation.onOperatorFinished(System.currentTimeMillis())
+                    if (glassesAudio.session.value) conversation.onOperatorFinished(System.currentTimeMillis())
                     if (now.phase == SpeechPhase.ERROR) now.failure?.let(cues::failed) ?: cues.failed()
                 }
                 if (now.phase == SpeechPhase.PLAYING) decision.state.value.let {

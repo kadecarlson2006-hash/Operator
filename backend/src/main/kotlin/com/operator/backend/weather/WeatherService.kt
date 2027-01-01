@@ -33,7 +33,12 @@ import kotlinx.serialization.json.doubleOrNull
 import org.slf4j.LoggerFactory
 
 /** A forecast ready to be put in front of the model. [place] is empty when there was no town to ask about. */
-data class WeatherReport(val place: String, val text: String)
+data class WeatherReport(
+    val place: String,
+    val text: String,
+    /** The town it is for, when that was assumed. */
+    val assumed: String? = null,
+)
 
 /**
  * The official US forecast, asked for directly (ADR-058).
