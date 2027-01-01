@@ -94,7 +94,7 @@ internal fun HomeScreen(now: Now, level: () -> Float, last: DecisionState, still
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 GlassesChip(now.glasses, Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(12.dp))
-                if (now.inSession) MuteButton(now.muted, actions.onToggleMute)
+                if (now.inSession && now.face != Face.ON_CALL) MuteButton(now.muted, actions.onToggleMute)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 16.dp)) {
                 Orb(now, level, still, onTap = { actions.tap(now) }, onLongPress = actions.onStopListening, size = orb)
@@ -106,7 +106,7 @@ internal fun HomeScreen(now: Now, level: () -> Float, last: DecisionState, still
             }
         }
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(min = BOTTOM), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            if (now.inSession) Quiet("Stop", "stop", actions.onStopListening)
+            if (now.inSession) Quiet("Stop listening", "stop", actions.onStopListening)
             Quiet("Settings", "settings", actions.onOpenSettings)
         }
     }

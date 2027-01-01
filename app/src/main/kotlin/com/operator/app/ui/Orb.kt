@@ -65,14 +65,14 @@ internal fun Orb(now: Now, level: () -> Float, still: Boolean, onTap: () -> Unit
     val color by animateColorAsState(
         when (face) {
             Face.ASLEEP -> OperatorColors.AmberDim.copy(alpha = 0.55f)
-            Face.MUTED -> Grey
+            Face.MUTED, Face.ON_CALL -> Grey
             else -> OperatorColors.Amber
         },
         tween(if (still) 0 else CHANGE_MILLIS, easing = Ease), label = "color",
     )
     val core by animateFloatAsState(
         when (face) {
-            Face.ASLEEP, Face.MUTED -> 0.50f
+            Face.ASLEEP, Face.MUTED, Face.ON_CALL -> 0.50f
             Face.HEARD -> 0.44f
             Face.SPEAKING -> 0.62f
             else -> 0.54f
@@ -113,7 +113,7 @@ internal fun Orb(now: Now, level: () -> Float, still: Boolean, onTap: () -> Unit
             val whole = this.size.minDimension / 2
             val swell = when (face) { Face.LISTENING -> wave * 0.03f; Face.SPEAKING -> wave * 0.10f; else -> 0f }
             val inner = whole * (core + swell)
-            val glow = when (face) { Face.ASLEEP, Face.MUTED -> 0.10f; Face.HEARD -> 0.55f; Face.SPEAKING -> 0.45f; else -> 0.28f }
+            val glow = when (face) { Face.ASLEEP, Face.MUTED, Face.ON_CALL -> 0.10f; Face.HEARD -> 0.55f; Face.SPEAKING -> 0.45f; else -> 0.28f }
             drawCircle(Brush.radialGradient(listOf(color.copy(alpha = glow), Color.Transparent), radius = whole), whole)
             drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = if (face == Face.HEARD) 0.9f else 0.55f)), radius = inner), inner)
             when (face) {
@@ -129,6 +129,11 @@ internal fun Orb(now: Now, level: () -> Float, still: Boolean, onTap: () -> Unit
                     val wide = inner * 0.13f
                     val x = center.x + (i - BARS.size / 2) * wide * 2.1f
                     drawRoundRect(OperatorColors.Background, Offset(x - wide / 2, center.y - height / 2), Size(wide, height), CornerRadius(wide / 2))
+                }
+                // Paused, and not by the user.
+                Face.ON_CALL -> listOf(-1, 1).forEach { side ->
+                    val wide = inner * 0.2f
+                    drawRoundRect(OperatorColors.Background, Offset(center.x + side * wide - wide / 2, center.y - inner * 0.4f), Size(wide, inner * 0.8f), CornerRadius(wide / 3))
                 }
                 Face.TROUBLE -> drawCircle(OperatorColors.Amber, whole * 0.86f, style = Stroke(whole * 0.05f))
                 else -> Unit

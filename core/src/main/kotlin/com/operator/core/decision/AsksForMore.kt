@@ -5,8 +5,8 @@ object AsksForMore {
     /** Nothing but a wish to hear more of what was just said. */
     private val GO_ON = Regex(
         """(?:(?:ok|okay|yes|yeah|please|and|so|well|no)[, ]+)*(?:(?:can|could|would) you (?:please )?)?""" +
-            """(?:(?:tell me|give me|say) (?:some |a (?:bit|little) )?more(?: details?)?(?: (?:about|on) (?:that|this|it|them|him|her))?|more(?: details?)?|go on|go ahead|keep going|carry on|continue|elaborate|expand on that|""" +
-            """(?:and )?then(?: what)?|what else|anything else|why|why(?: is| was)? that|how come|(?:give me |tell me )?the (?:long|full) (?:version|story|answer)|in (?:more )?detail)(?:[, ]+(?:please|then))?""",
+            """(?:(?:tell me|give me|say) (?:some |a (?:bit|little) )?more(?: details?)?(?: (?:about|on) (?:that|this|it|them|him|her))?|more(?: details?)?|go on|keep going|continue|elaborate|expand on that|""" +
+            """and then(?: what)?|then what|what else|anything else|why|why(?: is| was)? that|how come|(?:give me |tell me )?the (?:long|full) (?:version|story|answer)|in (?:more )?detail)(?:[, ]+(?:please|then))?""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -17,7 +17,9 @@ object AsksForMore {
         RegexOption.IGNORE_CASE,
     )
 
-    fun goesOn(text: String): Boolean = GO_ON.matches(text.trim { !it.isLetterOrDigit() })
+    fun goesOn(text: String): Boolean = text.trim { !it.isLetterOrDigit() }.let { GO_ON.matches(it) && !ENOUGH.containsMatchIn(it) }
+
+    private val ENOUGH = Regex("""\bno more\b""", RegexOption.IGNORE_CASE)
 
     fun judge(question: String): Boolean = goesOn(question) || LONG.containsMatchIn(question)
 

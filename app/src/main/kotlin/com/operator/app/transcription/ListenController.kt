@@ -72,6 +72,8 @@ data class ListenState(
     /** Things said that were not for Operator, and so were never sent. */
     val keptOnPhone: Int = 0,
     val route: String? = null,
+    /** Whether the microphone in use is a headset's, once Android says. */
+    val throughHeadset: Boolean? = null,
     val error: String? = null,
 )
 
@@ -241,6 +243,7 @@ class ListenController(
                             discardedAsNoise = segmenter.discardedAsNoise,
                             error = if (it.status == ListenStatus.RECONNECTING) null else it.error,
                             route = microphone.actualRoute?.summary ?: it.route,
+                            throughHeadset = microphone.actualRoute?.usesCommunicationLink,
                             status = when {
                                 it.status == ListenStatus.TRANSCRIBING -> it.status
                                 detector.calibrating -> ListenStatus.CALIBRATING

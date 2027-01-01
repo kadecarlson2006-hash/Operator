@@ -33,14 +33,15 @@ object SpeakableText {
 
     private val BELOW_ZERO = Regex("""(?<![\w.])[-−](?=\d+(?:\.\d+)?\s?°)""")
     private val ONE_DEGREE = Regex("""(?<![\d.,])1\s?°""")
-    private val DEGREES = Regex("""\s?°\s?([FC])?(?![A-Za-z])""")
-    private val WARMING = Regex("""(°\s?[FC]?)\s?[-–—]\s?(?=[-−]?\d)""")
+    private val DEGREES = Regex("""\s?°(?:\s?([FC]))?(?![A-Za-z])""")
+    private val WARMING = Regex("""(°\s?[FC]?)(?:[-–—](?=[-−]?\d)|\s?[-–—]\s?(?=[-−]?\d+(?:\.\d+)?\s?°))""")
     private val DEGREE_RANGE = Regex("""(?<![\w.,-])(\d+)\s?[-–—]\s?(?=\d+\s?°)""")
 
     private const val NUMBER = """(?:\d{1,3}(?:,\d{3})+|\d+)"""
     private const val SCALES = """(?:\s?(hundred|thousand|million|billion|trillion|[KMB])\b)?"""
     private val MONEY = Regex("""([$€£])($NUMBER)?(?:\.(\d\d)(?!\d)|(\.\d+))?$SCALES(-(?=[A-Za-z])| (?=(?:bill|gift|coupon|fee|fine|ticket|tip)s?\b))?""", RegexOption.IGNORE_CASE)
-    private val PRICE_RANGE = Regex("""([$€£])($NUMBER)(\.\d+)?$SCALES\s?[-–—]\s?(\1)?(?=($NUMBER)(?:\.\d+)?)(?!\d+-\d)""", RegexOption.IGNORE_CASE)
+    /** With spaces round it a dash is a range only between two prices: "$3.19 - 10 cents less" is not one. */
+    private val PRICE_RANGE = Regex("""([$€£])($NUMBER)(\.\d+)?$SCALES(?:\s?[-–—]\s?\1|[-–—])(?=($NUMBER)(\.\d+)?$SCALES)(?!\d+-\d)""", RegexOption.IGNORE_CASE)
     private val CENTS = Regex("""(?<![\d.])(\d+)\s?¢""")
     private val UNITS = mapOf("$" to listOf("dollar", "dollars", "cent", "cents"), "€" to listOf("euro", "euros", "cent", "cents"), "£" to listOf("pound", "pounds", "penny", "pence"))
     private val SCALE = mapOf("k" to "thousand", "m" to "million", "b" to "billion")
@@ -72,16 +73,16 @@ object SpeakableText {
             scale.isNotEmpty() && cents.isNotEmpty() -> "${whole.ifEmpty { "0" }}.$cents$scaled $unit$before"
             small == 0 -> "${whole.ifEmpty { "0" }}$part$scaled $unit$before"
             whole.isEmpty() || whole == "0" -> "$small ${if (small == 1) coin else coins}$before"
-            else -> "$whole $unit and $small ${if (small == 1) coin else coins}$before"
+            else -> "$whole $unit and $small ${if (small == 1 || before.isNotEmpty() && coins == "cents") coin else coins}$before"
         }
     }
 
     /** "$5-$10" is "5 to 10 dollars", and "$500-$1 million" is not "500 to 1 million". */
     private fun prices(found: MatchResult): String {
-        val (sign, low, part, scale, _, high) = found.destructured
+        val (sign, low, part, scale, high, highPart, highScale) = found.destructured
         fun number(text: String) = text.replace(",", "").toDouble()
-        val shared = part.isEmpty() && scale.isEmpty() && number(low) < number(high)
-        return if (shared) "$low to $sign" else found.value.substringBeforeLast(sign.takeIf { found.groupValues[5].isNotEmpty() } ?: "\u0000").trimEnd(' ', '-', '–', '—') + " to $sign"
+        val shared = scale.isEmpty() && (part.isEmpty() || highScale.isNotEmpty()) && number(low + part) < number(high + highPart)
+        return if (shared) "$low$part to $sign" else "$sign$low$part${if (scale.isEmpty()) "" else " $scale"} to $sign"
     }
 
     /** A voice reads "79°F" and "$5" in its own way, or not at all. */
@@ -90,13 +91,13 @@ object SpeakableText {
         .replace(DEGREE_RANGE, "$1 to ")
         .replace(BELOW_ZERO, "minus ")
         .replace(ONE_DEGREE, "1 degree°")
-        .replace(Regex("""(?<=1 degree)°\s?([FC])?(?![A-Za-z])""")) { if (it.groupValues[1] == "C") " Celsius" else "" }
+        .replace(Regex("""(?<=1 degree)°(?:\s?([FC]))?(?![A-Za-z])""")) { if (it.groupValues[1] == "C") " Celsius" else "" }
         .replace(DEGREES) { if (it.groupValues[1] == "C") " degrees Celsius" else " degrees" }
         .replace(PRICE_RANGE, ::prices)
         .replace(MONEY, ::money)
         .replace(CENTS) { "${it.groupValues[1]} ${if (it.groupValues[1] == "1") "cent" else "cents"}" }
         .replace(Regex("""(?<=\d)\s?%"""), " percent")
-        .replace(Regex("""(percent|degrees)\s?[-–]\s?(?=\d)"""), "$1 to ")
+        .replace(Regex("""(percent|degrees)(?:[-–]|\s[-–]\s(?=[\d.]+ \1))(?=\d)"""), "$1 to ")
 
     fun clean(text: String): String {
         val cleaned = text

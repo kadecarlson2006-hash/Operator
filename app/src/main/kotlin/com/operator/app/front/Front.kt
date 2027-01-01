@@ -5,7 +5,7 @@ import com.operator.core.model.OperatorMode
 import com.operator.core.model.WitLevel
 
 /** What the orb shows. */
-enum class Face { ASLEEP, LISTENING, HEARD, THINKING, SPEAKING, MUTED, TROUBLE }
+enum class Face { ASLEEP, LISTENING, HEARD, THINKING, SPEAKING, MUTED, ON_CALL, TROUBLE }
 
 /** What a tap on the orb does in the state it is in. */
 enum class Tap(val label: String) { START("Start listening"), ASK("Ask without saying the name"), STOP("Stop speaking"), UNMUTE("Unmute"), RETRY("Try again"), USE_PHONE("Carry on with the phone"), CANCEL("Never mind"), NOTHING("") }
@@ -33,11 +33,14 @@ data class Now(
     val reach: Reach = Reach.CONNECTED,
     /** What is being listened and spoken through, by name. Null is the phone. */
     val glasses: String? = null,
+    /** Without glasses, what answers come out of when it is not the phone: earbuds, or a car. */
+    val playsThrough: String? = null,
 ) {
     val face: Face
         get() = when {
             !inSession -> Face.ASLEEP
-            muted || onCall -> Face.MUTED
+            muted -> Face.MUTED
+            onCall -> Face.ON_CALL
             glassesAway -> Face.TROUBLE
             speaking -> Face.SPEAKING
             answering -> Face.THINKING
@@ -65,7 +68,8 @@ data class Now(
                 reach == Reach.NOT_PAIRED || reach == Reach.NOT_FOUND -> trouble!!
                 else -> "Tap to start"
             }
-            Face.MUTED -> if (muted) "Muted" else "On a call. I'll be back after it."
+            Face.MUTED -> "Muted"
+            Face.ON_CALL -> "On a call. I'll be back after it."
             Face.SPEAKING -> "Tap to stop"
             Face.THINKING -> "Thinking…"
             Face.HEARD -> "Listening…"
@@ -73,7 +77,7 @@ data class Now(
             Face.LISTENING -> when {
                 settling -> "One moment…"
                 reach == Reach.LOOKING || reach == Reach.UNKNOWN -> "Looking for your computer…"
-                glasses == null -> "Using the phone. Answers are out loud."
+                glasses == null -> playsThrough?.let { "Using the phone. Answers play through $it." } ?: "Using the phone. Answers are out loud."
                 else -> "Say “Hey Operator”"
             }
         }
@@ -84,7 +88,8 @@ data class Now(
             Face.LISTENING -> Tap.ASK
             Face.TROUBLE -> if (glassesAway) Tap.USE_PHONE else Tap.RETRY
             Face.SPEAKING -> Tap.STOP
-            Face.MUTED -> if (muted) Tap.UNMUTE else Tap.NOTHING
+            Face.MUTED -> Tap.UNMUTE
+            Face.ON_CALL -> Tap.NOTHING
             Face.HEARD, Face.THINKING -> Tap.CANCEL
         }
 }

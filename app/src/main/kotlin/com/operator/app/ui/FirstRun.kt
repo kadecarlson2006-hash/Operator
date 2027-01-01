@@ -64,6 +64,9 @@ internal fun FirstRun(
             answered -> "You're all set"
             lost -> "Find your computer"
             !now.inSession -> "Tap the circle to start"
+            now.face == Face.MUTED -> "Operator is muted"
+            now.face == Face.ON_CALL -> "You're on a call"
+            now.face == Face.TROUBLE -> "Operator can't hear you yet"
             else -> "Say “Hey Operator, can you hear me?”"
         }
     }
@@ -83,7 +86,7 @@ internal fun FirstRun(
     // Before the last step the orb only shows how far along things are.
     val shown = when (step) {
         Step.MICROPHONE -> Now()
-        Step.GLASSES -> if (now.glasses != null) Now(inSession = true, glasses = now.glasses) else Now()
+        Step.GLASSES -> Now(glasses = now.glasses)
         Step.SAY_IT -> now
     }
     Column(Modifier.fillMaxSize().background(OperatorColors.Background).safeDrawingPadding()) {
@@ -92,7 +95,8 @@ internal fun FirstRun(
             val orb = minOf(maxWidth * 0.6f, maxHeight * 0.38f, 260.dp)
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = tall).padding(24.dp),
-                verticalArrangement = Arrangement.SpaceEvenly,
+                // The dots and the orb stay where they are from step to step; only the words change.
+                verticalArrangement = Arrangement.spacedBy(28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(Modifier.clearAndSetSemantics { contentDescription = "Step ${step.ordinal + 1} of ${Step.entries.size}" }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -109,7 +113,7 @@ internal fun FirstRun(
                 if (lost) Column(Modifier.fillMaxWidth()) { Address(connection, onSetAddress) }
             }
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp).heightIn(min = 112.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp).heightIn(min = 140.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
             when (step) {
                 Step.MICROPHONE -> if (now.microphoneBlocked) Main("Open phone settings", actions.onPhoneSettings) else Main("Allow", actions.onAllow)
                 Step.GLASSES -> if (now.glasses != null) Main("Next", actions.onNext) else {
@@ -118,7 +122,10 @@ internal fun FirstRun(
                 }
                 Step.SAY_IT -> if (answered) Main("Done", actions.onDone) else {
                     if (lost) Main("Try again", home.onRetry)
-                    Second("Skip", actions.onDone)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        if (now.inSession) Second("Stop listening", home.onStopListening, tag = "stop")
+                        Second("Skip", actions.onDone)
+                    }
                 }
             }
         }
@@ -130,5 +137,5 @@ private fun Main(label: String, onClick: () -> Unit) =
     Button(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("main")) { Text(label, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center) }
 
 @Composable
-private fun Second(label: String, onClick: () -> Unit) =
-    TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp).testTag("second")) { Text(label, style = MaterialTheme.typography.bodyLarge, color = OperatorColors.CreamDim) }
+private fun Second(label: String, onClick: () -> Unit, tag: String = "second") =
+    TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp).testTag(tag)) { Text(label, style = MaterialTheme.typography.bodyLarge, color = OperatorColors.CreamDim) }

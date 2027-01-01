@@ -69,6 +69,10 @@ class ScreensTest {
     @Test fun trouble() = home("home-trouble", on.copy(reach = Reach.NOT_FOUND))
     @Test fun glassesAway() = home("home-glasses-away", on.copy(glasses = null, glassesAway = true))
     @Test fun onThePhone() = home("home-phone", on.copy(glasses = null))
+    @Test fun noMicrophone() = home("home-no-microphone", on.copy(microphoneTrouble = true))
+    @Test fun notPaired() = home("home-not-paired", on.copy(reach = Reach.NOT_PAIRED))
+    @Test fun throughACar() = home("home-other-speaker", on.copy(glasses = null, playsThrough = "My Car"))
+    @Test @Config(qualifiers = "w320dp-h568dp-mdpi") fun smallPhone() = home("home-small", on, last = said)
     @Test fun onACall() = home("home-call", on.copy(onCall = true))
     @Test fun largeText() = home("home-large-text", on.copy(glasses = null), last = said, fontScale = 2f)
 
@@ -82,6 +86,8 @@ class ScreensTest {
     @Test fun firstGlasses() = step("first-2-glasses", Step.GLASSES, Now())
     @Test fun firstGlassesOn() = step("first-2-connected", Step.GLASSES, Now(glasses = "Ray-Ban Meta"))
     @Test fun firstSayIt() = step("first-3-say-it", Step.SAY_IT, on)
+    @Test fun firstNotHeard() = step("first-3-not-heard", Step.SAY_IT, on.copy(reconnecting = true))
+    @Test fun firstSayItLarge() = step("first-3-large-text", Step.SAY_IT, on, fontScale = 2f)
     @Test fun firstLost() = step("first-3-lost", Step.SAY_IT, on.copy(reach = Reach.NOT_FOUND))
     @Test fun firstLarge() = step("first-2-large-text", Step.GLASSES, Now(), fontScale = 2f)
     @Test fun firstAnswered() = step("first-3-answered", Step.SAY_IT, on, answered = true)
@@ -96,6 +102,10 @@ class ScreensTest {
     @Test fun settingsPrivacy() = settings("settings-privacy", "Privacy")
     @Test fun settingsVoice() = settings("settings-voice", "Voice")
     @Test fun settingsMemory() = settings("settings-memory", "Memory", SettingsState(memories = MemoryList(listOf(SavedMemory("1", "The spare key is under the blue pot.")))))
+    @Test fun settingsNoMemories() = settings("settings-memory-empty", "Memory", SettingsState(memories = MemoryList(emptyList())))
+    @Test fun settingsMemoryLost() = settings("settings-memory-failed", "Memory", SettingsState(memories = MemoryList(error = "Can't reach your computer.")))
+    @Test fun settingsPersonality() = settings("settings-personality", "Personality")
+    @Test fun settingsNotConnected() = settings("settings-not-connected", "Connection", SettingsState(connection = Connection(null, Reach.NOT_FOUND)))
     @Test fun settingsConnection() = settings("settings-connection", "Connection")
     @Test fun settingsLargeText() = settings("settings-large-text", "How talkative", fontScale = 2f)
 
@@ -128,6 +138,13 @@ class ScreensTest {
         assertEquals("WRONG", verdict)
         last.value = said.copy(reasonCode = com.operator.app.decision.Looker.LOOKED, decisions = 2)
         compose.onNodeWithTag("bad").assertDoesNotExist()
+    }
+
+    @Test
+    fun `during a call there is nothing to mute`() {
+        show { HomeScreen(on.copy(onCall = true), { 0f }, DecisionState(), still = true, actions = HomeActions()) }
+        compose.onNodeWithTag("mute").assertDoesNotExist()
+        compose.onNodeWithTag("stop").assertExists()
     }
 
     @Test

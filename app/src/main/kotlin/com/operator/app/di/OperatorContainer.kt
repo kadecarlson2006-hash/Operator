@@ -71,6 +71,9 @@ import com.operator.core.transcription.RollingTranscript
 import com.operator.core.tools.LocalRequest
 import com.operator.core.transcription.Speaker
 import com.operator.app.audio.GlassesAway
+import com.operator.core.audio.AudioRoute
+import com.operator.app.audio.Telling
+import com.operator.app.audio.Pausing
 import com.operator.app.reach.HeadsetButton
 import com.operator.core.tools.LocalRequests
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -179,6 +182,9 @@ class OperatorContainer(app: Application) {
     /** Whether what Operator says is heard by the user alone. */
     private fun worn(): Boolean = audioSelection().output?.usesCommunicationLink == true
 
+    /** [worn], and the microphone in use does not say otherwise. Android may give the phone's when the glasses' link fails. */
+    private fun surelyWorn(): Boolean = worn() && !listen.state.value.let { it.listening && it.throughHeadset == false }
+
     /** Milestone 6: the phone's only route to the models; credentials stay on the backend. */
     val backendClient: OperatorBackendClient =
         OperatorBackendClient({ locator.address }, { BuildConfig.OPERATOR_ACCESS_TOKEN }, onUnreachable = { lookAgain() })
@@ -280,6 +286,8 @@ class OperatorContainer(app: Application) {
     /** "I'm asking now": a tap in place of the name. */
     fun askNow() {
         if (silenced() || !glassesAudio.session.value) return
+        // Nothing would be heard, so nothing may say "go ahead".
+        if (listen.state.value.status.let { it == ListenStatus.ERROR || it == ListenStatus.RECONNECTING }) return retry()
         val talking = talking()
         if (talking) stopTalking()
         conversation.invite(System.currentTimeMillis())
@@ -347,7 +355,7 @@ class OperatorContainer(app: Application) {
     private val nameGate = NameGate(nameSpotter, hearsEverything = ::volunteering, attentive = conversation::attentive)
 
     /** Nothing unasked is said out loud to a room, so the room is not sent for it either. */
-    private fun volunteering(): Boolean = ambient.enabled && worn()
+    private fun volunteering(): Boolean = ambient.enabled && surelyWorn()
 
     /** Milestone 8: open microphone, gated by voice-activity detection before anything is sent. */
     private val continuousMicrophone = ContinuousMicrophone(app, audioRouteMonitor, communicationLink)
@@ -396,22 +404,20 @@ class OperatorContainer(app: Application) {
     /** Shown always and said where only the wearer hears it. True when it reached them in either way. */
     private suspend fun tell(reminder: Reminder): Boolean {
         val line = reminder.line
-        val worn = worn()
         // One kept to be said later does not sound, or ring, a second time.
         val before = reminder in alreadyShown
         val shown = before || reminderNotifier.show(reminder)
         if (shown) alreadyShown += reminder
         val rang = shown && reminder.kind == LocalRequest.Kind.ALARM
         if (rang && !before) appScope.launch { delay(ReminderNotifier.RING_MILLIS); reminderNotifier.settle(reminder) }
-        // Shown now, and said when the call is over. An alarm that rang has done what it is for.
-        if (calls.active.value) return rang
-        if (stateManager.current.muted) {
+        when (Telling.of(calls.active.value, stateManager.current.muted, glassesAway.value, worn())) {
+            // Said when that is over. An alarm that rang has done what it is for.
+            Telling.LATER -> return rang
             // Not a word while muted, but a timer that says nothing at all is a broken one. It is said at unmute.
-            cues.attention()
-            return rang
+            Telling.TONE_NOW -> { cues.attention(); return rang }
+            Telling.SHOW -> return shown
+            Telling.SAY -> Unit
         }
-        // A room has no business hearing it from the phone's own speaker.
-        if (!worn) return shown
         speechFree()
         if (shown && !before) delay(NOTIFICATION_SOUND_MILLIS)
         // The app may have been started for this, and the words are then still being recorded.
@@ -483,7 +489,7 @@ class OperatorContainer(app: Application) {
     val ambient = AmbientDecider(
         transcript = transcript,
         scope = appScope,
-        decide = { trigger -> worn() && decision.request(trigger = trigger) },
+        decide = { trigger -> surelyWorn() && decision.request(trigger = trigger) },
         audioAllowed = { !silenced() && stateManager.current.isProcessing },
         conversation = conversation,
         ask = { question -> if (isMute(question)) { stateManager.emergencyMute(); true } else decision.ask(question) },
@@ -513,17 +519,22 @@ class OperatorContainer(app: Application) {
 
     /** Whether Operator may hear and speak. Followed here, not on the screen, which may not exist. */
     private fun onAudioAllowed(allowed: Boolean) {
-        if (allowed) {
-            glassesAudio.unmute()
-            reminders.check()
-            if (droppedByCall) appScope.launch { delay(ROUTE_SETTLE_MILLIS); sayOnPhone(DROPPED_BY_CALL) }
-            droppedByCall = false
-            if (volunteeringBeforeMute) ambient.setEnabled(true)
-            volunteeringBeforeMute = false
-            return
-        }
-        loopback.cancel()
-        glassesAudio.mute()
+        if (allowed) pausing.go()
+        else pausing.stop(onlyGlasses = glassesAway.value && !stateManager.current.muted && stateManager.current.isProcessing && !calls.active.value)
+    }
+
+    private val pausing = Pausing(appScope, quiet = { loopback.cancel(); glassesAudio.mute() }, forget = ::forgetExchange, resume = ::hearAgain)
+
+    private fun hearAgain() {
+        glassesAudio.unmute()
+        reminders.check()
+        if (droppedByCall) appScope.launch { delay(ROUTE_SETTLE_MILLIS); sayOnPhone(DROPPED_BY_CALL) }
+        droppedByCall = false
+        if (volunteeringBeforeMute) ambient.setEnabled(true)
+        volunteeringBeforeMute = false
+    }
+
+    private fun forgetExchange() {
         // Forget what was already heard: keeping it would feed prompts the conversation the user
         // just muted.
         transcript.clear()
@@ -605,7 +616,7 @@ class OperatorContainer(app: Application) {
         stateManager.state.map { it.mode }.distinctUntilChanged().drop(1).onEach { settings.mode = it }.launchIn(appScope)
         combine(glassesAudio.session, calls.active) { on, onCall -> on && !onCall }.distinctUntilChanged().onEach(headsetButton::hold).launchIn(appScope)
         stateManager.state.map { it.muted }.distinctUntilChanged().drop(1)
-            .onEach { if (glassesAudio.session.value && !calls.active.value) { if (it) cues.muted() else cues.unmuted() } }.launchIn(appScope)
+            .onEach { if (glassesAudio.session.value && !calls.active.value) { if (it) cues.muted() else if (!glassesAway.value) cues.unmuted() } }.launchIn(appScope)
         calls.active.drop(1).onEach { if (glassesAudio.session.value && !stateManager.current.muted && !glassesAway.value) { if (it) cues.muted() else cues.unmuted() } }.launchIn(appScope)
         voice.map { it.phase == SpeechPhase.PLAYING }.distinctUntilChanged().onEach(headsetButton::show).launchIn(appScope)
         // One that ended in a tone instead of words is still a wait, and the next question is not it.
@@ -659,8 +670,15 @@ class OperatorContainer(app: Application) {
             glasses.initialize()
         }
         // At once, so that an answer on its way does not come out of the phone.
-        combine(glassesAudio.session, audioRouteMonitor.routes, loopback.state) { on, _, audio -> on to (worn() || audio.selection != RouteSelection.Default) }
-            .distinctUntilChanged().onEach { (on, worn) -> wearing.update(on, worn) }.launchIn(appScope)
+        combine(glassesAudio.session, audioRouteMonitor.routes, loopback.state) { on, routes, audio -> Triple(on, routes, audio.selection) }
+            .distinctUntilChanged().onEach { (on, routes, chosen) ->
+                fun name(route: AudioRoute) = "${route.kind}:${route.address ?: route.name}"
+                val outputs = routes.outputs.map(::name).toSet()
+                wearing.update(
+                    on, audioSelection().output?.takeIf { it.usesCommunicationLink }?.let(::name), otherChosen = chosen != RouteSelection.Default,
+                    present = routes.inputs.map(::name).filter { it in outputs }.toSet(),
+                )
+            }.launchIn(appScope)
         glassesAway.debounce(ROUTE_SETTLE_MILLIS).distinctUntilChanged().drop(1)
             .onEach { away -> if (glassesAudio.session.value && !stateManager.current.muted && !calls.active.value) { if (away) cues.muted() else cues.unmuted() } }.launchIn(appScope)
         combine(stateManager.state, calls.active, glassesAway) { state, onCall, away -> !state.muted && state.isProcessing && !onCall && !away }

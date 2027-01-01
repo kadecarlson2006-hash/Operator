@@ -1,6 +1,7 @@
 package com.operator.app.audio
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -10,6 +11,7 @@ import android.os.Looper
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.operator.core.audio.AudioRoute
+import com.operator.core.audio.AudioRouteKind
 import com.operator.core.diagnostics.RouteEventLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +28,8 @@ data class AudioRoutes(
     /** `AudioManager.getMode()` as a label (NORMAL, IN_COMMUNICATION, …). */
     val audioMode: String = "NORMAL",
     val supportsCommunicationDeviceApi: Boolean = false,
+    /** Where Android would play an answer that is not sent to a headset by name, when it is not the phone itself. */
+    val playsThrough: AudioRoute? = null,
 ) {
     val bluetoothInputs: List<AudioRoute> get() = inputs.filter { it.isBluetooth }
     val bluetoothOutputs: List<AudioRoute> get() = outputs.filter { it.isBluetooth }
@@ -97,7 +101,11 @@ class AudioRouteMonitor(
         val active = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             audioManager.communicationDevice?.let(AudioRouteMapper::toRoute)
         } else null
+        val media = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            audioManager.getAudioDevicesForAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()).map(AudioRouteMapper::toRoute)
+        } else emptyList()
         _routes.value = AudioRoutes(
+            playsThrough = media.firstOrNull { it.kind != AudioRouteKind.BUILTIN_SPEAKER && it.kind != AudioRouteKind.BUILTIN_EARPIECE && it.kind != AudioRouteKind.UNKNOWN },
             inputs = inputs,
             outputs = outputs,
             communicationDevices = commDevices,

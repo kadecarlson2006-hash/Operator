@@ -205,7 +205,7 @@ class ConversationTracker(
     companion object {
         private val DISMISSALS = setOf(
             "never mind", "nevermind", "stop", "cancel", "forget it", "forget about it", "that's all", "thats all",
-            "thank you", "thanks", "no thanks", "stop talking", "stop it", "cancel that", "stop that", "nothing", "be quiet", "quiet", "shut up", "go away",
+            "thank you", "thanks", "no thanks", "no more", "no more thanks", "that's enough", "stop talking", "stop it", "cancel that", "stop that", "nothing", "be quiet", "quiet", "shut up", "go away",
         )
 
         private val TAKING_BACK = setOf("never mind", "nevermind", "cancel", "cancel that", "forget it")

@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.operator.app.R
@@ -121,7 +122,7 @@ internal fun SettingsContent(state: SettingsState, actions: SettingsActions, sti
                 Words(text)
             }
         }
-        section("Memory", state.memories.items?.size?.let { if (it == 0) "Nothing yet" else if (it == 1) "One thing" else "$it things" }.orEmpty()) { Memories(state.memories, actions) }
+        section("Memory", state.memories.items?.size?.let { if (it == 0) "Nothing yet" else if (it == 1) "One thing" else "$it things" } ?: if (state.memories.error != null) "Can't be read now" else "Looking…") { Memories(state.memories, actions) }
         section("Connection", if (state.connection.reach == Reach.CONNECTED) "Connected" else "Not connected") {
             Words(state.glasses?.let { "Listening and speaking through $it." } ?: "No glasses in use, so Operator listens and answers through the phone. Connect them in the Meta AI app, as you would for music.")
             state.glassesSteps.forEach { step ->
@@ -195,7 +196,7 @@ internal fun Address(connection: Connection, onSave: (String) -> Boolean) {
         onValueChange = { typed = it; wrong = false },
         singleLine = true,
         isError = wrong,
-        label = { Text("Your computer's address") },
+        label = { Text("Your computer's address", fontFamily = FontFamily.SansSerif) },
         supportingText = if (wrong) { { Text("That doesn't look like an address.") } } else null,
         modifier = Modifier.fillMaxWidth().testTag("address-box"),
     )

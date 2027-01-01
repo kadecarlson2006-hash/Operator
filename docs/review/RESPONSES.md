@@ -13,6 +13,32 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## Round 14, part 2
+
+**F-250**
+- The chip, and everything that is said unasked, now go by the microphone Android reports as well as the one asked for. If the glasses' link fails and the phone's microphone is used,
+  the glasses are not named and nothing is volunteered.
+- With no glasses, the words name what answers will play through when that is not the phone ("Answers play through My Car"). This asks Android where media goes now
+  (`getAudioDevicesForAttributes`, Android 13 and later). HW: whether it is right for your car and earbuds. What the player reports afterwards is not used.
+- The voice and the microphone stop at once; the conversation is forgotten 700 ms later, and not at all if the glasses are back by then. The screen does say "Glasses disconnected" for
+  that moment, and an answer that was being spoken stays cut.
+- Picking another route in Diagnostics, or going back to the default, is no longer losing the glasses. Losing a headset that was picked there still is.
+- A timer due while waiting for the glasses is shown, and said when they are back.
+- No rising tone on unmuting while waiting. The tile reads "Tap to use phone". The step-3 title follows the orb.
+- Tests: the 700 ms (`Pausing`), when a timer is said (`Telling`) and choosing against losing (`GlassesAway`). **Still open:** they test the rules and not the container, so cutting the wiring
+  there would still pass.
+
+**Speech wording:** your six examples are in `SpeakableTextTest`. A dash with spaces round it is a range only between two prices, or two temperatures. "No more" and "that's enough" are
+dismissals; "go ahead", "carry on" and a bare "then" no longer ask for the long answer.
+
+**F-231:** Stop on step 3 of the first run; the button reads "Stop listening"; asking while the microphone is in trouble tries it again and does not chime. Left: a permanently
+refused permission needs two taps.
+
+**F-232:** (1) dots and orb pinned, (3) a call has its own face and no Mute button, (4) the address label, (6) the Memory row says "Looking…" or "Can't be read now", (7) step 2 no longer
+shows the listening orb. Left: (2) choosing a voice, (5) the line below the fold at 200 %.
+
+**F-233:** ten more pictures: microphone trouble, not paired, another speaker, a 320 dp phone, step 3 not heard and at 200 %, Memory empty and failed, Personality, not connected.
+
 ## Round 14, part 1: F-220
 
 - **A name in the town table wins over the word lists**, in any case: "in high point", "winter park", "national city". "High", "low" and "outlook" right after "in"
