@@ -1,10 +1,21 @@
 # Review findings
 
-Reviewed up to: 4ede81d (weather at 475e924 and dc807ea to 4975ec0 are being checked)
+Reviewed up to: 4975ec0 (weather at 475e924 is still being checked)
 Verdict: CHANGES NEEDED
 Round: 15
 
-Open: 3 BLOCKER, 35 MAJOR, 13 MINOR. Verified: 77. Plus the build requirements in Part 2.
+Open: 4 BLOCKER, 36 MAJOR, 13 MINOR. Verified: 77. Plus the build requirements in Part 2.
+
+## Round 15, part 2 (dc807ea, 626763f, 4975ec0): a stalled microphone, away from home
+
+- The stalled-microphone fix is sound and run. **F-290 (blocker):** the other way a microphone
+  dies, another app taking it, is still silent, and Android reports it in a callback the app
+  already has.
+- **F-291:** the Tailscale proposal would not hold as written: the app overwrites a typed
+  address, and a release build refuses plain HTTP. That second point is true of the home address
+  too.
+- The permission change costs one more tap than before on the common path.
+- **Open blockers: F-260, F-270, F-280, F-290.**
 
 ## Round 15, part 1 (7ffe87b, 4ede81d): the real sound route, the 700 ms, the pictures
 
@@ -2603,6 +2614,7 @@ pictures. Nothing was built or run; on-device behaviour is inference and marked 
 
 ### F-231 [MAJOR] Controls that strand, mislead or surprise
 - Status: OPEN
+- Round 15 (4975ec0): the permission change: a microphone refused for good is recognised only when Android answers in under 400 ms. (a) The second "Don't allow" makes it permanent, but the user took longer than 400 ms, so "Allow" is still shown and it takes a third tap: one more than before this change. (b) On a phone that takes 400 ms or more to answer without a dialog, "Allow" does nothing on every tap; the old fallback was deleted. (c) The microphone, Bluetooth and notifications are asked together, so with the microphone refused and the Bluetooth question dismissed each time, the user sees a Bluetooth question on the microphone step without end. The exact test is the rationale flag going from true before the request to false after it with no grant; use that, keep the clock as a second way, and ask for the microphone alone first. The rule's test pins the threshold only between 61 and 1,999 ms and passes with the rationale check removed.
 - Round 14 (6160378): fixed: the caption keeps its minute by the clock and survives a silent decision; a tap while thinking means never mind. Wrong: the Diagnostics warning is inverted. In a release build it is shown before any touch, the first touch hides it and does nothing, the second opens Diagnostics. Two quick taps on the orb now mean ask, then never mind. The emulator test lost its only check that an orb tap reaches "asking".
 - Round 14 (4ce4247): fixed: a visible Stop that ends the session and the service; opening the app no longer opens the microphone (only the "Tap to start again" notification resumes); the orb retries in trouble; the words follow the microphone and the computer; a reason under "Hear it"; light status icons. Left at this commit: first-run step 3 has no Stop; tile, widget and headset key in microphone trouble still chime and show "Listening..." for 8 s; a permanently refused permission needs two taps before the settings link shows, and two dismissals still read as blocked; while speaking, the words say "Tap to stop" (the voice) beside a button "Stop" (the session): call it "Stop listening". The caption minute and Diagnostics are answered in 85a78b6, being checked.
 - Commit: ede8a4b   File: app/.../ui/HomeScreen.kt:86-158; app/.../front/Front.kt:52-74; app/.../MainActivity.kt:49,121-138;
@@ -2791,6 +2803,7 @@ exported, and the tile is bound by the system only.
 
 ### F-242 [MAJOR] The log test (R-52) covers one class
 - Status: OPEN
+- Round 15 (4975ec0): the question for `/look` is now in a header, encoded the same way at both ends, under the size limit, and not logged. Left: a missing or garbled header, or an older phone, gets a confident answer to "What is in front of me?" with status 200; answer 400 instead, and test both. Plus the three unguarded log sites above.
 - Round 14 (dd43267): much better. A real server over HTTP, 23 requests, providers that answer and providers that quote the request; provider messages are reduced to an allow-list of words before logging; five more failure modes I added (5xx page, timeout, garbage, bare string, oversized body) logged no marker; the wrong token is not logged; the `/look` address is logged as a path only. Left: restoring the raw message is caught at 7 of 11 sites; not caught, and each would leak: the "asking the fallback" line (`ModelDecisionEngine.kt:415`), the error page logging `cause.message` (`Application.kt:286`; a database "Failing row contains" carries memory text), and `MemoryVoice.kt:67`. The phone test drives the controller and the tools only. Anything shaped like a model name passes the filter ("dana/biopsy2"), and useful codes are lost (`quota_exceeded`, request ids). `/decide` accepts a 2.8 MB question.
 - Commit: ede8a4b   File: backend/src/test/.../decision/NothingSaidIsLoggedTest.kt; backend/.../ai/ProviderError.kt:18-26;
   app/.../decision/DecisionController.kt:310
@@ -2842,6 +2855,7 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-250 [MAJOR] What the screen says about the sound is the plan, not the fact; and the pause has rough edges
 - Status: OPEN
+- Round 15 (4975ec0): 626763f is a real fix (after Android had once given the phone's microphone, every later open kept "not through the headset" until the first frame: nothing unasked, and the chip not naming glasses that were on). It is pinned only by the emulator test. `GlassesPauseTest` does run the wiring in the whole app, but its pretended glasses can never open a microphone (the session sits in "reconnecting"), it asserts flags and not sound, neither chime nor the notification text is asserted, and it sleeps fixed times around the 700 ms. The seam it uses, `AudioRouteMonitor.pretend`, ships in the release source set; nothing outside the process can reach it, but it belongs in the test or debug source set.
 - Round 15 (4ede81d): fixed and run: a dropout under 700 ms keeps the conversation (back at 300, 699, 700 ms: no forgetting; 701: forgotten; five flaps: never; no stale reset reaches a new session); choosing a route in Diagnostics is not losing the glasses; a timer due while waiting is shown and said on return; no rising tone on unmuting while waiting; the tile reads "Tap to use phone"; "Answers play through My Car." Left (all read; the platform half is HW):
   1. The reported microphone is read once per capture run. If Android moves the recording to the phone's microphone mid-capture without an error (another app takes the link), the chip still names the glasses and unasked remarks are still allowed until the next run. Add a routing-changed listener on the recorder.
   2. The check is skipped whenever the microphone is closed (`listening && ...`). In the phone-microphone fallback, each time Operator speaks the chip flips back to "Ray-Ban Meta" and the tail captured just before is judged as if the glasses were on, so with "Sometimes" on it is uploaded. Keep the last reported value until a later run reports otherwise.
@@ -3009,6 +3023,69 @@ transcription calls cost money: get the owner's yes first.
 - Suggested fix: when the session ends, stop both voices and abandon the question, in the one
   place the session flag goes false; `cues.stop()` whenever audio is disallowed; stay deaf 300 ms
   after a cut; a test through the service's Stop action that nothing is speaking afterwards.
+
+
+### AD. Round 15, part 2 (dc807ea, 626763f, 4975ec0): a stalled microphone, and away from home
+
+### F-290 [BLOCKER] Another app takes the microphone and Operator goes deaf with the screen saying "listening"
+- Status: OPEN
+- Commit: 4975ec0   File: app/.../audio/CallMonitor.kt:28-43; app/.../audio/Frames.kt; app/.../transcription/ListenController.kt
+- What goes wrong (read; which apps do it on this phone is HW): the user starts a voice recorder,
+  records a video, or an assistant app takes the microphone. Since Android 10 the system then
+  hands Operator zeros. Data keeps flowing, so the new 3 s stall rule never fires; the detector
+  hears a quiet room; the status stays "listening" for as long as it lasts. Only a call app is
+  caught. The reply names this as still open; it is the commonest way for the R-51 promise
+  ("never silently dead") to fail, and the Meta AI app taking the glasses' microphone is the
+  likeliest case of all.
+  The system reports exactly this: `AudioRecordingConfiguration.isClientSilenced()`, through the
+  recording callback `CallMonitor` already registers. It is used nowhere.
+- What was fixed here, and run: the read no longer blocks; three seconds without data is an
+  error and the microphone is reopened without recalibrating; a microphone that ever worked is
+  retried without end, one that never did ends in an error after about 22 s (it used to hang in
+  "learning the room" for good); partial reads are assembled into whole frames.
+- Suggested fix: in the recording callback, find Operator's own session and publish
+  `silenced`; treat it as a lost microphone: the trouble face with "Another app is using the
+  microphone", the muted tone once, and reopen when it clears. As a backstop, two seconds of
+  frames that are exactly zero count the same.
+- Smaller, same code: the loop polls every 5 ms, about 190 to 290 wake-ups a second for as long
+  as Operator listens, where the blocking read made 50 (battery is HW; 15 ms passes every test);
+  error codes from the recorder, the clock reset after a slow consumer, and cancellation while
+  data flows are untested (7 of 20 one-line changes pass; a busy-spin would hang CI instead of
+  failing). If the glasses' link is slow to give its first data, each attempt now fails at 3 s
+  where the old read would have waited (HW). A short sound in the second after start can still
+  block the main thread until the name model has loaded (`spares` waits for it).
+
+### F-291 [MAJOR] Away from home (R-50c): the tunnel as proposed would not "just work"
+- Status: OPEN
+- Commit: 4975ec0   File: docs/DECISIONS.md (ADR-070, proposed); app/.../backend/BackendLocator.kt;
+  app/src/debug/AndroidManifest.xml:10; app/src/main/AndroidManifest.xml
+- ADR-070 proposes Tailscale on the phone and the computer, the computer's 100.x address typed
+  once, "nothing in the app or the backend changes". Against the code (read):
+  - **The typed address is overwritten.** When a probe of it fails once (tunnel off, key
+    expired, a cold tunnel slower than the 2 s probe), discovery finds the home address on the
+    local network and saves it over the typed one. Away from home the phone then holds an
+    address that cannot work, and broadcast discovery does not cross a tunnel. One blip at home
+    is enough.
+  - **A release build refuses it.** The address is plain HTTP, and only the debug manifest
+    allows cleartext. This is already true of the home address today: **the owner can only be
+    running a debug build.** Say so in the handoff, or fix it.
+  - What the owner must do is more than "install something": an account, the app on both
+    machines, key expiry switched off on the computer (180 days by default, then it silently
+    drops out), Android's one VPN slot given to it and set always-on, the computer kept awake.
+  - When the tunnel is down the app says "Can't reach your computer" and nothing about the
+    tunnel.
+- What would meet R-50(c), in order of least for the owner to do:
+  1. Keep the tunnel, and make it hold: a typed address is kept apart and never overwritten
+     (typed, then discovered); HTTPS through the tunnel's own name (`tailscale serve`), no
+     cleartext exception; the app notices "VPN is off" and says so; a test for each.
+  2. Or a tunnel that needs nothing on the phone (an HTTPS name published from the computer).
+     The door is then public and the token is the only lock, so the token must be long and
+     rate-limited.
+  3. Or the backend on a small always-on host. Nothing at home to keep awake; speech then
+     passes through a rented machine.
+  This is the owner's choice and has been put to them. Until it is made and proved on mobile
+  data, R-50(c) is not met, and the first-run and trouble texts should say plainly that
+  Operator works on home Wi-Fi only.
 
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
@@ -3272,3 +3349,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 14 part 4, 6160378: F-270 (blocker) and F-271 opened; F-190, F-241, F-213, F-210, F-240, F-231 narrowed.
 - Round 14 part 5, dd43267: F-280 (blocker) opened; F-212, F-242, F-233 narrowed.
 - Round 15 part 1, 4ede81d: F-250, F-211, F-232 narrowed.
+- Round 15 part 2, 4975ec0: F-290 (blocker) and F-291 opened; F-231, F-242, F-250 annotated.
