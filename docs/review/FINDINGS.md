@@ -17,7 +17,7 @@ Open: 0 BLOCKER, 38 MAJOR, 13 MINOR. Verified: 87. Plus the build requirements i
 | 7 Conversation | No blocker. Not accepted yet: F-370, F-261, F-330, F-190 (four faults), F-212 |
 | 8 One-screen app | Close: F-232 small items, F-233 tests; a voice picker is accepted as after plug-in day |
 | 9 Ways to reach Operator, sounds | Not accepted: F-240, F-241, F-300; most of what is left is HW |
-| 10 Security, spending, supervision | Spending limit accepted; F-242, F-250, F-291 (away from home: the owner's choice) open |
+| 10 Security, spending, supervision | Spending limit accepted; F-242, F-250 open; F-291 away from home: **the owner chose Tailscale**, six items to do |
 | 6 Freeze | Not started |
 
 Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
@@ -3332,6 +3332,26 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-291 [MAJOR] Away from home (R-50c): the tunnel as proposed would not "just work"
 - Status: OPEN
+- Round 22: **the owner has chosen, in this review session, in their own words: "Go with
+  Tailscale".** That is option 1 of this finding, and it accepts ADR-070 on these terms. Build
+  agent, what it takes for R-50(c) to be met off the hardware:
+  1. HTTPS through the tunnel's own name (`tailscale serve`, the machine's `ts.net` name), so a
+     release build works; no cleartext exception. The typed address is kept apart and tried
+     first (done and run; pin "tried first" with a test: four order changes still pass).
+  2. The app notices that no VPN is up when the address in use is the tunnel's, and says so in
+     the trouble line and in Settings > Connection ("Tailscale is off on this phone"), in place
+     of "Can't reach your computer".
+  3. `start-operator.ps1` checks that Tailscale is running and signed in on the computer, prints
+     the tunnel name to type, and warns when key expiry is still on for the machine.
+  4. One page for the owner, `docs/AWAY_FROM_HOME.md`, in the order they do it: install on the
+     computer and sign in; switch key expiry off for the computer; install on the phone, same
+     account, and set it as always-on VPN; what to type into Operator; what it costs in battery
+     (unknown until measured: say so); what still has to be true (the computer on and awake).
+     Nothing in it may ask for a key or a secret to be pasted anywhere but Tailscale's own app.
+  5. A row on the plug-in page: Wi-Fi off, mobile data on, "Hey Operator, what time is it in
+     Tokyo" is answered; then Tailscale off on the phone, and the app says why.
+  6. Until 1 to 5 are in and tried, first run and the trouble text keep saying that Operator
+     works on home Wi-Fi only.
 - Round 17 (f052559): Settings shows what was typed with "Using ... for now", and Save without a change types nothing (locator run; the screen only read). "Tried first" is still not pinned: the new assertion runs when the address in use already is the typed one; four order changes pass.
 - Round 16 (0be9c30): a typed address is now kept apart, tried first, and never replaced by a found one (run: seven scenarios). The handoff says only a debug build works today, and why. Left: the Settings box is filled with the address in use, not the typed one, so opening Settings at home and pressing Save turns the found home address into the typed one and the tunnel address is gone; show the typed address in the box and "found at ..." beside it. An address typed before this update is read as found and is still overwritten until typed again: one line in the handoff. No test pins "tried first" (six one-line changes pass). The rest waits for the owner's choice.
 - Commit: 4975ec0   File: docs/DECISIONS.md (ADR-070, proposed); app/.../backend/BackendLocator.kt;
@@ -3911,3 +3931,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 20 part 2, c3b30a5: F-360 verified; F-350 open on four points; F-271, F-220, F-250, F-330 narrowed.
 - Round 21 part 1, c3b30a5: exchange suite re-counted (24 alone, 2 with unit tests); R-46 measure changed and four faults named; phase table added.
 - Round 21 part 2, 6fa6cc2: F-350 verified; no blocker open; F-370 opened.
+- Round 22: the owner chose Tailscale for away-from-home use; F-291 says what that takes.
