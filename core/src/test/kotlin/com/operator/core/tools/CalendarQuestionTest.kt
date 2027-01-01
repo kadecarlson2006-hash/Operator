@@ -1,8 +1,11 @@
 package com.operator.core.tools
 
+import com.operator.core.tools.CalendarQuestion.At
 import com.operator.core.tools.CalendarQuestion.Day
+import com.operator.core.tools.CalendarQuestion.Find
 import com.operator.core.tools.CalendarQuestion.Next
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -17,6 +20,10 @@ class CalendarQuestionTest {
         "what's on my calendar" to Day(thursday), "what's on my calendar today" to Day(thursday), "Read me my schedule for tomorrow, please." to Day(thursday.plusDays(1)),
         "do I have any meetings tomorrow" to Day(thursday.plusDays(1)), "do I have anything on tonight" to Day(thursday, evening = true), "am I free on Friday" to Day(thursday.plusDays(1)),
         "what do I have going on Saturday" to Day(thursday.plusDays(2)), "am I busy next Thursday" to Day(thursday.plusDays(7)), "what's my schedule next week" to CalendarQuestion.TooWide,
+        "do I have a meeting at 3" to At(thursday, LocalTime.of(15, 0)), "am I free at 2" to At(thursday, LocalTime.of(14, 0)), "am I free tomorrow at ten thirty" to At(thursday.plusDays(1), LocalTime.of(10, 30)),
+        "am I busy at 7 p.m. on Friday" to At(thursday.plusDays(1), LocalTime.of(19, 0)), "do I have anything tonight at 8" to At(thursday, LocalTime.of(20, 0)), "am I free at noon" to At(thursday, LocalTime.NOON),
+        "when is my dentist appointment" to Find(listOf("dentist")), "when's my doctor's appointment" to Find(listOf("doctor")), "what time is my meeting with Dr. Patel" to Find(listOf("patel")),
+        "what does tomorrow look like" to Day(thursday.plusDays(1)), "what does my day look like" to Day(thursday), "how's my day looking tomorrow" to Day(thursday.plusDays(1)),
     ).forEach { (said, want) -> assertEquals(want, parse(said), said) }
 
     @Test
@@ -24,6 +31,7 @@ class CalendarQuestionTest {
         listOf(
             "what's next", "who do the Chiefs play next", "when is the next Chiefs game", "what day is it tomorrow", "what's the weather tomorrow", "what's on TV tonight",
             "what is a calendar", "am I free to go", "what about tomorrow", "add a meeting to my calendar", "what happened today", "do I have time for lunch today",
+            "what's the schedule", "what is on the agenda", "what does a jet engine look like", "am I free at 99", "when is my birthday",
         ).forEach { assertNull(parse(it), it) }
         assertEquals(Day(thursday.plusDays(1)), CalendarQuestion.another("What about tomorrow?", thursday))
         assertEquals(Day(thursday.plusDays(1)), CalendarQuestion.another("Friday", thursday))

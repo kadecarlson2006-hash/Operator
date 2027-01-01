@@ -6,6 +6,7 @@ import com.operator.app.audio.SilentCues
 import com.operator.app.backend.DecideResponse
 import com.operator.app.backend.OperatorBackend
 import com.operator.app.tools.LocalTools
+import com.operator.app.tools.PhoneAnswer
 import com.operator.core.model.OperatorMode
 import com.operator.core.model.WitLevel
 import com.operator.core.decision.DecisionTrigger
@@ -69,8 +70,8 @@ data class DecisionState(
     /** The last one that was said, which a later decision to stay silent does not wipe. */
     val said: DecisionState? = null,
 ) {
-    /** Whether a verdict on [spoken] can be sent: what the camera saw is not to be stored. */
-    val judgeable: Boolean get() = spoken != null && reasonCode != Looker.LOOKED
+    /** Whether a verdict on [spoken] can be sent: what the camera saw and what is on the calendar are not to be stored. */
+    val judgeable: Boolean get() = spoken != null && reasonCode != Looker.LOOKED && reasonCode != DecisionController.PRIVATE
 }
 
 /**
@@ -97,9 +98,7 @@ class DecisionController(
     private val onAsked: () -> Unit = {},
     private val cues: Cues = SilentCues,
     /** Does what the phone can do by itself. Null means it is not one of those. */
-    private val onPhone: suspend (question: String, continues: Boolean, named: Boolean) -> String? = { _, _, _ -> null },
-    /** What to remember of what the phone said. */
-    private val toKeep: (String) -> String = { it },
+    private val onPhone: suspend (question: String, continues: Boolean, named: Boolean) -> PhoneAnswer? = { _, _, _ -> null },
     /** Says it in the phone's own voice, with no computer and nothing to pay. False when it could not. */
     private val sayOnPhone: suspend (String) -> Boolean = { false },
     /** Whether doing this changes something, so that the whole of it should be heard first. */
@@ -228,8 +227,10 @@ class DecisionController(
                 if (question != null) awaitSpeechFree()
                 // Nobody is talked over.
                 if (decision.shouldSpeak || question != null) awaitQuiet()
-                val saidHere = decision.reasonCode == ON_PHONE && sayOnPhone(decision.response.orEmpty())
-                apply(if (question != null) decision.orAdmission(question) else decision, trigger, question, saidHere)
+                val saidHere = (decision.reasonCode == ON_PHONE || decision.reasonCode == PRIVATE) && sayOnPhone(decision.response.orEmpty())
+                // The other voice belongs to a company, which has no business with the calendar.
+                val sayable = if (decision.reasonCode == PRIVATE && !saidHere) done(PhoneAnswer(NOT_ALOUD)) else decision
+                apply(if (question != null) sayable.orAdmission(question) else sayable, trigger, question, saidHere)
             } catch (e: CancellationException) {
                 // Only if nothing has taken over: the decision that replaced this one is in flight.
                 if (job === started) _state.update { it.copy(inFlight = false, answering = false) }
@@ -260,8 +261,8 @@ class DecisionController(
         return decision.copy(reasonCode = ON_PHONE)
     }
 
-    private fun done(said: String) =
-        DecideResponse(shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = ON_PHONE, response = said, confidence = 1f, relevance = 1f, expectsReply = said.endsWith("?"))
+    private fun done(said: PhoneAnswer) =
+        DecideResponse(shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = if (said.private) PRIVATE else ON_PHONE, response = said.text, confidence = 1f, relevance = 1f, expectsReply = !said.private && said.text.endsWith("?"))
 
     /** "When should I remind you?" followed by somebody else's remark. */
     private fun notMeant(asked: Asked): DecideResponse? =
@@ -305,7 +306,7 @@ class DecisionController(
         val current = _state.value.let { it.said ?: it }
         val comment = current.spoken?.takeIf { it.isNotBlank() } ?: return
         // A verdict is stored with the words it is about, and these are not to be stored.
-        if (current.feedbackSent != null || current.reasonCode == Looker.LOOKED) return
+        if (current.feedbackSent != null || !current.judgeable) return
 
         // Optimistic: the tap is acknowledged immediately, because the point of the buttons is
         // that reacting to Operator is cheap.
@@ -343,7 +344,7 @@ class DecisionController(
         if (actuallySpoke) scope.launch {
             // Nothing that was not heard is remembered as said.
             if (!saidHere && !audible()) return@launch _state.update { if (it.spoken == text) it.copy(spoken = null, said = null, error = "The voice failed.") else it }
-            val kept = if (looked) Looker.PLACEHOLDER else if (decision.reasonCode == ON_PHONE) toKeep(text!!) else text!!
+            val kept = if (looked) Looker.PLACEHOLDER else if (decision.reasonCode == PRIVATE) LocalTools.CALENDAR_PLACEHOLDER else text!!
             if (decision.expectsReply) { wantsAnswer = decision.reasonCode; onAsked() }
             transcript.add(kept, Speaker.OPERATOR)
             if (question != null && decision.reasonCode != "MEMORY_FORGOTTEN") transcript.keepExchange(question, kept)
@@ -387,6 +388,9 @@ class DecisionController(
         const val STILL_LOOKING = "Still looking."
         private const val NUDGE_MILLIS = 60_000L
         const val ON_PHONE = "ON_PHONE"
+        /** Said by the phone, and not to be sent, stored or said by anything else. */
+        const val PRIVATE = "ON_PHONE_PRIVATE"
+        const val NOT_ALOUD = "I can't read that out right now. It's in the calendar on your phone."
         const val TOO_SLOW = "TOO_SLOW"
         /** A little more than the backend allows itself, which has better words for it. */
         const val ANSWER_MILLIS = 16_500L

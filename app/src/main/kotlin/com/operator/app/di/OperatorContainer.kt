@@ -28,6 +28,7 @@ import com.operator.app.backend.AskOperatorController
 import com.operator.app.backend.OperatorBackendClient
 import com.operator.app.backend.SpeechController
 import com.operator.app.backend.SpeechPhase
+import com.operator.app.backend.SpeechState
 import com.operator.app.bluetooth.BluetoothStatusMonitor
 import com.operator.app.config.BuildConfigLoader
 import com.operator.app.decision.Looker
@@ -80,6 +81,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -91,6 +93,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -226,6 +229,17 @@ class OperatorContainer(app: Application) {
         app.getSystemService(AudioManager::class.java)?.getStreamVolume(if (voiceLink) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_MUSIC) == 0
     })
 
+    /** What is being said, in either voice. */
+    val voice: StateFlow<SpeechState> = combine(speech.state, cues.speaking) { paid, own -> if (own && !paid.busy) paid.copy(phase = SpeechPhase.PLAYING) else paid }
+        .stateIn(appScope, SharingStarted.Eagerly, SpeechState())
+
+    private fun talking() = speech.state.value.busy || cues.speaking.value
+
+    fun stopTalking() {
+        cues.stop()
+        glassesAudio.stopSpeaking()
+    }
+
     /** Whether what is heard is meant for Operator: the name, the pause after it, and follow-ups. */
     private val conversation = ConversationTracker()
 
@@ -245,7 +259,7 @@ class OperatorContainer(app: Application) {
         if (on) attention = appScope.launch {
             delay(ATTENTION_MILLIS)
             _attentive.value = false
-            if (promised && glassesAudio.session.value && !silenced() && !hearing() && !speech.state.value.busy) cues.dismissed()
+            if (promised && glassesAudio.session.value && !silenced() && !hearing() && !talking()) cues.dismissed()
         }
     }
 
@@ -259,15 +273,15 @@ class OperatorContainer(app: Application) {
         tick?.cancel()
         tick = appScope.launch {
             delay((askedAtMillis + TICK_MILLIS - System.currentTimeMillis()).coerceAtLeast(0))
-            if (decision.state.value.answering && !speech.state.value.busy && listen.state.value.status != ListenStatus.CAPTURING) cues.working()
+            if (decision.state.value.answering && !talking() && listen.state.value.status != ListenStatus.CAPTURING) cues.working()
         }
     }
 
     /** "I'm asking now": a tap in place of the name. */
     fun askNow() {
         if (silenced() || !glassesAudio.session.value) return
-        val talking = speech.state.value.busy
-        if (talking) glassesAudio.stopSpeaking()
+        val talking = talking()
+        if (talking) stopTalking()
         conversation.invite(System.currentTimeMillis())
         attend(true, promised = true)
         // Not over the end of its own voice.
@@ -310,7 +324,7 @@ class OperatorContainer(app: Application) {
             !glassesAudio.session.value -> return false
             stateManager.current.muted -> stateManager.unmute()
             glassesAway.value -> carryOnWithPhone()
-            speech.state.value.busy -> glassesAudio.stopSpeaking()
+            talking() -> stopTalking()
             else -> askNow()
         }
         return true
@@ -409,7 +423,7 @@ class OperatorContainer(app: Application) {
     private suspend fun sayOnPhone(text: String): Boolean {
         if (silenced()) return false
         phoneVoice.prepare(listOf(text))
-        withTimeoutOrNull(CONFIRMATION_WAIT_MILLIS) { while (phoneVoice.line(text) == null) delay(50) }
+        withTimeoutOrNull(CONFIRMATION_WAIT_MILLIS + text.length * RECORDING_MILLIS_A_LETTER) { while (phoneVoice.line(text) == null) delay(50) }
         if (phoneVoice.line(text) == null) return false
         // Not the answer, so nothing that waits for one is told.
         if (text == DecisionController.STILL_LOOKING) return cues.sayNow(text)
@@ -423,7 +437,7 @@ class OperatorContainer(app: Application) {
         withTimeoutOrNull(TALKER_WAIT_MILLIS) { listen.state.first { it.status != ListenStatus.CAPTURING && it.status != ListenStatus.TRANSCRIBING } }
     }
 
-    private suspend fun speechFree() { withTimeoutOrNull(SPEECH_WAIT_MILLIS) { speech.state.first { !it.busy } } }
+    private suspend fun speechFree() { withTimeoutOrNull(SPEECH_WAIT_MILLIS) { speech.state.first { !it.busy }; cues.speaking.first { !it } } }
 
     private val localTools: LocalTools = LocalTools(
         reminders,
@@ -454,8 +468,7 @@ class OperatorContainer(app: Application) {
         audible = speech::audible,
         onAsked = conversation::expectReply,
         cues = cues,
-        onPhone = localTools::answer,
-        toKeep = localTools::toKeep,
+        onPhone = localTools::respond,
         sayOnPhone = ::sayOnPhone,
         changes = localTools::changes,
         awaitQuiet = ::quiet,
@@ -486,6 +499,7 @@ class OperatorContainer(app: Application) {
                 // A remark that turns out to answer nothing is met with silence, so no chime promises otherwise.
                 is Turn.Question -> if (!isMute(turn) && !turn.continues && !(turn.reply && turn.unnamed)) tickIfSlow(saidAt ?: System.currentTimeMillis())
                 Turn.Dismissed -> {
+                    cues.stop()
                     decision.cancelQuestion()
                     responseTimes.dropped()
                     if (conversation.tookBack && localTools.undo()) cues.undone()
@@ -538,14 +552,14 @@ class OperatorContainer(app: Application) {
      */
     val remote = RemoteControlCoordinator(
         scope = appScope,
-        speaking = { speech.state.value.busy },
+        speaking = ::talking,
         onAction = { action ->
             when (action) {
                 // Both are "I'm asking now", in place of the name (R-30).
                 RemoteAction.PUSH_TO_TALK, RemoteAction.COMMENT_NOW -> askNow()
                 // Through the coordinator, not the speech controller, so the microphone resumes
                 // afterwards exactly as it does for the on-screen stop (ADR-037).
-                RemoteAction.STOP_SPEAKING -> glassesAudio.stopSpeaking()
+                RemoteAction.STOP_SPEAKING -> stopTalking()
                 // The same call the on-screen control makes, so a remote cannot reach a mute the
                 // rest of the app does not know about. It toggles: whatever silenced Operator
                 // should be able to bring it back, and a remote you cannot un-mute from is worse
@@ -556,7 +570,7 @@ class OperatorContainer(app: Application) {
     )
 
     /** The same button with the screen off. Held only while there is something for it to do. */
-    private val headsetButton = HeadsetButton(app, speaking = { speech.state.value.busy }, onDown = { remote.onKeyDown(it) }, onUp = { remote.onKeyUp(it) })
+    private val headsetButton = HeadsetButton(app, speaking = ::talking, onDown = { remote.onKeyDown(it) }, onUp = { remote.onKeyUp(it) })
 
     private val glassesSubsystemReporter = GlassesSubsystemReporter(stateManager, glasses)
 
@@ -593,7 +607,7 @@ class OperatorContainer(app: Application) {
         stateManager.state.map { it.muted }.distinctUntilChanged().drop(1)
             .onEach { if (glassesAudio.session.value && !calls.active.value) { if (it) cues.muted() else cues.unmuted() } }.launchIn(appScope)
         calls.active.drop(1).onEach { if (glassesAudio.session.value && !stateManager.current.muted && !glassesAway.value) { if (it) cues.muted() else cues.unmuted() } }.launchIn(appScope)
-        speech.state.map { it.phase == SpeechPhase.PLAYING }.distinctUntilChanged().onEach(headsetButton::show).launchIn(appScope)
+        voice.map { it.phase == SpeechPhase.PLAYING }.distinctUntilChanged().onEach(headsetButton::show).launchIn(appScope)
         // One that ended in a tone instead of words is still a wait, and the next question is not it.
         decision.state.map { !it.answering && it.error != null }.distinctUntilChanged().filter { it }.onEach { firstWord(ResponseTimes.Kind.FAILED) }.launchIn(appScope)
         // Muted counts as stopped: opening the app again must not undo a mute.
@@ -681,6 +695,7 @@ class OperatorContainer(app: Application) {
         const val ATTENTION_MILLIS = 8_000L
         const val SPEECH_WAIT_MILLIS = 30_000L
         const val CONFIRMATION_WAIT_MILLIS = 1_500L
+        const val RECORDING_MILLIS_A_LETTER = 15L
         const val TALKER_WAIT_MILLIS = 2_000L
         const val RECORDING_WAIT_MILLIS = 3_000L
         /** About how long the phone's own notification sound lasts. */

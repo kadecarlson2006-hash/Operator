@@ -11,8 +11,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.min
@@ -81,6 +86,14 @@ class CuePlayer(
     val sounding: Boolean get() = playing.get() > 0
     private val playing = AtomicInteger()
 
+    private val _speaking = MutableStateFlow(false)
+
+    /** Words, and not a chime, are being said in the phone's own voice. */
+    val speaking: StateFlow<Boolean> = _speaking.asStateFlow()
+
+    /** Ends the words being said now. */
+    fun stop() { _speaking.value = false }
+
     @Volatile private var askedAt = 0L
 
     // These four come while the user has the floor, so the microphone goes on listening through them: a
@@ -108,18 +121,18 @@ class CuePlayer(
     override fun undone() = say(UNDONE)
 
     /** Says a prepared line and returns when it is over. False when it was not heard. */
-    suspend fun sayNow(text: String): Boolean = line(text)?.takeIf { it.channels == 1 }?.let { renderSafely(it) } ?: false
+    suspend fun sayNow(text: String): Boolean = line(text)?.takeIf { it.channels == 1 }?.let { renderSafely(it, words = true) } ?: false
 
     /** A timer or reminder: a chime, then the line if it was recorded, or else a longer chime. True when the words were heard. */
     suspend fun announce(text: String): Boolean {
         val spoken = line(text)?.takeIf { it.channels == 1 }
         val chime = listOf(Tone(880.0, 120), Tone(1_175.0, 120), Tone(880.0, 120), Tone(1_175.0, 160))
         renderSafely(tones(if (spoken == null) chime + chime else chime))
-        return spoken != null && renderSafely(spoken)
+        return spoken != null && renderSafely(spoken, words = true)
     }
 
-    private suspend fun renderSafely(clip: PcmClip, deafen: Boolean = true): Boolean = withContext(Dispatchers.IO) {
-        try { render(clip.samples, clip.sampleRateHz, deafen) } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "Cue not played", e); false }
+    private suspend fun renderSafely(clip: PcmClip, deafen: Boolean = true, words: Boolean = false): Boolean = withContext(Dispatchers.IO) {
+        try { render(clip.samples, clip.sampleRateHz, deafen, words) } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "Cue not played", e); false }
     }
 
     private fun say(text: String) = line(text)?.takeIf { it.channels == 1 }?.let(::play) ?: failed()
@@ -135,7 +148,7 @@ class CuePlayer(
         scope.launch { renderSafely(clip) }
     }
 
-    private suspend fun render(pcm: ShortArray, rateHz: Int, deafen: Boolean): Boolean {
+    private suspend fun render(pcm: ShortArray, rateHz: Int, deafen: Boolean, words: Boolean): Boolean {
         val output = selectionSupplier().output
         val voiceLink = output?.usesCommunicationLink == true
         val track = AudioTrack.Builder()
@@ -160,10 +173,13 @@ class CuePlayer(
             track.write(pcm, 0, pcm.size)
             if (deafen) playing.incrementAndGet()
             try {
+                if (words) _speaking.value = true
                 track.play()
-                delay(pcm.size * 1_000L / rateHz + DRAIN_MILLIS)
+                val lasts = pcm.size * 1_000L / rateHz + DRAIN_MILLIS
+                if (words) withTimeoutOrNull(lasts) { speaking.first { !it } } else delay(lasts)
                 track.playbackHeadPosition > 0 && !inaudible(voiceLink)
             } finally {
+                if (words) _speaking.value = false
                 if (deafen) playing.decrementAndGet()
             }
         } finally {

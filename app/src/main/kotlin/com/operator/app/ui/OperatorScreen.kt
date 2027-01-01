@@ -37,7 +37,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.operator.app.BuildConfig
-import com.operator.app.decision.Looker
 import com.operator.app.ui.components.ConsolePanel
 import com.operator.app.ui.components.KeyValueRow
 import com.operator.app.ui.components.SubsystemRow
@@ -613,7 +612,7 @@ private fun DecisionPanel(state: OperatorUiState, actions: OperatorActions) {
                         style = MaterialTheme.typography.bodySmall,
                         color = OperatorColors.AmberDim,
                     )
-                } else if (d.reasonCode != Looker.LOOKED) {
+                } else if (d.judgeable) {
                     Text("WAS THAT WORTH SAYING?", style = MaterialTheme.typography.labelSmall, color = OperatorColors.AmberDim)
                     Spacer(Modifier.height(6.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

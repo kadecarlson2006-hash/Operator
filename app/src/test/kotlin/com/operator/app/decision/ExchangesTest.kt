@@ -86,8 +86,8 @@ class ExchangesTest {
         fun finished() { conversation.onAnswering(); conversation.onOperatorFinished(now()) }
         val decision = DecisionController(
             backend, transcript, this, speak = { finished(); true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) },
-            onAsked = conversation::expectReply, cues = cues, toKeep = tools::toKeep, changes = tools::changes,
-            onPhone = { q, more, named -> tools.answer(q, more, named)?.also { did = if (it == LocalTools.NAME_FIRST || it == LocalTools.WITH_NAME) "NAME" else "PHONE" } },
+            onAsked = conversation::expectReply, cues = cues, changes = tools::changes,
+            onPhone = { q, more, named -> tools.respond(q, more, named)?.also { did = if (it.text == LocalTools.NAME_FIRST || it.text == LocalTools.WITH_NAME) "NAME" else "PHONE" } },
             look = { q, mode, muted, more -> looker.answer(q, mode, muted, more)?.also { did = if (photos > 0) "CAMERA" else "PHONE" } }, onDropped = looker::stop,
         )
         val decider = AmbientDecider(transcript, this, { decision.request(it) }, { true }, conversation = conversation, ask = { decision.ask(it) }, onAddressed = { turn ->

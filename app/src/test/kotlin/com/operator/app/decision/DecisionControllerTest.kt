@@ -10,6 +10,7 @@ import com.operator.app.backend.BackendException
 import com.operator.app.backend.DecideResponse
 import com.operator.app.backend.OperatorBackend
 import com.operator.app.backend.TranscribeResponse
+import com.operator.app.tools.PhoneAnswer
 import com.operator.core.model.OperatorMode
 import com.operator.core.model.WitLevel
 import com.operator.core.transcription.RollingTranscript
@@ -452,7 +453,7 @@ class DecisionControllerTest {
         }
         val transcript = RollingTranscript(clock = { now })
         val c = DecisionController(backend, transcript, this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },
-            onPhone = { q, _, _ -> "It's noon.".takeIf { q == "what time is it" } })
+            onPhone = { q, _, _ -> PhoneAnswer("It's noon.").takeIf { q == "what time is it" } })
         suspend fun ask(q: String): List<String> { c.ask(q); advanceUntilIdle(); return sent.last() }
         ask("is it on")
         now += 300_000
@@ -500,7 +501,7 @@ class DecisionControllerTest {
             }
         }
         val c = DecisionController(backend, RollingTranscript(), this, speak = { said += it; true }, onAsked = { asked++ }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },
-            onPhone = { q, _, _ -> "When should I remind you?".takeIf { q.startsWith("remind") } })
+            onPhone = { q, _, _ -> PhoneAnswer("When should I remind you?").takeIf { q.startsWith("remind") } })
         fun turn(text: String) = com.operator.core.conversation.Turn.Question(text, unnamed = true, reply = true)
         c.ask("will it rain"); advanceUntilIdle()
         c.ask(turn("Salina")); advanceUntilIdle()
@@ -518,7 +519,7 @@ class DecisionControllerTest {
         val paid = mutableListOf<String>(); val own = mutableListOf<String>()
         var works = true
         val c = DecisionController(answering(), RollingTranscript(), this, speak = { paid += it; true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },
-            onPhone = { _, _, named -> names += named; "It's noon." }, sayOnPhone = { if (works) own += it; works }, audible = { false })
+            onPhone = { _, _, named -> names += named; PhoneAnswer("It's noon.") }, sayOnPhone = { if (works) own += it; works }, audible = { false })
         c.ask(com.operator.core.conversation.Turn.Question("what time is it", unnamed = true)); advanceUntilIdle()
         c.ask(com.operator.core.conversation.Turn.Question("what time is it")); advanceUntilIdle()
         assertEquals(listOf(false, true), names)
@@ -534,7 +535,7 @@ class DecisionControllerTest {
         var now = 0L
         val paid = mutableListOf<String>(); val own = mutableListOf<String>()
         val c = DecisionController(answering(), RollingTranscript(), this, speak = { paid += it; true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },
-            onPhone = { _, _, _ -> com.operator.app.tools.LocalTools.NAME_FIRST }, sayOnPhone = { own += it; true }, audible = { false }, clock = { now })
+            onPhone = { _, _, _ -> PhoneAnswer(com.operator.app.tools.LocalTools.NAME_FIRST) }, sayOnPhone = { own += it; true }, audible = { false }, clock = { now })
         suspend fun heard() { c.ask(com.operator.core.conversation.Turn.Question("set a timer", unnamed = true)); advanceUntilIdle() }
         heard(); heard(); heard()
         assertEquals(1 to 0, own.size to paid.size)
@@ -546,7 +547,7 @@ class DecisionControllerTest {
     fun `half of a request that changes something is not acted on while the rest is being said`() = runTest {
         val done = mutableListOf<String>()
         val c = DecisionController(answering(), RollingTranscript(), this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },
-            onPhone = { q, _, _ -> done += q; "Done." }, changes = { q -> q.startsWith("remind") }, awaitQuiet = { delay(1_000) })
+            onPhone = { q, _, _ -> done += q; PhoneAnswer("Done.") }, changes = { q -> q.startsWith("remind") }, awaitQuiet = { delay(1_000) })
         c.ask("remind me in ten minutes"); advanceTimeBy(500)
         c.ask("remind me in ten minutes to call Dana", replaces = true); advanceUntilIdle()
         assertEquals(listOf("remind me in ten minutes to call Dana"), done)
@@ -592,13 +593,25 @@ class DecisionControllerTest {
     }
 
     @Test
-    fun `what the phone read out can be kept as something else`() = runTest {
-        val transcript = RollingTranscript()
-        val c = DecisionController(answering(), transcript, this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },
-            onPhone = { _, _, _ -> "Next is Dentist." }, toKeep = { "(Read from the calendar.)" })
-        c.ask("what's next on my calendar"); advanceUntilIdle()
-        assertEquals(listOf("(Read from the calendar.)"), transcript.entries().map { it.text })
-        assertTrue(transcript.conversation().none { "Dentist" in it })
+    fun `what is on the calendar is said by the phone or not at all`() = runTest {
+        suspend fun read(works: Boolean): Triple<List<String>, List<String>, DecisionController> {
+            val transcript = RollingTranscript()
+            val paid = mutableListOf<String>()
+            val c = DecisionController(answering(), transcript, this, speak = { paid += it; true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },
+                onPhone = { _, _, _ -> PhoneAnswer("Next is Dentist, or lunch?", private = true) }, sayOnPhone = { works })
+            c.ask("what's next on my calendar"); advanceUntilIdle()
+            assertTrue(transcript.conversation().none { "Dentist" in it })
+            return Triple(transcript.entries().map { it.text }, paid, c)
+        }
+        val (kept, paid, c) = read(works = true)
+        assertEquals(listOf("(Read from the calendar.)"), kept)
+        assertEquals(emptyList<String>(), paid)
+        assertFalse("its words would be stored with the verdict", c.state.value.judgeable)
+        c.sendFeedback("HELPFUL")
+        assertEquals(null, c.state.value.feedbackSent)
+        val (_, instead, d) = read(works = false)
+        assertEquals(listOf(DecisionController.NOT_ALOUD), instead)
+        assertEquals(DecisionController.NOT_ALOUD, d.state.value.spoken)
     }
 
     @Test
@@ -611,7 +624,7 @@ class DecisionControllerTest {
             }
         }
         val c = DecisionController(backend, RollingTranscript(), this, speak = { true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) },
-            onPhone = { q, _, _ -> "It's noon.".takeIf { q == "what time is it" } })
+            onPhone = { q, _, _ -> PhoneAnswer("It's noon.").takeIf { q == "what time is it" } })
         suspend fun ask(q: String, named: Boolean = true) { c.ask(q, named = named); advanceUntilIdle() }
         ask("one"); ask("two"); ask("what time is it"); ask("three"); ask("what time is it", named = false); ask("four"); c.cancelQuestion(); ask("five")
         assertEquals(listOf<Long?>(1, 2, 4, 6, 8), turns)

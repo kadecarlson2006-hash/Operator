@@ -253,10 +253,15 @@ class LocalToolsTest {
         ))
         val t = LocalTools(reminders(), clock = { start + currentTime }, zone = { ZoneId.of("America/Chicago") }, calendar = c)
         assertEquals("Next is Dentist, in 20 minutes.", t.answer("what's next on my calendar"))
-        val today = "Today: Mom's birthday, all day; Long lunch, on now; Dentist at 2:30 PM; something without a name at 4:30 PM."
+        val today = "Today: Long lunch, on now; Dentist at 2:30 PM; something without a name at 4:30 PM; Mom's birthday, all day."
         assertEquals(today, t.answer("what's on my calendar today"))
-        assertEquals(LocalTools.CALENDAR_PLACEHOLDER, t.toKeep(today))
-        assertEquals("It's noon.", t.toKeep("It's noon."))
+        assertEquals(PhoneAnswer(today, private = true), t.respond("what's on my calendar today"))
+        assertEquals(false, t.respond("what time is it")?.private)
+        assertEquals("At 2:30 PM today: Long lunch, 1:10 PM to 3:10 PM; Dentist, 2:30 PM to 3:10 PM.", t.answer("am I free at 2:30"))
+        assertEquals("There's nothing with a time on your calendar at 9:00 AM tomorrow.", t.answer("do I have a meeting at 9 tomorrow"))
+        assertEquals("Dentist, in 20 minutes.", t.answer("when is my dentist appointment"))
+        assertEquals("I don't see that on your calendar in the next two months.", t.answer("when is my meeting with Dana"))
+        t.answer("what's on my calendar today")
         assertEquals("Tomorrow: Review at 2:10 PM.", t.answer("and tomorrow?"))
         assertEquals("There's nothing on your calendar on Saturday.", t.answer("what about Saturday"))
         assertEquals(LocalTools.NAME_FIRST, t.answer("what about tomorrow", named = false))
@@ -265,6 +270,18 @@ class LocalToolsTest {
         assertNull("the weather, perhaps", t.answer("what about tomorrow"))
         c.events = null
         assertEquals("I couldn't read your calendar.", t.answer("what's next on my calendar"))
+    }
+
+    @Test
+    fun `appointments come before holidays`() = runTest {
+        val day = 86_400_000L
+        val midnight = Instant.parse("2026-09-24T05:00:00Z").toEpochMilli()
+        val holidays = listOf("New Year's Day", "Dana's birthday", "Week 1", "Out of office", "Recycling").map { CalendarEvent(it, midnight, midnight + day, allDay = true) }
+        val c = FakeCalendar(holidays.take(4) + CalendarEvent("Dentist", start + 20 * 60_000, start + 3_600_000) + CalendarEvent("Review", start + 2 * 3_600_000, start + 3 * 3_600_000))
+        val t = LocalTools(reminders(), clock = { start + currentTime }, zone = { ZoneId.of("America/Chicago") }, calendar = c)
+        assertEquals("Today: Dentist at 2:30 PM; Review at 4:10 PM; and 4 all-day.", t.answer("what's on my calendar today"))
+        c.events = holidays
+        assertEquals("Today: New Year's Day, all day; Dana's birthday, all day; Week 1, all day; Out of office, all day; and 1 more.", t.answer("what's on my calendar today"))
     }
 
     @Test

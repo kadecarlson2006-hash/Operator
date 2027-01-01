@@ -7,7 +7,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
+import android.widget.Toast
 import android.view.KeyEvent
 import android.graphics.Color
 import androidx.activity.ComponentActivity
@@ -98,6 +100,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** A permission answered sooner than this was never put to the user. */
+private const val NOT_SHOWN_MILLIS = 400L
+
 /** Asked for together, in this order. Only the microphone is essential. */
 private val NEEDED = listOfNotNull(
     MicrophonePermission.PERMISSION,
@@ -123,9 +128,17 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
     }
 
     // Asked for when the user first asks about their calendar, and no sooner.
-    val calendarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.calendarAsked() }
+    var calendarAskedAt by remember { mutableStateOf(0L) }
+    val calendarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { given ->
+        viewModel.calendarAsked()
+        // Refused faster than anyone could read it: Android no longer shows the question, so the only way left is its settings.
+        if (!given && SystemClock.elapsedRealtime() - calendarAskedAt < NOT_SHOWN_MILLIS) {
+            Toast.makeText(activity, "To let Operator read your calendar, tap Permissions, then Calendar.", Toast.LENGTH_LONG).show()
+            activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null)))
+        }
+    }
     val calendarWanted by viewModel.calendarWanted.collectAsStateWithLifecycle()
-    LaunchedEffect(calendarWanted) { if (calendarWanted) calendarLauncher.launch(CalendarPermission.PERMISSION) }
+    LaunchedEffect(calendarWanted) { if (calendarWanted) { calendarAskedAt = SystemClock.elapsedRealtime(); calendarLauncher.launch(CalendarPermission.PERMISSION) } }
 
     var blocked by rememberSaveable { mutableStateOf(false) }
     var refusals by rememberSaveable { mutableStateOf(0) }

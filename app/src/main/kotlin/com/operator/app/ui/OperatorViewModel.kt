@@ -90,7 +90,7 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
         container.listen.state.map { it.copy(level = 0f) }.distinctUntilChanged(),
         container.transcript.state,
         combine(
-            container.speech.state,
+            container.voice,
             container.decision.state,
             container.ambient.state,
             combine(container.glassesAudio.session, container.attentive, container.calls.active, container.glassesAway, ::Session),
@@ -311,7 +311,7 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
             lastEvent.value = "SPEAK ignored (no answer, muted, busy, or backend unavailable)"
         }
     }
-    fun stopSpeaking() = container.glassesAudio.stopSpeaking()
+    fun stopSpeaking() = container.stopTalking()
 
     /**
      * Leaving the screen ends a reply only when nothing else shows Operator is running. During a

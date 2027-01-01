@@ -6,8 +6,12 @@ import com.operator.core.tools.LocalRequest.Kind
 import com.operator.core.tools.LocalRequests
 import com.operator.core.tts.SpeakableText
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
+
+/** What the phone says to something. [private] was written by other people too, and goes no further than the phone. */
+data class PhoneAnswer(val text: String, val private: Boolean = false)
 
 /** Does what the phone can do by itself, and gives back what to say about it (ADR-061). */
 class LocalTools(
@@ -25,13 +29,6 @@ class LocalTools(
     private val stopRinging: () -> Boolean = { false },
 ) {
     private var calendarUntil = 0L
-    private var fromCalendar: String? = null
-
-    /**
-     * What to remember of something said. What is on the calendar was written by other people too and
-     * is nobody else's business, so it does not go out again with the next question.
-     */
-    fun toKeep(said: String): String = if (said == fromCalendar) CALENDAR_PLACEHOLDER else said
 
     /** What was asked and is half answered. */
     private sealed interface Open {
@@ -60,17 +57,24 @@ class LocalTools(
      * confirmed or removed, and nothing private is read out. There are no exceptions: each one there
      * has been let somebody else's words do something.
      */
-    suspend fun answer(question: String, continues: Boolean = false, named: Boolean = true): String? {
+    suspend fun respond(question: String, continues: Boolean = false, named: Boolean = true): PhoneAnswer? {
         val today = now().toLocalDate()
         val about = CalendarQuestion.parse(question, today) ?: if (clock() <= calendarUntil) CalendarQuestion.another(question, today) else null
         calendarUntil = 0
         if (about != null && calendar != null) {
-            if (!named) return NAME_FIRST
+            if (!named) return PhoneAnswer(NAME_FIRST)
             open = null
             latest = null
             calendarUntil = clock() + OPEN_MILLIS
-            return read(about, calendar).also { fromCalendar = it }
+            return read(about, calendar)
         }
+        return answerPlainly(question, continues, named)?.let { PhoneAnswer(it) }
+    }
+
+    /** [respond], for the words alone. */
+    suspend fun answer(question: String, continues: Boolean = false, named: Boolean = true): String? = respond(question, continues, named)?.text
+
+    private fun answerPlainly(question: String, continues: Boolean, named: Boolean): String? {
         // "Remind me in ten minutes" ... "to call Dana" is one reminder.
         val asked = open?.takeIf { clock() <= openUntil }
         // Somebody else talking does not answer for the user, nor end the wait for their answer.
@@ -110,29 +114,59 @@ class LocalTools(
         }
     }
 
-    private suspend fun read(about: CalendarQuestion, calendar: CalendarReader): String {
-        if (about == CalendarQuestion.TooWide) return "I read one day at a time. Say, for example: Operator, what about Friday."
+    private suspend fun read(about: CalendarQuestion, calendar: CalendarReader): PhoneAnswer {
+        if (about == CalendarQuestion.TooWide) return PhoneAnswer("I read one day at a time. Say, for example: Operator, what about Friday.")
         if (!calendar.allowed) {
             onCalendarWanted()
-            return "I'm not allowed to see your calendar yet. Open Operator on your phone and allow it, then ask me again."
+            return PhoneAnswer("I'm not allowed to see your calendar yet. Open Operator on your phone and allow it, then ask me again.")
         }
         val now = clock()
         if (about is CalendarQuestion.Day) {
             val start = about.date.atTime(if (about.evening) EVENING_HOUR else 0, 0).atZone(zone()).toInstant().toEpochMilli()
             val end = about.date.plusDays(1).atStartOfDay(zone()).toInstant().toEpochMilli()
-            val events = calendar.between(maxOf(start, now), end) ?: return UNREADABLE
-            val day = when (about.date) {
-                now().toLocalDate() -> if (about.evening) "tonight" else "today"
-                now().toLocalDate().plusDays(1) -> "tomorrow"
-                else -> "on " + LocalRequests.sayDate(about.date.atStartOfDay(zone())).substringBefore(',')
-            }
-            if (events.isEmpty()) return if (start < now) "There's nothing more on your calendar $day." else "There's nothing on your calendar $day."
-            val said = events.take(MOST_SAID).joinToString("; ") { title(it) + if (it.allDay) ", all day" else if (it.beginMillis < now) ", on now" else " at ${LocalRequests.sayTime(Instant.ofEpochMilli(it.beginMillis).atZone(zone()))}" }
-            return "${day.replaceFirstChar(Char::titlecase)}: $said${if (events.size > MOST_SAID) "; and ${events.size - MOST_SAID} more" else ""}."
+            val events = calendar.between(maxOf(start, now), end) ?: return PhoneAnswer(UNREADABLE)
+            val day = if (about.evening && about.date == now().toLocalDate()) "tonight" else sayDay(about.date)
+            if (events.isEmpty()) return PhoneAnswer(if (start < now) "There's nothing more on your calendar $day." else "There's nothing on your calendar $day.")
+            // Appointments first. Holidays and birthdays are named only where there is room.
+            val (allDay, timed) = events.partition { it.allDay }
+            val said = timed.take(MOST_SAID).map { title(it) + if (it.beginMillis < now) ", on now" else " at ${timeOf(it)}" } +
+                listOfNotNull("${timed.size - MOST_SAID} more".takeIf { timed.size > MOST_SAID }) +
+                if (timed.size + allDay.size <= MOST_SAID || timed.isEmpty()) allDay.take(MOST_SAID).map { "${title(it)}, all day" } + listOfNotNull("${allDay.size - MOST_SAID} more".takeIf { allDay.size > MOST_SAID })
+                else if (allDay.isEmpty()) emptyList() else listOf("${allDay.size} all-day")
+            val counted = events.size > MOST_SAID
+            return PhoneAnswer("${day.replaceFirstChar(Char::titlecase)}: ${if (counted) said.dropLast(1).joinToString("; ") + "; and " + said.last() else said.joinToString("; ")}.", private = true)
         }
-        val next = (calendar.between(now, now + NEXT_MILLIS) ?: return UNREADABLE).firstOrNull { !it.allDay && it.beginMillis > now }
-            ?: return "There's nothing with a time on your calendar for the next week."
-        return "Next is ${title(next)}, ${whenIs(next.beginMillis)}."
+        if (about is CalendarQuestion.At) {
+            val at = about.date.atTime(about.time).atZone(zone())
+            val from = at.toInstant().toEpochMilli()
+            val then = "at ${LocalRequests.sayTime(at)} ${sayDay(about.date)}"
+            val on = (calendar.between(from, from + ABOUT_THEN_MILLIS) ?: return PhoneAnswer(UNREADABLE)).filter { !it.allDay }
+            if (on.isEmpty()) return PhoneAnswer("There's nothing with a time on your calendar $then.")
+            return PhoneAnswer("${then.replaceFirstChar(Char::titlecase)}: ${on.take(MOST_SAID).joinToString("; ") { title(it) + ", ${timeOf(it)} to ${LocalRequests.sayTime(Instant.ofEpochMilli(it.endMillis).atZone(zone()))}" }}.", private = true)
+        }
+        if (about is CalendarQuestion.Find) {
+            val found = (calendar.between(now, now + FIND_MILLIS) ?: return PhoneAnswer(UNREADABLE)).firstOrNull { e ->
+                val title = WORDS.findAll(e.title.lowercase()).map { it.value }.toList()
+                about.words.all { word -> title.any { it.startsWith(word) } }
+            } ?: return PhoneAnswer("I don't see that on your calendar in the next two months.")
+            val day = Instant.ofEpochMilli(found.beginMillis).atZone(zone()).toLocalDate()
+            return PhoneAnswer("${title(found)}, ${if (found.allDay) "all day ${sayDay(day)}" else if (found.beginMillis < now) "on now" else whenIs(found.beginMillis)}.", private = true)
+        }
+        val next = (calendar.between(now, now + NEXT_MILLIS) ?: return PhoneAnswer(UNREADABLE)).firstOrNull { !it.allDay && it.beginMillis > now }
+            ?: return PhoneAnswer("There's nothing with a time on your calendar for the next week.")
+        return PhoneAnswer("Next is ${title(next)}, ${whenIs(next.beginMillis)}.", private = true)
+    }
+
+    private fun timeOf(event: CalendarEvent) = LocalRequests.sayTime(Instant.ofEpochMilli(event.beginMillis).atZone(zone()))
+
+    private fun sayDay(date: LocalDate): String {
+        val today = now().toLocalDate()
+        return when {
+            date == today -> "today"
+            date == today.plusDays(1) -> "tomorrow"
+            date < today.plusDays(7) -> "on " + LocalRequests.sayDate(date.atStartOfDay(zone())).substringBefore(',')
+            else -> "on " + LocalRequests.sayDate(date.atStartOfDay(zone()))
+        }
     }
 
     private fun title(event: CalendarEvent) = SpeakableText.clean(event.title.replace(Regex("""\s+"""), " ").trim()).take(MOST_OF_A_TITLE).trimEnd('.', ' ').ifBlank { "something without a name" }
@@ -268,6 +302,8 @@ class LocalTools(
         private const val UNREADABLE = "I couldn't read your calendar."
         private const val EVENING_HOUR = 17
         private const val NEXT_MILLIS = 7 * 86_400_000L
+        private const val FIND_MILLIS = 60 * 86_400_000L
+        private const val ABOUT_THEN_MILLIS = 30 * 60_000L
         private const val MOST_OF_A_TITLE = 80
         const val NAME_FIRST = "Say my name first, and I'll do that."
         const val WITH_NAME = "Say my name with that."
