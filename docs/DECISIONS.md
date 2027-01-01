@@ -814,13 +814,15 @@ the model cannot load, everything is sent as before, because a name that does no
 
 ## ADR-058: Facts come from where they are kept
 
-**Status:** Accepted (2026-12-31). Not yet run against a live model or either weather service.
+**Status:** Accepted (2026-12-31). Not yet run against a live model or the weather service.
 
 - **Weather** in the US comes from the National Weather Service instead of a web search. Every period
   is named relative to the time at that place before a model sees it, so Friday cannot be called
-  today on Thursday night. The place name goes to Open-Meteo's place lookup and its coordinates to
-  the weather service: two more parties who learn a town, and nothing else that was said. When
-  either fails, or the place is outside the US, the web is searched as before.
+  today on Thursday night. **Towns are found on this computer**, in a list bundled with the backend
+  (GeoNames, CC BY 4.0), and only a town's coordinates are sent. The first version sent the words
+  after "in" or "for" to a lookup service, which could be "Sarah's funeral". Between towns of one name the nearer wins unless another is far larger, and a
+  town in another state is named with it. When the service fails, or the place is outside the US,
+  the web is searched as before. Warnings in force are fetched with every answer, never cached.
 - **Search** is still chosen by a word list, because asking a model first costs a round trip. What
   the list misses the model may ask for, once. Questions about the user's own life go to memory
   first, and those the web could not know, such as appointments, are never sent to it.

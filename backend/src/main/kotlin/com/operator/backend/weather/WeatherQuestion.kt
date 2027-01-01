@@ -1,54 +1,48 @@
 package com.operator.backend.weather
 
 /**
- * Whether a question is about the weather ahead, and where.
+ * Whether a question is about the weather ahead.
  *
  * Shaped rather than a list of words: "who sang Purple Rain" and "how hot is the sun" are not
- * forecasts, and yesterday's weather is history, which a forecast service cannot answer.
+ * forecasts, and yesterday's weather is history, which a forecast service cannot answer. Where it
+ * is about is for [Places].
  */
 object WeatherQuestion {
 
+    private const val FEELS = """(?:hot|cold|warm|cool|chilly|freezing|sunny|cloudy|overcast|clear|windy|breezy|humid|muggy|foggy|icy|wet|nice)"""
+    private const val FALLS = """(?:rain|raining|rainy|snow|snowing|snowy|storm|storms|storming|stormy|thunderstorms?|hail|sleet|freeze)"""
+
     private val ABOUT_WEATHER = listOf(
-        Regex("""\b(weather|forecast|umbrella|wind ?chill|heat index)\b"""),
-        Regex("""(^(is|will|any)|\b(is|will) (it|there)|\b(going to|gonna|chance of|supposed to|expecting))\b[^.?!]*\b(rain|raining|rainy|snow|snowing|snowy|storm|storms|storming|thunderstorms?|hail|sleet|windy|humid)\b"""),
+        Regex("""\b(weather|forecast|wind ?chill|heat index|humidity)\b"""),
+        Regex("""(^(is|will|any)|\b(is|will) (it|there)|\b(going to|gonna|chance of|supposed to|expecting))\b[^.?!]*\b($FALLS|windy|humid)\b"""),
+        Regex("""\b(when|what time) (will|does|is|do) [^.?!]*\b$FALLS\b"""),
         Regex("""\bhow (hot|cold|warm|windy|humid|chilly) (is it|will it|it is|it's|does it|outside)\b"""),
-        Regex("""\btemperature\b.*\b(outside|today|tonight|tomorrow|right now|in|like)\b"""),
-        Regex("""\b(do|will|should) (i|we) need (a |my )?(coat|jacket)\b"""),
+        Regex("""\b(is|will) it (be |get |going to be |gonna be )?(really |very |too |that )?$FEELS( (out|outside|in|there|today|tonight|tomorrow|this|right now|later|on)\b|[?.!]*$)"""),
+        Regex("""\b(what's|what is|what will|what was) the temperature\b|\btemperature\b.*\b(outside|today|tonight|tomorrow|right now)\b"""),
+        Regex("""\b(what's|what is|how's|how is) it (like |look |looking )?(outside|out there|out)\b"""),
+        Regex("""\b(do|will|should|would) (i|we) (need|bring|wear|take|grab|pack) (a |an |my |our )?(heavy |light |rain )?(coat|jacket|raincoat|umbrella|sweater|gloves|sunscreen|shorts)\b"""),
+        Regex("""\b(tornado|severe|thunderstorm|flood|storm|blizzard|winter|heat|wind|weather) (warnings?|watch|watches|advisory|advisories|alerts?)\b"""),
     )
 
     private val HISTORY = Regex("""\b(yesterday|last (night|week|month|year|summer|winter|spring|fall)|\d{4})\b""")
 
-    /** A forecast only in name. */
-    private val OTHER_FORECASTS = Regex("""\b(sales|revenue|earnings|budget|economic|market|weather (app|channel|report|service))\b""")
+    /** Weather words about something else. */
+    private val NOT_THE_SKY = Regex(
+        """\b(sales|revenue|earnings|budget|economic|market) forecast\b|\bweather (app|channel|report|service|the|this|that)\b(?! (today|like|in)\b)|\bunder the weather\b""" +
+            """|\bumbrella (policy|insurance|term|company|organi[sz]ation)\b|\b(the storm|storms?) (game|score|match|win|won|play|playing|beat|lose|lost)\b|\bthe storm\b.*\b(win|play|playing|beat|lose|score)\b""" +
+            """|\b(sun|moon|mars|venus|jupiter|space|oven|stove|grill|freezer|fridge|boil|boils|boiling|cook|cooked|chicken|steak|turkey|body|engine|cpu|pool|bath)\b|\bin (here|there|this|my|our|the (house|room|car|garage|office|basement|attic))\b""",
+    )
 
-    /** Where a place stops and the rest of the sentence starts. */
-    private const val AFTER_PLACE =
-        """(?=\s+(?:today|tonight|tomorrow|this|right|now|on|next|like|going|gonna|be|is|at|over|for|later|during|around|look|looking|and|or|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\s*[?!;]|(?<!\bSt|\bFt|\bMt)\.(?:\s|$)|\s*$)"""
-
-    private val PLACE = Regex("""\b(?:in|for|at|near|around)\s+((?:the\s+)?\p{L}[\p{L}.'\- ,]*?)$AFTER_PLACE""", RegexOption.IGNORE_CASE)
-
-    /** "And Kansas City?" after a forecast. */
-    private val PLACE_ALONE = Regex("""^(?:and|what about|how about)\s+(?:in\s+)?(\p{L}[\p{L}.'\- ,]*?)$AFTER_PLACE""", RegexOption.IGNORE_CASE)
-
-    private val NOT_A_PLACE = Regex(
-        """^(the|a|an|my|our|here|there|it|that|today|tonight|tomorrow|later|now|next|this|about|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|afternoon|evening|town|outside|celsius|fahrenheit|degrees)\b""",
-        RegexOption.IGNORE_CASE,
+    /** What a follow-up must mention, if not a place, to still be about the weather. */
+    private val WHEN = Regex(
+        """\b(today|tonight|tomorrow|weekend|this week|next week|later|now|morning|afternoon|evening|noon|hour|hours|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b""",
     )
 
     fun judge(question: String): Boolean {
-        val q = question.lowercase()
-        if (HISTORY.containsMatchIn(q) || OTHER_FORECASTS.containsMatchIn(q)) return false
+        val q = question.lowercase().replace('’', '\'')
+        if (HISTORY.containsMatchIn(q) || NOT_THE_SKY.containsMatchIn(q)) return false
         return ABOUT_WEATHER.any { it.containsMatchIn(q) }
     }
 
-    /** The place named, or null when none was: then it is wherever the user is. */
-    fun place(question: String): String? =
-        PLACE.findAll(question).map { it.groupValues[1] }.firstNotNullOfOrNull(::asPlace)
-
-    /** The place in a follow-up that names nothing else. */
-    fun placeInFollowUp(question: String): String? =
-        place(question) ?: PLACE_ALONE.find(question.trim())?.groupValues?.get(1)?.let(::asPlace)
-
-    private fun asPlace(raw: String): String? =
-        raw.trim().trim(',', '.', ' ').takeIf { it.length in 2..60 && !NOT_A_PLACE.containsMatchIn(it) }
+    fun asksWhen(question: String): Boolean = WHEN.containsMatchIn(question.lowercase())
 }

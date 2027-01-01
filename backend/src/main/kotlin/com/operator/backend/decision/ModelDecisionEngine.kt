@@ -12,10 +12,13 @@ import com.operator.backend.ai.PromptLibrary
 import com.operator.backend.ai.QueryNeedsRewrite
 import com.operator.backend.ai.generateWith
 import com.operator.backend.memory.MemoryRetrievalEngine
+import com.operator.backend.memory.RetrievalResult
 import com.operator.backend.memory.RetrievalTrigger
+import com.operator.backend.weather.Places
 import com.operator.backend.weather.WeatherQuestion
 import com.operator.backend.weather.WeatherReport
 import com.operator.backend.weather.WeatherService
+import com.operator.backend.weather.Whereabouts
 import com.operator.core.ai.AIProvider
 import com.operator.core.ai.AIRequest
 import com.operator.core.ai.AIResponse
@@ -115,20 +118,25 @@ class ModelDecisionEngine(
 
     private suspend fun run(request: DecisionRequest): Result {
         val startedAt = clock()
-        val first = attempt(request, startedAt, search = false)
-        if (first.decision.reasonCode != NEEDS_SEARCH || !maySearch(request)) return first
+        val notes = Notes()
+        val first = attempt(request, startedAt, notes, search = false)
+        val asksForSearch = first.decision.reasonCode.orEmpty().trim().replace(' ', '_').equals(NEEDS_SEARCH, ignoreCase = true)
+        if (!asksForSearch || notes.searched || !maySearch(request)) return first
         // The word list missed it and the model knew it did not know. Once only: with results in
         // hand it is not offered the choice again.
-        val second = attempt(request, startedAt, search = true)
+        val second = attempt(request, startedAt, notes, search = true)
         return second.copy(outcome = second.outcome.copy(retrievalMillis = first.outcome.retrievalMillis + second.outcome.retrievalMillis))
     }
+
+    /** What the first look leaves for the second. */
+    private class Notes(var searched: Boolean = false, var memories: RetrievalResult? = null)
 
     /** Asked for by the user, search is on, and it is not about their private life. */
     private fun maySearch(request: DecisionRequest): Boolean =
         request.trigger != DecisionTrigger.AMBIENT && webSearch != null && question(request)?.let { !PersonalQuestion.neverSearch(it) } == true
 
     /** [search] is the second look, after the model said it needed one. */
-    private suspend fun attempt(request: DecisionRequest, startedAt: Long, search: Boolean): Result {
+    private suspend fun attempt(request: DecisionRequest, startedAt: Long, notes: Notes, search: Boolean): Result {
         if (!search) policy.gate(request)?.let { reason ->
             return Result(
                 ResponseDecision.silence(reason),
@@ -175,10 +183,12 @@ class ModelDecisionEngine(
         val report = if (invited && asked != null && !search) officialForecast(asked, continued) else null
         // A question about the user's own life looks in memory first; if that is no help the model
         // can still ask for a search, except where the web could not possibly know.
-        val searched = search || report == null && maySearch(request) && !PersonalQuestion.judge(asked.orEmpty()) && (
-            NeedsCurrentInformation.judge(asked.orEmpty()) || WeatherQuestion.judge(asked.orEmpty()) ||
-                continued?.lines()?.any { NeedsCurrentInformation.judge(it) } == true
+        val searched = search || report == null && maySearch(request) && (
+            WeatherQuestion.judge(asked.orEmpty()) || !PersonalQuestion.judge(asked.orEmpty()) && (
+                NeedsCurrentInformation.judge(asked.orEmpty()) || continued?.lines()?.any { NeedsCurrentInformation.judge(it) } == true
+                )
             )
+        notes.searched = searched
         // Only when it can
         // help: a plain question is already a good query, and the rewrite is a whole round trip
         // spent before the search can start (see QueryNeedsRewrite).
@@ -201,7 +211,7 @@ class ModelDecisionEngine(
         //
         // The trade is real: "what did I say about the Rams game" would want both. Search is the
         // better bet there, since the memory would have to have been stored deliberately.
-        val retrieved = retrieval?.takeUnless { searched || report != null }?.let {
+        val retrieved = if (search) notes.memories else retrieval?.takeUnless { searched || report != null }?.let {
             // Capped, because this comes out of the same budget and an answer without a memory beats
             // an apology with one.
             try { withTimeoutOrNull(RETRIEVAL_MILLIS) {
@@ -219,6 +229,7 @@ class ModelDecisionEngine(
                 null
             }
         }
+        notes.memories = retrieved
         val retrievalMillis = clock() - retrievalStartedAt
 
         val systemPrompt = listOfNotNull(
@@ -248,10 +259,12 @@ class ModelDecisionEngine(
             }
 
         val modelStartedAt = clock()
+        // Offered with a forecast in hand too: what looked like weather may have been a team called the Storm.
+        val mayAsk = !searched && report?.place != "" && maySearch(request)
         fun ask(model: String) = AIRequest(
             modelId = model,
             systemPrompt = systemPrompt,
-            userContent = userContentFor(request, searched, searchQuery, mayAsk = !searched && report == null && maySearch(request)),
+            userContent = userContentFor(request, searched, searchQuery, mayAsk = mayAsk),
             maxOutputTokens = MAX_OUTPUT_TOKENS,
             // With search results in hand the answer is mostly reading them back, and on
             // a reasoning model the thinking is the largest part of the wait that is ours
@@ -261,7 +274,9 @@ class ModelDecisionEngine(
         )
         // One budget for the whole answer. Rewrite, first model and fallback each had their own
         // minute, so the backend could work for two after the phone had given up on it.
-        val left = (config.answerDeadlineMillis - (clock() - startedAt)).coerceAtLeast(MIN_ATTEMPT_MILLIS)
+        val whole = config.answerDeadlineMillis - (clock() - startedAt)
+        // A first look that may end in a search leaves time for one.
+        val left = (if (mayAsk) maxOf(whole - SEARCH_RESERVE_MILLIS, whole / 2) else whole).coerceAtLeast(MIN_ATTEMPT_MILLIS)
         val answer = try {
             withTimeoutOrNull(left) {
                 answerFrom(
@@ -306,8 +321,8 @@ class ModelDecisionEngine(
             reasonCode = reviewed.reasonCode,
             suppressedAfterModel = parsed.shouldSpeak && !reviewed.shouldSpeak,
             latencyMillis = clock() - startedAt,
-            searched = searched || report != null,
-            liveSource = report?.let { "National Weather Service" },
+            searched = searched || report?.place?.isNotEmpty() == true,
+            liveSource = report?.takeIf { it.place.isNotEmpty() }?.let { "National Weather Service" },
             retrievalMillis = retrievalMillis,
             modelMillis = clock() - modelStartedAt,
             rewriteMillis = rewriteMillis,
@@ -411,15 +426,33 @@ class ModelDecisionEngine(
      */
     private suspend fun officialForecast(asked: String, continued: String?): WeatherReport? {
         val service = weather ?: return null
-        if (WeatherQuestion.judge(asked)) return service.forecast(WeatherQuestion.place(asked) ?: continued?.let(::lastPlace))
-        if (NeedsCurrentInformation.judge(asked) && !TIME_ONLY.containsMatchIn(asked)) return null
-        val topic = continued?.lines()?.lastOrNull { WeatherQuestion.judge(it) || NeedsCurrentInformation.judge(it) } ?: return null
-        if (!WeatherQuestion.judge(topic)) return null
-        return service.forecast(WeatherQuestion.placeInFollowUp(asked) ?: lastPlace(continued))
+        // Only what Operator was asked: a voice across the room talking about Phoenix has not moved the user there.
+        val earlier = continued?.let(::askedBefore).orEmpty()
+        val direct = WeatherQuestion.judge(asked)
+        if (!direct) {
+            if (NeedsCurrentInformation.judge(asked) && !TIME_ONLY.containsMatchIn(asked)) return null
+            val topic = earlier.lastOrNull { WeatherQuestion.judge(it) || NeedsCurrentInformation.judge(it) } ?: return null
+            if (!WeatherQuestion.judge(topic)) return null
+        }
+        val named = Places.find(asked, service.home, followUp = !direct)
+        // "Why?" and "what about the Chiefs" follow a forecast without being about one.
+        if (!direct && named == Whereabouts.Unsaid && !WeatherQuestion.asksWhen(asked)) return null
+        val where = named.takeIf { it != Whereabouts.Unsaid }
+            ?: earlier.filter { WeatherQuestion.judge(it) }.asReversed().map { Places.find(it, service.home) }.firstOrNull { it != Whereabouts.Unsaid }
+        return when (where) {
+            is Whereabouts.In -> service.forecast(where.town)
+            Whereabouts.Elsewhere -> null
+            else -> service.home?.let { service.forecast(it) }
+                ?: if (service.home == null) WeatherReport("", "No town was named and no home town is set, so there is no forecast. Ask which town they mean.") else null
+        }
     }
 
-    private fun lastPlace(lines: String): String? =
-        lines.lines().filter { WeatherQuestion.judge(it) }.asReversed().firstNotNullOfOrNull { WeatherQuestion.place(it) }
+    /** The lines before the question that were put to Operator: by name, or because it answered them. */
+    private fun askedBefore(lines: String): List<String> = lines.lines().let { all ->
+        all.filterIndexed { i, line ->
+            !line.startsWith(OPERATOR_LINE) && (WakeWord.stripAddress(line) != line.substringAfter(": ") || all.getOrNull(i + 1)?.startsWith(OPERATOR_LINE) == true)
+        }
+    }
 
     /** Today's date where the user is, spelled out so "today" and "tonight" resolve correctly. */
     private fun today(request: DecisionRequest): String = LocalClock.now(request.timeZone, LocalClock.DATE, clock(), zone)
@@ -486,7 +519,7 @@ class ModelDecisionEngine(
             // from a report four days older than the one that mattered.
             appendLine("Search results are newer than anything you remember: never contradict them, or what was said, from memory, and when they disagree the newest report wins.")
         }
-        if (mayAsk) appendLine("If the answer depends on something current that you were not given, do not guess: set shouldSpeak false and reasonCode $NEEDS_SEARCH, and it will be looked up.")
+        if (mayAsk) appendLine("If the answer depends on something current that you were not given, or live data you were given is not about what was asked, do not guess: set shouldSpeak false and reasonCode $NEEDS_SEARCH, and it will be looked up.")
         appendLine("Decide now. Reply with the JSON object only.")
     }
 
@@ -612,6 +645,8 @@ class ModelDecisionEngine(
 
         /** What the first model leaves for the fallback to join it with. */
         private const val FALLBACK_RESERVE_MILLIS = 5_000L
+        private const val OPERATOR_LINE = "Operator:"
+        private const val SEARCH_RESERVE_MILLIS = 5_000L
         private const val RETRIEVAL_MILLIS = 2_500L
         private const val MIN_ATTEMPT_MILLIS = 2_000L
 

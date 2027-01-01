@@ -63,8 +63,8 @@ class OpenRouterProvider(
 
     /**
      * JSON mode is asked for without knowing that the model behind the request takes it, so a refusal
-     * is answered by asking again without. Only a model that then works is remembered as refusing:
-     * a 400 can be about something else.
+     * is answered by asking again without. Only one that says so is remembered as refusing: a 400 can
+     * be about something else.
      */
     suspend fun generate(request: AIRequest, call: OpenRouterCall): AIResponse {
         if (!call.json || request.modelId in refusesJson) return send(request, call.copy(json = false))
@@ -73,12 +73,15 @@ class OpenRouterProvider(
         } catch (e: AIProviderException) {
             if (e.status !in JSON_REFUSALS) throw e
             send(request, call.copy(json = false)).also {
-                refusesJson += request.modelId
-                log.info("{} does not take JSON mode; carrying on without it", request.modelId)
+                if (ABOUT_JSON.containsMatchIn(e.message.orEmpty())) {
+                    refusesJson += request.modelId
+                    log.info("{} does not take JSON mode; carrying on without it", request.modelId)
+                }
             }
         }
     }
 
+    private val ABOUT_JSON = Regex("response_format|json", RegexOption.IGNORE_CASE)
     private val refusesJson: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     private suspend fun send(request: AIRequest, call: OpenRouterCall): AIResponse {

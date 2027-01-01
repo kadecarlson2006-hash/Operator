@@ -5,6 +5,8 @@ import com.operator.backend.db.DatabaseGateway
 import com.operator.backend.db.NoDatabase
 import com.operator.backend.db.PostgresGateway
 import com.operator.backend.health.HealthReporter
+import com.operator.backend.weather.Places
+import com.operator.backend.weather.Town
 import com.operator.backend.weather.WeatherService
 import com.operator.backend.ai.EmbeddingProvider
 import com.operator.backend.ai.ModelRouter
@@ -233,7 +235,8 @@ class BackendDependencies(
                 NoEmbeddingProvider
             }
             return BackendDependencies(config, database, ProviderRegistry(config), memory, embeddings = embeddings, feedback = feedback, vision = vision,
-                weather = if (config.operator.officialWeather) WeatherService(home = config.operator.homeLocation) else null)
+                // Behind search as well: turning that off is asking for nothing to be looked up.
+                weather = if (config.operator.officialWeather && config.operator.webSearchEnabled) WeatherService(home = homeTown(config.operator.homeLocation)) else null)
         }
     }
 }
@@ -292,4 +295,9 @@ fun Application.operatorModule(deps: BackendDependencies, access: AccessPolicy =
             deps.config.operator.elevenLabsModelId,
         )
     }
+}
+
+/** The value is not logged: it is where somebody lives. */
+private fun homeTown(setting: String?): Town? = setting?.let { value ->
+    Places.town(value).also { if (it == null) LoggerFactory.getLogger(BackendDependencies::class.java).warn("OPERATOR_HOME_LOCATION is not a US town Operator knows; write it like: Salina, Kansas") }
 }

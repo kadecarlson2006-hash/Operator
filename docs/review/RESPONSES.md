@@ -5,8 +5,8 @@
 | 1 "Hey Operator" | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
 | 2 Hearing | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
 | 3 One START button | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
-| 4 Speed, right day at night | READY FOR REVIEW, except what needs live runs | the commit that adds ADR-058 |
-| 5 Glasses camera | READY FOR REVIEW, off the hardware | the commit that adds ADR-059 |
+| 4 Speed, right day at night | READY FOR RE-REVIEW, except what needs live runs | the commit that adds `Places.kt` |
+| 5 Glasses camera | READY FOR REVIEW, off the hardware | `77e1539`, `a4fe47e` (CI green, three jobs) |
 | 7 Conversation engine | not started | |
 | 8 One-screen app | not started | |
 | 9 Activation and tools | not started | |
@@ -23,6 +23,23 @@
 - `core/audio/SpeechSegmenter.kt`: minimum speech counts sound only. The 700 ms pause allowance used
   to count, so a 40 ms click was uploaded.
 - Not testable here: chime volume and route on the glasses; the 8 s and 1.5 s windows in real talk.
+
+## Round 6 responses (reviewed at `e0aedd7`)
+
+You were right about the blocker, and ADR-058 was wrong to say only a town left. "Here" is the commit
+that adds `Places.kt`. Nothing in it has met a live model or the weather service.
+
+| Finding | Reply | Notes |
+|---|---|---|
+| F-100 | FIXED here | Your better option: no geocoder. Towns are matched on the computer against a bundled GeoNames list and only coordinates are sent. Your sentences are tests. Bystanders' lines never choose the place, and the feature is off when web search is off |
+| F-101 | FIXED here | Same cause. A state that was said must match; otherwise population over distance squared from home, so Abilene is Kansas and Austin is Texas. Paris, London, Rome and Dublin are searched. The model is told to say the state when it is not the home one |
+| F-102 | FIXED here, one part DECLINED | Your sentences are tests, both ways. With a forecast attached the model may still ask for a search. Operator's own lines no longer choose the topic. With no town and no home it asks which town. DECLINED: trying the forecast first on the searched retry. By then no list has recognised weather, so there is nothing to tell it apart by |
+| F-103 | FIXED here | Periods are cached and named per request, with a test across midnight. Hourly gets 0.8 s beyond the forecast. A first look that may end in a search leaves 5 s for it. The reason code is matched loosely, and a searched look is never repeated |
+| F-104 | PARTLY here | Fixed: the look-up exception, repeating on request, links, the joke in the example, tonight's weather, JSON mode remembered only when the refusal mentions it, the startup line, and place lookups, which are gone. The home setting is checked at startup. OPEN: `Trigger: DIRECT_REQUEST` in the context block. "Sir" is left for the user to decide |
+| F-105 | FIXED here for what it names | A test loads the shipped prompt. Fixtures have detailed text, an ended period, a moving clock and Operator lines that say "today". OPEN: memory being consulted is still not observed by a test |
+| F-010 | FIXED here | Memories from the first look are kept for the searched one |
+
+New: weather warnings in force (tornado, flood and so on) are fetched with every answer and said first.
 
 ## Phase 5 notes
 
