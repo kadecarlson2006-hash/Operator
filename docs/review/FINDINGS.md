@@ -1,10 +1,19 @@
 # Review findings
 
-Reviewed up to: 4975ec0
+Reviewed up to: 0be9c30 (db09d4a, the three other blocker fixes, is still being checked)
 Verdict: CHANGES NEEDED
-Round: 15
+Round: 16
 
-Open: 4 BLOCKER, 36 MAJOR, 13 MINOR. Verified: 77. Plus the build requirements in Part 2.
+Open: 3 BLOCKER, 37 MAJOR, 13 MINOR. Verified: 78. Plus the build requirements in Part 2.
+
+## Round 16, part 1 (0be9c30)
+
+- **F-290 is closed off the hardware:** when Android says another app has the microphone,
+  Operator says so everywhere but the tile, uploads nothing, and resumes by itself.
+- F-300: the tones around it are wrong in two cases that were run, and the whole fix rests on
+  one signal that only the phone can confirm.
+- A typed address is kept. "In Salina:" is asked of the model; it should be done in code.
+- F-260, F-270 and F-280 have fixes in db09d4a that are still being replayed.
 
 ## Round 15, part 3 (475e924): weather
 
@@ -2523,6 +2532,7 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-220 [MAJOR] Weather: two rules short, and the last fix sends plain home questions to search
 - Status: OPEN
+- Round 16 (0be9c30): the instruction is in: when a place was said, not understood, and home assumed, the model is told to open with "In Salina:". 39 of the 40 silent cases now carry it. Left: (1) it is a request to the model, appended two lines above "live data not about what was asked means search"; make it certain in code: carry the flag, and prepend "In <Town>: " to the answer when the text does not already contain the town. (2) It is also put on ordinary questions: "will it rain on Christmas Day", "weather on Thanksgiving", "will it snow in December", "any rain in the forecast", "will it rain on us", "at kickoff", "on game day": 48 of 137 plain questions in one set. Every weather answer opening "In Salina:" is tiresome: holidays, months, ordinals, "us", "the forecast", "a bit" are not places. (3) Missed: "at six flags" ("six" is taken for a number), "what's the weather there", "across the river". (4) A test passes when the forecast is replaced by the instruction alone.
 - Round 15 (475e924), real output, and the replay checked against the real engine on 4,059
   decisions: **the three items are done, and Phase 4 is accepted off the hardware.**
   - The listed 158 from ten homes: 0 wrong, 0 needlessly searched. The earlier attack sets: 0
@@ -2839,6 +2849,7 @@ exported, and the tile is bound by the system only.
 
 ### F-242 [MAJOR] The log test (R-52) covers one class
 - Status: OPEN
+- Round 16 (0be9c30): `/look` with no question or a garbled one is refused with 400, tested, the old `?question=` included. The phone then says "I took a picture but couldn't make it out. Try again.", which cannot help; say the app and the computer are different versions. The three unguarded log sites stand.
 - Round 15 (4975ec0): the question for `/look` is now in a header, encoded the same way at both ends, under the size limit, and not logged. Left: a missing or garbled header, or an older phone, gets a confident answer to "What is in front of me?" with status 200; answer 400 instead, and test both. Plus the three unguarded log sites above.
 - Round 14 (dd43267): much better. A real server over HTTP, 23 requests, providers that answer and providers that quote the request; provider messages are reduced to an allow-list of words before logging; five more failure modes I added (5xx page, timeout, garbage, bare string, oversized body) logged no marker; the wrong token is not logged; the `/look` address is logged as a path only. Left: restoring the raw message is caught at 7 of 11 sites; not caught, and each would leak: the "asking the fallback" line (`ModelDecisionEngine.kt:415`), the error page logging `cause.message` (`Application.kt:286`; a database "Failing row contains" carries memory text), and `MemoryVoice.kt:67`. The phone test drives the controller and the tools only. Anything shaped like a model name passes the filter ("dana/biopsy2"), and useful codes are lost (`quota_exceeded`, request ids). `/decide` accepts a 2.8 MB question.
 - Commit: ede8a4b   File: backend/src/test/.../decision/NothingSaidIsLoggedTest.kt; backend/.../ai/ProviderError.kt:18-26;
@@ -3064,7 +3075,8 @@ transcription calls cost money: get the owner's yes first.
 ### AD. Round 15, part 2 (dc807ea, 626763f, 4975ec0): a stalled microphone, and away from home
 
 ### F-290 [BLOCKER] Another app takes the microphone and Operator goes deaf with the screen saying "listening"
-- Status: OPEN
+- Status: VERIFIED
+- Round 16 (0be9c30): the blocker is closed off the hardware. Run on the real controller: when Android marks Operator's own recording as silenced, the orb, the words and the notification stop saying "listening" within one frame ("Another app is using the microphone. I'll listen again when it's done."), nothing is uploaded, and listening resumes by itself. The fix rests on that one signal; whether this phone raises it for the Meta AI app is the first HW check. What is left is F-300.
 - Commit: 4975ec0   File: app/.../audio/CallMonitor.kt:28-43; app/.../audio/Frames.kt; app/.../transcription/ListenController.kt
 - What goes wrong (read; which apps do it on this phone is HW): the user starts a voice recorder,
   records a video, or an assistant app takes the microphone. Since Android 10 the system then
@@ -3093,6 +3105,7 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-291 [MAJOR] Away from home (R-50c): the tunnel as proposed would not "just work"
 - Status: OPEN
+- Round 16 (0be9c30): a typed address is now kept apart, tried first, and never replaced by a found one (run: seven scenarios). The handoff says only a debug build works today, and why. Left: the Settings box is filled with the address in use, not the typed one, so opening Settings at home and pressing Save turns the found home address into the typed one and the tunnel address is gone; show the typed address in the box and "found at ..." beside it. An address typed before this update is read as found and is still overwritten until typed again: one line in the handoff. No test pins "tried first" (six one-line changes pass). The rest waits for the owner's choice.
 - Commit: 4975ec0   File: docs/DECISIONS.md (ADR-070, proposed); app/.../backend/BackendLocator.kt;
   app/src/debug/AndroidManifest.xml:10; app/src/main/AndroidManifest.xml
 - ADR-070 proposes Tailscale on the phone and the computer, the computer's 100.x address typed
@@ -3122,6 +3135,42 @@ transcription calls cost money: get the owner's yes first.
   This is the owner's choice and has been put to them. Until it is made and proved on mobile
   data, R-50(c) is not met, and the first-run and trouble texts should say plainly that
   Operator works on home Wi-Fi only.
+
+
+### AE. Round 16, part 1 (0be9c30)
+
+### F-300 [MAJOR] "Another app is using the microphone": wrong tones, a tile that still says listening, and one signal to rest on
+- Status: OPEN
+- Commit: 0be9c30   File: app/.../transcription/ListenController.kt:234-241,403,441,456;
+  app/.../di/OperatorContainer.kt:324-329,641-645; app/.../reach/OperatorTile.kt:25-28; app/.../front/Front.kt:58
+- What goes wrong:
+  - (run) A sentence still being transcribed when the microphone is taken overwrites the
+    "taken" status when it finishes; the next frame puts it back. The tones follow the flips:
+    falling at 1.1 s, **rising ("listening again") at 1.7 s while the microphone is still
+    taken**, falling again at 2.7 s.
+  - (read) The words invite a tap; the tap reopens the microphone, which plays the rising tone,
+    finds it still taken, and plays the falling one a second later.
+  - (read) The tile says "Listening" and shows active while taken, and while reconnecting.
+  - (run) After it is over, the detector relearns the room for a second, so "Operator" said
+    straight after the rising tone loses its first 0.7 s, which is the name. And a blip shorter
+    than a second costs the sentence in progress and the attention window with no sound at all.
+  - (speculation, HW) The same flag is raised when the phone's microphone switch is off, or
+    when Android stops treating Operator as allowed to record. "I'll listen again when it's
+    done" is then untrue and never comes true.
+  - (speculation, HW) Ways to be deaf that the flag would not show: the Meta AI app taking the
+    microphone inside the glasses, so the link carries silence or comfort noise; another app
+    taking the voice link, so Operator's recording moves to the phone's microphone. If Meta AI
+    records as a call, the user sees "On a call" instead.
+  - The declined backstop: the reason (a headset may send exact zeros in a quiet room) holds for
+    the glasses and not for the phone's own microphone, which never does.
+  - Tests: the status can be left stuck on "taken" for ever and the test passes; nothing tests
+    the tones, the notification, or the order against the other troubles.
+- Suggested fix: transcription finishing must not leave "taken"; a tap while taken does
+  nothing but say so; the tile follows the listen status; send what was captured instead of
+  discarding it and do not reset the detector; if no other live recording is listed, say
+  "Android isn't letting me hear. Check the microphone switch."; two seconds of exact zeros
+  counts as taken on the phone's own microphone, and on the glasses log zero-runs for the first
+  session and decide then.
 
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
@@ -3387,3 +3436,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 15 part 1, 4ede81d: F-250, F-211, F-232 narrowed.
 - Round 15 part 2, 4975ec0: F-290 (blocker) and F-291 opened; F-231, F-242, F-250 annotated.
 - Round 15 part 3, 475e924: Phase 4 (weather) accepted off the hardware; F-220 open on one item.
+- Round 16 part 1, 0be9c30: F-290 verified; F-300 opened; F-220, F-291, F-242 narrowed.
