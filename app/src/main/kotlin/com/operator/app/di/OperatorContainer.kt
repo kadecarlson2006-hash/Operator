@@ -475,7 +475,23 @@ class OperatorContainer(app: Application) {
         withTimeoutOrNull(TALKER_WAIT_MILLIS) { listen.state.first { it.status != ListenStatus.CAPTURING && it.status != ListenStatus.TRANSCRIBING } }
     }
 
-    private suspend fun speechFree() { withTimeoutOrNull(SPEECH_WAIT_MILLIS) { pausing.holding.first { !it }; speech.state.first { !it.busy }; cues.speaking.first { !it } } }
+    private suspend fun speechFree() { withTimeoutOrNull(SPEECH_WAIT_MILLIS) {
+        // The glasses may be back at once. If they are not, the question is dropped with the rest.
+        withTimeoutOrNull(BACK_AT_ONCE_MILLIS) { glassesAway.first { !it } }
+        pausing.holding.first { !it }
+        speech.state.first { !it.busy }
+        cues.speaking.first { !it }
+    } }
+
+    /** Whether the answer came out, if only the second time. */
+    private suspend fun heard(): Boolean {
+        if (speech.audible()) return true
+        if (!glassesAudio.willSayAgain) return false
+        pausing.holding.first { !it }
+        // Not wanted any more when it was muted or stopped meanwhile.
+        withTimeoutOrNull(BACK_AT_ONCE_MILLIS + ROUTE_SETTLE_MILLIS) { speech.state.first { it.busy && !it.cancelled } } ?: return false
+        return speech.audible()
+    }
 
     private val localTools: LocalTools = LocalTools(
         reminders,
@@ -503,7 +519,7 @@ class OperatorContainer(app: Application) {
         speak = { text -> glassesAudio.speak(text).also { if (it) conversation.onAnswering() } },
         stateSupplier = { stateManager.current.let { Triple(it.mode, it.wit, silencedForLong()) } },
         awaitSpeechFree = ::speechFree,
-        audible = speech::audible,
+        audible = ::heard,
         onAsked = conversation::expectReply,
         cues = cues,
         onPhone = localTools::respond,
@@ -573,8 +589,8 @@ class OperatorContainer(app: Application) {
         // Not before the glasses' link is up, or it is lost, or comes out of the phone.
         appScope.launch {
             delay(ROUTE_SETTLE_MILLIS)
-            // They heard half of it, and would wait for the rest.
-            if (cut && glassesAudio.session.value && !silenced()) cues.failed()
+            // They heard half of it, or none, and would wait for the rest.
+            if (glassesAudio.session.value && !silenced() && !glassesAudio.sayAgain() && cut) cues.failed()
             reminders.check()?.join()
             if (dropped && glassesAudio.session.value) sayOnPhone(DROPPED_BY_CALL)
         }
@@ -775,5 +791,6 @@ class OperatorContainer(app: Application) {
         const val NOTIFICATION_SOUND_MILLIS = 1_500L
         const val ROUTE_SETTLE_MILLIS = 700L
         const val LATE_MILLIS = 60_000L
+        const val BACK_AT_ONCE_MILLIS = 1_000L
     }
 }

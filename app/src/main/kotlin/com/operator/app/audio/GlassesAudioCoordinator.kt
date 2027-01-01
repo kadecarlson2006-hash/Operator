@@ -40,6 +40,10 @@ class GlassesAudioCoordinator(
 
     private var resumeJob: Job? = null
 
+    /** What was being said when the glasses dropped out a moment ago. */
+    private var cutOff: String? = null
+    val willSayAgain: Boolean @Synchronized get() = cutOff != null
+
     /** Begins a session. False when Operator is muted or off. During a call it begins without the microphone, which [unmute] opens after it. */
     @Synchronized
     fun startListening(): Boolean {
@@ -54,6 +58,7 @@ class GlassesAudioCoordinator(
     fun stopListening() {
         val was = _session.value
         _session.value = false
+        cutOff = null
         resumeJob?.cancel()
         listening.stop()
         if (!was) return
@@ -71,12 +76,25 @@ class GlassesAudioCoordinator(
         return started
     }
 
-    fun stopSpeaking() = speaking.cancel()
+    @Synchronized
+    fun stopSpeaking() {
+        cutOff = null
+        speaking.cancel()
+    }
+
+    /** From the beginning, what [hold] cut off. False when that was nothing, or it cannot be said. */
+    @Synchronized
+    fun sayAgain(): Boolean {
+        val text = cutOff ?: return false
+        cutOff = null
+        return speak(text)
+    }
 
     /** Closes the microphone and the voice at once. The session survives, for [unmute]. */
     @Synchronized
     fun mute() {
         resumeJob?.cancel()
+        cutOff = null
         listening.stop()
         speaking.cancel()
     }
@@ -86,6 +104,7 @@ class GlassesAudioCoordinator(
     fun hold() {
         resumeJob?.cancel()
         listening.pause()
+        speaking.state.value.takeIf { it.busy && !it.cancelled }?.text?.let { cutOff = it }
         speaking.cancel()
     }
 

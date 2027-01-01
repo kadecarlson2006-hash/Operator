@@ -68,8 +68,15 @@ class GlassesAudioCoordinatorTest {
         assertEquals(1 to 0, listening.pauses to listening.stops)
         coordinator.unmute()
         assertTrue(listening.listening)
+        coordinator.speak("In Salina: sunny.")
+        coordinator.hold()
+        assertTrue(coordinator.willSayAgain)
+        assertTrue("said from the beginning", coordinator.sayAgain())
+        assertFalse("and once", coordinator.sayAgain())
+        coordinator.hold()
         coordinator.mute()
         assertEquals(1, listening.stops)
+        assertFalse("not after a mute", coordinator.sayAgain())
     }
 
     @Test

@@ -26,8 +26,8 @@
   - Left: 7, a named line in between still ends corrections, and with a timer and a reminder set in the same minute "make it six" goes to the later one; 9, snooze with notifications off; 13, the button
     without private memories.
 - **F-250:** how late a reminder is gets rounded ("2 minutes ago", "about 3 hours ago"), and when that line is not recorded in time the plain one is said and not a chime. 
-  5: under 700 ms the microphone is paused and not stopped, so uploads go on, and an answer that lands in the gap waits for the end of it (`Pausing.holding`). A voice that was cut is followed by the
-  failure tone. Mute and calls drop everything at once, as before. The emulator test asks a question, takes the glasses away and brings them back, and waits for the answer to be fetched.
+  5: under 700 ms the microphone is paused and not stopped, so uploads go on, and an answer that lands in the gap waits for the end of it (`Pausing.holding`). A voice that was cut says its
+  answer again from the beginning, or plays the failure tone when it cannot; what the phone's own voice was saying gets the tone. Mute and calls drop everything at once, as before. The emulator test asks a question, takes the glasses away and brings them back, and waits for the answer to be fetched.
   6: before Android 13 the words are "Using the phone." and no more, because it cannot be asked where media plays; a wired headset is "your headphones"; Settings says "listens through the phone".
   3 in part: glasses whose microphone Android did not give are named as where the answers play. HW: whether they do. Left: 7, and `pretend` in the release source set.
 - **F-231:** coming back from the phone's settings clears the locked button, and turning the phone keeps what the rule needs. Compiled and run by CI only. Left: saying that Stop is not in the
