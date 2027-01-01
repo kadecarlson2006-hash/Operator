@@ -204,5 +204,5 @@ dependencies {
 
 // A change to these alone must run the tests again, and not be met with the last result.
 tasks.withType<Test>().configureEach {
-    inputs.file(rootProject.file("docs/eval/exchanges.txt")).withPathSensitivity(PathSensitivity.NONE)
+    inputs.files(rootProject.file("docs/eval/exchanges.txt"), rootProject.file("docs/eval/exchange-replies.txt")).withPathSensitivity(PathSensitivity.NONE)
 }

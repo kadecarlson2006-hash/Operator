@@ -13,6 +13,18 @@
 | 10 Security, spend, supervision | Spending limit accepted; F-242, F-250, F-291 open | round 21 |
 | 6 Freeze (last) | not started | |
 
+## Round 21, the four faults of F-190
+
+1. **The fake computer** is gone. The computer's half plays every exchange through the real route and writes what it answers without a model to `docs/eval/exchange-replies.txt`; it fails when that file is out of date, and the phone's half answers from it.
+   As you said, two rows expected `context=8` where the phone sends 2.
+2. **Privacy.** `shown=` is now any memory whose words are anywhere in what the model is given: memories, conversation or transcript. The computer itself leaves memory commands and what was answered to them out of an un-named request
+   (`MemoryVoice.withoutMemory`). The computer's half sends it everything, on purpose, so that row is about the computer and not about the phone. Not done: comparing line by line what each half sends. What a *model* said of a memory aloud
+   is an ordinary answer, and still goes along.
+3. **The withheld list** has a test: fourteen minutes, sixteen minutes, whole words, and its own user. It found that the fifteen minutes only counted from the next memory command; fixed. **Ringing** is a tag, `[rings]`, in five exchanges: a bystander's "stop" and "turn it off" leave it ringing. "Forget it" by ear is one too.
+4. **Time.** `MemoryVoice` goes by the phone's time zone, and by a clock that can be given; the store in the test uses the same one. A yes after 40 seconds deletes nothing, and is an exchange.
+
+Smaller ones: a floor on the count is in both halves since 6fa6cc2. Which sentence limit applies is still chosen by production code. I did not rerun your list of breakages.
+
 ## Round 21
 
 The phase table above now follows yours. 69eaf0b was pushed as you wrote, and has F-370 items 4, 5 and 6 and most of 1.
@@ -27,7 +39,7 @@ The phase table above now follows yours. 69eaf0b was pushed as you wrote, and ha
 - **F-330, by ear:** "I didn't catch my name" for what does not sound like a request is said once a minute; otherwise the tone.
 - **F-340's leftover:** the controller gives the pending question back as well, so "Salina" still answers "Which town?" after somebody else's remark.
 - **F-212:** two things at three are both named, and it asks which.
-- **F-190, the four faults:** agreed, and next: the scripted clock and the phone's zone for `MemoryVoice`, no memory lines in an un-named request's conversation, tests for the withheld list and for ringing, and the fake computer's table.
+- **F-190, the four faults:** agreed, and answered above.
 
 ## Round 20, part 2
 

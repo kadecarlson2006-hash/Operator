@@ -2,6 +2,8 @@ package com.operator.backend.memory
 
 import com.operator.core.model.OperatorMode
 import com.operator.core.tools.SecondPerson
+import com.operator.core.transcription.Speaker
+import com.operator.core.wake.WakeWord
 import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
 import java.time.Instant
@@ -60,8 +62,8 @@ class MemoryVoice(
     }
 
     /** Null when this is not about memory. */
-    suspend fun answer(question: String, mode: OperatorMode, sourceReference: String? = null, named: Boolean = true, turn: Long? = null): MemoryReply? = try {
-        reply(question, mode, sourceReference, named, turn)
+    suspend fun answer(question: String, mode: OperatorMode, sourceReference: String? = null, named: Boolean = true, turn: Long? = null, zone: ZoneId = ZoneId.systemDefault()): MemoryReply? = try {
+        reply(question, mode, sourceReference, named, turn, zone)
     } catch (e: CancellationException) {
         throw e
     } catch (e: IllegalArgumentException) {
@@ -71,8 +73,8 @@ class MemoryVoice(
         MemoryReply("Sorry, I couldn't do that. My memory isn't answering.")
     }
 
-    private suspend fun reply(question: String, mode: OperatorMode, sourceReference: String?, named: Boolean, turn: Long?): MemoryReply? {
-        val q = question.lowercase().replace('’', '\'').trim { !it.isLetterOrDigit() }.replace(POLITE, "").replace(AFTERTHOUGHT, "")
+    private suspend fun reply(question: String, mode: OperatorMode, sourceReference: String?, named: Boolean, turn: Long?, zone: ZoneId): MemoryReply? {
+        val q = plain(question)
         if (!named) return if (isCommand(q, question)) MemoryReply(NAME_FIRST) else null
         left = owed
         owed = false
@@ -108,9 +110,9 @@ class MemoryVoice(
             val one = found.firstOrNull() ?: return MemoryReply("I don't have anything about $about.")
             pending = Held(one, clock() + ANSWER_MILLIS)
             // In the words just used, and when it was saved. Its own words may be what nobody should hear.
-            return MemoryReply("Forget the one about $about, saved ${saved(one)}? Say: Operator, yes.")
+            return MemoryReply("Forget the one about $about, saved ${saved(one, zone)}? Say: Operator, yes.")
         }
-        if (WHAT_DO_YOU_KNOW.matches(q)) return MemoryReply(summary(mode))
+        if (WHAT_DO_YOU_KNOW.matches(q)) return MemoryReply(summary(mode, zone))
 
         val command = engine.detect(question) ?: return if (engine.saysTooLittle(question)) MemoryReply("Tell me the whole thing, like: remember the gate sticks when it rains.") else null
         val done = engine.write(command, mode = mode, sourceReference = sourceReference)
@@ -120,6 +122,24 @@ class MemoryVoice(
         pending = Held(old, clock() + ANSWER_MILLIS, outdated = true)
         return MemoryReply("${done.confirmation} I also have an older ${fact(old.content)!!.first}. To drop the old one, say: Operator, yes.", kept = true)
     }
+
+    /**
+     * [lines] without what was said to and about memory, for a question from nobody in particular. The phone leaves it out as well;
+     * this does not depend on that.
+     */
+    fun withoutMemory(lines: List<String>): List<String> {
+        var dropped = false
+        return lines.filter { line ->
+            if (!line.startsWith("${Speaker.OPERATOR.label}: ")) {
+                val said = WakeWord.stripAddress(line.substringAfter(": "), WakeWord.DEFAULT_NAME)
+                dropped = isCommand(plain(said), said)
+            }
+            !dropped
+        }
+    }
+
+    private fun plain(question: String): String =
+        question.lowercase().replace('’', '\'').trim { !it.isLetterOrDigit() }.replace(POLITE, "").replace(AFTERTHOUGHT, "")
 
     private fun isCommand(q: String, question: String): Boolean =
         EVERYTHING.matches(q) || THAT.matches(q) || ABOUT.matches(q) || WHAT_DO_YOU_KNOW.matches(q) || engine.detect(question) != null
@@ -167,18 +187,17 @@ class MemoryVoice(
             .filter { m -> whole.all { it.containsMatchIn(m.content) } }.sortedByDescending { it.createdAt }
     }
 
-    private suspend fun summary(mode: OperatorMode): String {
+    private suspend fun summary(mode: OperatorMode, zone: ZoneId): String {
         val all = engine.store.search(DEFAULT_USER_ID, MemorySearch(privacyScopes = scopes(mode), limit = MOST)).sortedByDescending { it.createdAt }
         if (all.isEmpty()) return "You haven't asked me to remember anything."
         // Not even what they are about: "swordfish is the wifi password" is about swordfish.
         val count = if (all.size == 1) "one thing" else if (all.size >= MOST) "at least $MOST things" else "${all.size} things"
-        val today = all.count { saved(it).startsWith("today") }
+        val today = all.count { saved(it, zone).startsWith("today") }
         val since = if (today == 0) "" else if (today == all.size) ", saved today" else ", $today of them saved today"
         return "I remember $count$since. Ask me about something to hear it, or see the list in the app."
     }
 
-    private fun saved(memory: Memory): String {
-        val zone = ZoneId.systemDefault()
+    private fun saved(memory: Memory, zone: ZoneId): String {
         val at = runCatching { OffsetDateTime.parse(memory.createdAt).atZoneSameInstant(zone) }.getOrNull() ?: return "earlier"
         val day = at.toLocalDate()
         val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()

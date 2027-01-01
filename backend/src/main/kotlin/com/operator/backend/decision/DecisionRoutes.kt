@@ -1,5 +1,6 @@
 package com.operator.backend.decision
 
+import com.operator.backend.ai.LocalClock
 import com.operator.backend.usage.SpendMeter
 import com.operator.backend.ai.MAX_TRANSCRIPT_LINES
 import com.operator.backend.ai.MAX_TRANSCRIPT_LINE_CHARS
@@ -100,8 +101,9 @@ fun Route.decisionRoutes(
     /** Lets "Operator, remember that..." work by voice. Null leaves it to the model, which cannot store. */
     writeEngine: MemoryWriteEngine? = null,
     spend: SpendMeter? = null,
+    clock: () -> Long = System::currentTimeMillis,
 ) {
-    val memory = writeEngine?.let { MemoryVoice(it) }
+    val memory = writeEngine?.let { MemoryVoice(it, clock) }
 
     post("/decide") {
         val body = call.receive<DecideRequest>()
@@ -141,7 +143,7 @@ fun Route.decisionRoutes(
         if (question != null && trigger == DecisionTrigger.DIRECT_ADDRESS && !body.muted && mode != OperatorMode.OFF) {
             // Operator asked something else, and this answers that.
             if (body.replyTo != null) memory?.saidElse()
-            memory?.answer(question, mode, sourceReference = body.sessionId?.let { "session:$it" }, named = body.named, turn = body.turn)?.let { done ->
+            memory?.answer(question, mode, sourceReference = body.sessionId?.let { "session:$it" }, named = body.named, turn = body.turn, zone = LocalClock.zone(body.timeZone))?.let { done ->
                 return@post call.respond(
                     DecideResponse(
                         shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = if (done.text == MemoryVoice.NAME_FIRST) "NAME_FIRST" else if (done.forgot) "MEMORY_FORGOTTEN" else if (done.kept) "MEMORY_KEPT" else "MEMORY_COMMAND",
@@ -159,16 +161,18 @@ fun Route.decisionRoutes(
         }
 
         val keptMemory = memory?.takeLeft() == true
+        // What the user had remembered is not for whoever speaks next without the name.
+        fun open(lines: List<String>) = if (body.named || memory == null) lines else memory.withoutMemory(lines)
         val request = DecisionRequest(
             trigger = trigger,
-            recentTranscript = transcript.joinToString("\n"),
+            recentTranscript = open(transcript).joinToString("\n"),
             mode = mode,
             wit = wit,
             recentComments = body.recentComments.map { it.take(MAX_TRANSCRIPT_LINE_CHARS) },
             muted = body.muted,
             question = question,
             named = body.named,
-            conversation = body.conversation.takeLast(MAX_CONVERSATION_LINES).joinToString("\n") { it.trim().replace("\n", " ").take(MAX_TRANSCRIPT_LINE_CHARS) },
+            conversation = open(body.conversation).takeLast(MAX_CONVERSATION_LINES).joinToString("\n") { it.trim().replace("\n", " ").take(MAX_TRANSCRIPT_LINE_CHARS) },
             timeZone = body.timeZone,
         )
         val (decision, outcome) = try {

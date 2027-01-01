@@ -50,6 +50,8 @@ class ExchangesTest {
         assertEquals(wrong.joinToString("\n"), 0, wrong.size)
     }
 
+    private val replies = Exchange.file("exchange-replies.txt").readLines().filter { it.isNotBlank() }.associate { l -> l.split(" | ", limit = 3).let { it[2] to (it[0] to it[1]) } }
+
     private suspend fun TestScope.play(e: Exchange): String {
         val start = Instant.parse("2026-09-24T19:10:00Z").toEpochMilli()
         val now = { start + currentTime }
@@ -59,6 +61,9 @@ class ExchangesTest {
         var photos = 0
         var lastSpoken: String? = null
         var speaking = false
+        var ringing = false
+        var heard = ""
+        var computerSaid: String? = null
         val backend = object : OperatorBackend {
             override val configured = true
             override suspend fun ask(prompt: String, tier: String?, sessionId: String?, mode: String?, wit: String?, transcript: List<String>): AskResponse = error("not asked")
@@ -66,19 +71,13 @@ class ExchangesTest {
             override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean, turn: Long?): DecideResponse {
                 did = "ASK"
                 sent = "sent=$question" + (if (named) "" else "; no name") + (if (conversation.isEmpty()) "" else "; context=${conversation.size}")
+                val at = heard
                 // About as long as a real one, so that what is said meanwhile is said meanwhile.
                 delay(1_500)
-                val q = question.orEmpty().lowercase()
-                // What the computer says of each, as its own half of these shows.
-                val reason = when {
-                    "my mom's house" in q -> "WHICH_TOWN"
-                    !named -> null
-                    q.startsWith("remember that") -> "MEMORY_KEPT"
-                    q == "forget that" -> "MEMORY_COMMAND"
-                    q.startsWith("forget about") || q.startsWith("what do you know about me") -> "MEMORY_COMMAND"
-                    else -> null
-                }
-                return DecideResponse(shouldSpeak = true, response = ANSWER, reasonCode = reason, expectsReply = reason == "WHICH_TOWN")
+                // What the computer's own half of these really says.
+                val (reason, text) = replies[at] ?: return DecideResponse(shouldSpeak = true, response = ANSWER)
+                computerSaid = text.takeIf { it != "-" }
+                return DecideResponse(shouldSpeak = computerSaid != null, response = computerSaid, reasonCode = reason, expectsReply = reason == "WHICH_TOWN")
             }
             override suspend fun canLook() = true
             override suspend fun look(question: String, image: ByteArray, mimeType: String) = LookResponse("A red barn.")
@@ -96,12 +95,12 @@ class ExchangesTest {
             override val allowed = true
             override suspend fun between(fromMillis: Long, toMillis: Long) = emptyList<CalendarEvent>()
         }
-        val tools = LocalTools(reminders, clock = now, zone = { ZoneId.of("America/Chicago") }, quietFor = { true }, calendar = calendar, lastSaid = { lastSpoken })
+        val tools = LocalTools(reminders, clock = now, zone = { ZoneId.of("America/Chicago") }, quietFor = { true }, calendar = calendar, lastSaid = { lastSpoken }, stopRinging = { ringing.also { ringing = false } })
         val glasses = object : GlassesProvider by NoGlassesProvider() { override suspend fun takePhoto(): PhotoResult { photos++; return PhotoResult.Taken(byteArrayOf(1)) } }
         val looker = Looker(glasses, backend, this)
         fun finished() { conversation.onAnswering(); conversation.onOperatorFinished(now()) }
         val decision = DecisionController(
-            backend, transcript, this, speak = { lastSpoken = it; if (it != ANSWER) says = it; if (it == LocalTools.TOGETHER) did = "NAME"; finished(); true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) },
+            backend, transcript, this, speak = { lastSpoken = it; if (it != ANSWER && it != computerSaid) says = it; if (it == LocalTools.TOGETHER) did = "NAME"; finished(); true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) },
             onAsked = conversation::expectReply, onKept = { conversation.onKept(now()); tools.somethingElseKept() }, cues = cues, changes = tools::changes,
             onPhone = { q, more, named -> tools.respond(q, more, named)?.also { did = if (it.text == LocalTools.NAME_FIRST || it.text == LocalTools.WITH_NAME) "NAME" else "PHONE" } },
             look = { q, mode, muted, more -> looker.answer(q, mode, muted, more)?.also { did = if (photos > 0) "CAMERA" else "PHONE" } }, onDropped = looker::stop, onNotMeant = conversation::wasNotForUs, clock = now,
@@ -117,7 +116,8 @@ class ExchangesTest {
         })
         decider.attend()
         runCurrent()
-        e.lines.forEachIndexed { i, (wait, said) ->
+        e.lines.forEachIndexed { i, (wait, raw) ->
+            val said = raw.removePrefix(RINGS)
             // After the answer to the one before, unless it is said at once.
             if (i > 0 && wait >= 1_000) { var left = 100; while (decision.state.value.answering && left-- > 0) advanceTimeBy(100) }
             if (i > 0) advanceTimeBy(wait)
@@ -126,8 +126,10 @@ class ExchangesTest {
             says = null
             photos = 0
             val began = now()
+            if (raw.startsWith(RINGS)) ringing = true
             speaking = true
             advanceTimeBy(700)
+            heard = e.upTo(i)
             val ear = said.startsWith(EAR)
             // The phone takes something in it for the name, hears a pause, and says to go ahead.
             if (ear) { conversation.nameHeard(now()); cues.attention(); advanceTimeBy(500) }
@@ -137,7 +139,7 @@ class ExchangesTest {
         }
         advanceTimeBy(2_500)
         val set = reminders.all().map { "set=${it.kind.name.lowercase()} ${DUE.format(Instant.ofEpochMilli(it.atMillis).atZone(ZoneId.of("America/Chicago")))} ${it.line}" }
-        val state = listOfNotNull(sent, says?.let { "says=$it" }) + set + listOfNotNull("photos=$photos".takeIf { photos > 0 })
+        val state = listOfNotNull(sent, says?.let { "says=$it" }, "ringing".takeIf { ringing }) + set + listOfNotNull("photos=$photos".takeIf { photos > 0 })
         decider.attend(false)
         reminders.all().forEach { reminders.remove(it) }
         runCurrent()
@@ -148,6 +150,8 @@ class ExchangesTest {
 }
 
 private const val EAR = "[ear] "
+/** An alarm starts ringing just before this is said. */
+private const val RINGS = "[rings] "
 private val DUE = java.time.format.DateTimeFormatter.ofPattern("EEE h:mm a", java.util.Locale.US)
 private const val ANSWER = "An answer."
 
@@ -163,12 +167,15 @@ internal class Exchange(val area: String, val phone: String, val computer: Strin
         (wait?.let { it.groupValues[1].toLongOrNull()?.times(1_000) ?: 500L } ?: 2_000L) to raw.removePrefix(wait?.value.orEmpty())
     }
 
+    /** Everything said up to and with line [i], which is what the computer's replies are kept by. */
+    fun upTo(i: Int): String = script.split(" / ").take(i + 1).joinToString(" / ")
+
     companion object {
         /** What the phone is not there to see: what was told, what is kept, and what the model was given. */
         private val THERE = listOf("kept=", "told=", "asked=", "for=", "shown=")
         private fun there(part: String) = THERE.any { part.startsWith(it) }
-        private fun file(): File =
-            generateSequence(File(System.getenv("OPERATOR_REPO") ?: ".").absoluteFile) { it.parentFile }.map { File(it, "docs/eval/exchanges.txt") }.first { it.isFile }
+        fun file(name: String = "exchanges.txt"): File =
+            generateSequence(File(System.getenv("OPERATOR_REPO") ?: ".").absoluteFile) { it.parentFile }.map { File(it, "docs/eval/$name") }.first { it.isFile }
 
         /** How many the file says there are. */
         fun counted(): Int = file().readLines().first { it.startsWith("# count: ") }.removePrefix("# count: ").toInt()

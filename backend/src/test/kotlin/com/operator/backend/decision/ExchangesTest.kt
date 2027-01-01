@@ -38,6 +38,7 @@ import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
 import java.io.File
 import java.nio.file.Files
+import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.test.Test
@@ -90,8 +91,10 @@ class ExchangesTest {
     fun `every scripted exchange is answered from where it should be`() {
         assertEquals(Exchange.counted(), Exchange.all().size, "none may be lost unseen")
         assertTrue(Exchange.counted() >= 180, "nor all of them")
-        val all = Exchange.all().filter { it.phone == "ASK" }
-        val played = all.map { play(it) }
+        val replies = sortedMapOf<String, String>()
+        val everything = Exchange.all().map { it to play(it, replies) }
+        val (all, played) = everything.filter { (e, _) -> e.phone == "ASK" }.unzip()
+        System.getenv("OPERATOR_GOT")?.let { File(it, "replies.txt").writeText(replies.entries.joinToString("\n", postfix = "\n") { (said, reply) -> "$reply | $said" }) }
         System.getenv("OPERATOR_GOT")?.let { File(it, "computer.txt").writeText(played.joinToString("\n") { "${it.got} | ${it.left}" }) }
         val wrong = all.zip(played).mapNotNull { (e, result) ->
             val (got, said, left, sent) = result
@@ -106,10 +109,12 @@ class ExchangesTest {
             }
         }
         assertEquals(0, wrong.size, wrong.joinToString("\n"))
+        // What the phone's half answers itself with, so that it cannot be tested against replies that are never given.
+        assertEquals(replies.map { (said, reply) -> "$reply | $said" }.joinToString("\n"), Exchange.file("exchange-replies.txt").readText().trimEnd(), "docs/eval/exchange-replies.txt is out of date")
     }
 
     /** What it did, what it said, and what it left behind. What a model said is not in the last, for that is made up. */
-    private fun play(e: Exchange): Played {
+    private fun play(e: Exchange, replies: MutableMap<String, String>): Played {
         var left = "-"
         // Said in one of several ways, chosen by chance.
         var stored = false
@@ -117,12 +122,17 @@ class ExchangesTest {
         var given: String? = null
         var sent = ""
         testApplication {
-            val memories = InMemoryMemoryStore()
+            var now = 0L
+            val memories = InMemoryMemoryStore(object : Clock() {
+                override fun getZone(): ZoneId = ZoneId.of("UTC")
+                override fun withZone(zone: ZoneId) = this
+                override fun instant(): Instant = Instant.ofEpochMilli(now)
+            })
             val today = Instant.parse("2026-09-24T19:10:00Z").atZone(ZoneId.of("America/Chicago"))
-            var now = today.toInstant().toEpochMilli()
+            now = today.toInstant().toEpochMilli()
             application {
                 install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
-                routing { decisionRoutes(engine(memories, { now }) { given = it }, UsageTracker(), MemoryWriteEngine(memories, FakeEmbeddings())) }
+                routing { decisionRoutes(engine(memories, { now }) { given = it }, UsageTracker(), MemoryWriteEngine(memories, FakeEmbeddings()), clock = { now }) }
             }
             val tracker = ConversationTracker()
             val conversation = mutableListOf<String>()
@@ -130,7 +140,8 @@ class ExchangesTest {
             var turns = 0L
             var wants: String? = null
             for ((i, said) in e.lines.withIndex()) {
-                val (wait, line) = said
+                val wait = said.first
+                val line = said.second.removePrefix(RINGS)
                 now += wait
                 val ear = line.startsWith(EAR)
                 if (ear) tracker.nameHeard(now + 500)
@@ -148,8 +159,8 @@ class ExchangesTest {
                 var kept = false
                 val replyTo = wants.takeIf { turn.reply }
                 wants = null
-                // What the phone does by itself never gets here.
-                if (LocalRequests.parse(turn.text, today) == null && CalendarQuestion.parse(turn.text, today.toLocalDate()) == null) {
+                // What the phone does by itself never gets here, and it stops what is ringing by itself.
+                if (!(named && said.second.startsWith(RINGS)) && LocalRequests.parse(turn.text, today) == null && CalendarQuestion.parse(turn.text, today.toLocalDate()) == null) {
                     val reply = client.post("/decide") {
                         contentType(ContentType.Application.Json)
                         setBody(buildJsonObject {
@@ -160,6 +171,10 @@ class ExchangesTest {
                     fun text(key: String) = reply[key]?.jsonPrimitive?.contentOrNull
                     val said = text("response").orEmpty()
                     val reason = text("reasonCode").orEmpty()
+                    if (reason == "NAME_FIRST" || reason == "NOT_A_REPLY" || reason == ModelDecisionEngine.WHICH_TOWN || reason.startsWith("MEMORY_")) {
+                        // Which of the four it is goes by chance.
+                        replies[e.upTo(i)] = "$reason | ${MemoryWriteEngine.CONFIRMATIONS.firstOrNull(said::startsWith)?.let { "Stored." + said.removePrefix(it) } ?: said.ifEmpty { "-" }}"
+                    }
                     stored = said in MemoryWriteEngine.CONFIRMATIONS
                     wants = reason.takeIf { reply["expectsReply"]?.jsonPrimitive?.booleanOrNull == true }
                     got = when {
@@ -186,7 +201,7 @@ class ExchangesTest {
             val town = seen?.first()?.let { Regex("""forecast for (.+?)\. It is""").find(it)?.groupValues?.get(1) }
             // With its own question the model gets only what it needs.
             val given = listOfNotNull(asked?.takeIf { it != sent }?.let { "asked=$it" }, town?.let { "for=$it" }) +
-                memories.search(DEFAULT_USER_ID, MemorySearch()).filter { "] ${it.content}" in seen?.first().orEmpty() }.map { "shown=${it.content}" }
+                memories.search(DEFAULT_USER_ID, MemorySearch()).filter { it.content.trimEnd('.').lowercase() in seen.orEmpty().joinToString("\n").lowercase() }.map { "shown=${it.content}" }
             left = (given + listOfNotNull(told) + memories.search(DEFAULT_USER_ID, MemorySearch()).map { "kept=${it.content}" }).joinToString("; ").ifEmpty { "-" }
         }
         return Played(got.first, got.second, left, sent)
@@ -194,6 +209,8 @@ class ExchangesTest {
 }
 
 private const val EAR = "[ear] "
+/** An alarm starts ringing just before this is said. */
+private const val RINGS = "[rings] "
 private const val KEPT = "I've kept that memory."
 private const val HEADING = "What was said to you:\n"
 
@@ -211,12 +228,15 @@ internal class Exchange(val area: String, val phone: String, val computer: Strin
         (wait?.let { it.groupValues[1].toLongOrNull()?.times(1_000) ?: 500L } ?: 2_000L) to raw.removePrefix(wait?.value.orEmpty())
     }
 
+    /** Everything said up to and with line [i], which is what the computer's replies are kept by. */
+    fun upTo(i: Int): String = script.split(" / ").take(i + 1).joinToString(" / ")
+
     companion object {
         /** What the phone is not there to see: what was told, what is kept, and what the model was given. */
         private val THERE = listOf("kept=", "told=", "asked=", "for=", "shown=")
         private fun there(part: String) = THERE.any { part.startsWith(it) }
-        private fun file(): File =
-            generateSequence(File(System.getenv("OPERATOR_REPO") ?: ".").absoluteFile) { it.parentFile }.map { File(it, "docs/eval/exchanges.txt") }.first { it.isFile }
+        fun file(name: String = "exchanges.txt"): File =
+            generateSequence(File(System.getenv("OPERATOR_REPO") ?: ".").absoluteFile) { it.parentFile }.map { File(it, "docs/eval/$name") }.first { it.isFile }
 
         /** How many the file says there are. */
         fun counted(): Int = file().readLines().first { it.startsWith("# count: ") }.removePrefix("# count: ").toInt()

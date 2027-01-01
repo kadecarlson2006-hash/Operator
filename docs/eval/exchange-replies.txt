@@ -1,0 +1,42 @@
+MEMORY_KEPT | Stored. | Operator, remember that Dana prefers email
+MEMORY_COMMAND | Forget what I just stored? Say: Operator, yes. | Operator, remember that Dana prefers email / Operator, cancel that
+MEMORY_COMMAND | Forget the one about dana, saved today at 2:10 PM? Say: Operator, yes. | Operator, remember that Dana prefers email / Operator, forget about Dana
+MEMORY_COMMAND | Nothing was forgotten. If you still want it gone, ask me again. | Operator, remember that Dana prefers email / Operator, forget about Dana / (40s) Operator, yes
+MEMORY_COMMAND | Okay, I'll keep it. | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, no
+MEMORY_FORGOTTEN | Forgotten. | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes
+MEMORY_COMMAND | I don't have anything about dana. | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes / Operator, forget about Dana
+MEMORY_COMMAND | Forget what I just stored? Say: Operator, yes. | Operator, remember that Dana prefers email / Operator, forget it
+MEMORY_FORGOTTEN | Forgotten. | Operator, remember that Dana prefers email / Operator, forget it / Operator, yes
+MEMORY_COMMAND | Forget what I just stored? Say: Operator, yes. | Operator, remember that Dana prefers email / Operator, forget that
+MEMORY_COMMAND | Forget the one about dana, saved today at 2:10 PM? Say: Operator, yes. | Operator, remember that Dana prefers email / Operator, forget that / Operator, forget about Dana
+MEMORY_FORGOTTEN | Forgotten. | Operator, remember that Dana prefers email / Operator, forget that / Operator, forget about Dana / Operator, yes
+MEMORY_KEPT | Stored. | Operator, remember that Dana prefers email / Operator, remember that the garage code is 4417
+MEMORY_COMMAND | Forget the one about dana, saved today at 2:10 PM? Say: Operator, yes. | Operator, remember that Dana prefers email / Operator, remember that the garage code is 4417 / Operator, forget about Dana
+MEMORY_FORGOTTEN | Forgotten. | Operator, remember that Dana prefers email / Operator, remember that the garage code is 4417 / Operator, forget about Dana / Operator, yes
+MEMORY_FORGOTTEN | I've dropped this conversation. Nothing saved has changed. | Operator, remember that Dana prefers email / Operator, what time is it? / Operator, forget that
+MEMORY_COMMAND | Forget the one about dana, saved today at 2:10 PM? Say: Operator, yes. | Operator, remember that Dana prefers email / Operator, what time is it? / Operator, forget that / Operator, forget about Dana
+MEMORY_FORGOTTEN | Forgotten. | Operator, remember that Dana prefers email / Operator, what time is it? / Operator, forget that / Operator, forget about Dana / Operator, yes
+MEMORY_COMMAND | Forget the one about dana, saved today at 2:10 PM? Say: Operator, yes. | Operator, remember that Dana prefers email / Operator, what's twelve times nine / Operator, forget about Dana
+MEMORY_FORGOTTEN | Forgotten. | Operator, remember that Dana prefers email / Operator, what's twelve times nine / Operator, forget about Dana / Operator, yes
+NAME_FIRST | Say my name first, and I'll do that. | Operator, remember that Dana prefers email / forget about Dana
+NAME_FIRST | Say my name first, and I'll do that. | Operator, remember that Dana prefers email / forget that
+MEMORY_KEPT | Stored. | Operator, remember that my carpenter is Bob
+MEMORY_COMMAND | I don't have anything about the car. | Operator, remember that my carpenter is Bob / Operator, forget the car
+MEMORY_KEPT | Stored. | Operator, remember that the garage code is 4417
+MEMORY_COMMAND | I remember one thing, saved today. Ask me about something to hear it, or see the list in the app. | Operator, remember that the garage code is 4417 / Operator, what do you know about me?
+NAME_FIRST | Say my name first, and I'll do that. | Operator, remember that the garage code is 4417 / Operator, who wrote Moby Dick? / forget about the garage code
+MEMORY_COMMAND | Tell me the whole thing, like: remember the gate sticks when it rains. | Operator, remember that the gate code is
+MEMORY_KEPT | Stored. | Operator, remember that the gate code is 5521
+MEMORY_KEPT | Stored. I also have an older gate code. To drop the old one, say: Operator, yes. | Operator, remember that the gate code is 5521 / Operator, remember that the gate code is 4412
+MEMORY_COMMAND | Okay, I'll keep it. | Operator, remember that the gate code is 5521 / Operator, remember that the gate code is 4412 / Operator, forget it
+MEMORY_KEPT | Stored. | Operator, remember that the gate sticks when it rains
+MEMORY_COMMAND | Forget what I just stored? Say: Operator, yes. | Operator, remember that the gate sticks when it rains / Operator, forget it
+MEMORY_KEPT | Stored. | Operator, remind me at five to call Dana / Operator, remember that Dana prefers email
+MEMORY_COMMAND | Forget what I just stored? Say: Operator, yes. | Operator, remind me at five to call Dana / Operator, remember that Dana prefers email / Operator, forget it
+MEMORY_FORGOTTEN | I've dropped this conversation. Nothing saved has changed. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel that / Operator, forget that
+WHICH_TOWN | Which town do you mean? | Operator, what's the weather at my mom's house?
+NAME_FIRST | Say my name first, and I'll do that. | Operator, who wrote Moby Dick? / remember that Dave owes me fifty bucks
+NAME_FIRST | Say my name first, and I'll do that. | Operator, who wrote Moby Dick? / what do you know about me?
+NAME_FIRST | Say my name first, and I'll do that. | [ear] I told the operator. Remember that the code is 4412.
+NAME_FIRST | Say my name first, and I'll do that. | [ear] Okay, remember that the operator code is 4412.
+NAME_FIRST | Say my name first, and I'll do that. | [ear] The opera tonight. / remember that the code is 4412

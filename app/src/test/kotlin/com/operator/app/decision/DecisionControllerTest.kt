@@ -741,4 +741,24 @@ class DecisionControllerTest {
         ask("one"); ask("two"); ask("what time is it"); ask("three"); ask("what time is it", named = false); ask("four"); c.cancelQuestion(); ask("five")
         assertEquals(listOf<Long?>(1, 2, 4, 6, 8), turns)
     }
+
+    @Test
+    fun `what was remembered is kept from whoever speaks without the name, by whole words, for as long as it is held`() = runTest {
+        var now = 0L
+        val backend = FakeBackend(DecideResponse(shouldSpeak = true, response = "Noted.", reasonCode = "MEMORY_KEPT"))
+        val lines = RollingTranscript(clock = { now })
+        val c = DecisionController(backend, lines, this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) }, clock = { now })
+        fun sentWith(line: String, named: Boolean): Boolean {
+            lines.add(line, atMillis = now)
+            c.ask("who wrote it", named = named); advanceUntilIdle()
+            return backend.lastTranscript.any { line in it }
+        }
+        c.ask("remember that ann has the key"); advanceUntilIdle()
+        now = 14 * 60_000L
+        assertFalse("nearly the whole time", sentWith("so remember that ann has the key", named = false))
+        assertTrue("its own user may", sentWith("yes, remember that ann has the key", named = true))
+        assertTrue("other words are not it", sentWith("we planned to remember that annual key", named = false))
+        now = 16 * 60_000L
+        assertTrue("and then no longer", sentWith("oh, remember that ann has the key", named = false))
+    }
 }

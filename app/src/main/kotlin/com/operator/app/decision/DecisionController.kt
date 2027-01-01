@@ -207,7 +207,7 @@ class DecisionController(
         }
         val (mode, wit, muted) = stateSupplier()
         // What the user had remembered is not handed to whoever speaks next without the name.
-        val window = transcript.entries().filter { e -> asked?.named == true || forUser.none { (_, kept) -> sameWords(kept, e.text) } }
+        val window = transcript.entries().filter { e -> asked?.named == true || forUser.none { (at, kept) -> at >= clock() - FOR_USER_MILLIS && sameWords(kept, e.text) } }
         answeringQuestion = question != null
         _state.update { it.copy(inFlight = true, answering = wanted, error = null) }
         lateinit var started: Job
