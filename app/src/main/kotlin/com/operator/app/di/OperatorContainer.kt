@@ -237,6 +237,14 @@ class OperatorContainer(app: Application) {
         cues.attention()
     }
 
+    @Volatile private var acknowledgedAt = -ACKNOWLEDGED_MILLIS
+
+    /** The name and then a pause: answered from the phone, without waiting for it to be written down. */
+    private fun acknowledgeName() {
+        acknowledgedAt = SystemClock.elapsedRealtime()
+        cues.acknowledge()
+    }
+
     private val unheard = Unheard(cues, clock = SystemClock::elapsedRealtime, spotsName = nameSpotter != null)
 
     private val nameGate = NameGate(nameSpotter, hearsEverything = ::volunteering, attentive = conversation::attentive)
@@ -245,7 +253,7 @@ class OperatorContainer(app: Application) {
 
     /** Milestone 8: open microphone, gated by voice-activity detection before anything is sent. */
     private val continuousMicrophone = ContinuousMicrophone(app, audioRouteMonitor, communicationLink)
-    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, ignoring = { cues.sounding }, admits = nameGate::admit, admitOn = Dispatchers.Default, onFailed = { failure, admission ->
+    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, ignoring = { cues.sounding }, admits = nameGate::admit, follows = { rate -> nameSpotter?.follow(rate) }, onName = { attend(true) }, onNameAlone = ::acknowledgeName, admitOn = Dispatchers.Default, onFailed = { failure, admission ->
         if (failure.spent && admission == Admission.OVERHEARD) nameGate.roomRefused(System.currentTimeMillis())
         unheard.report(failure, admission)
     }, spares = nameGate::spares, reselect = { audioSelection() })
@@ -383,7 +391,8 @@ class OperatorContainer(app: Application) {
             if (turn is Turn.Question) transcript.entries().lastOrNull { it.speaker != Speaker.OPERATOR }?.let { responseTimes.heard(it.atMillis, turn.continues) }
             attend(turn == Turn.Attention)
             when (turn) {
-                Turn.Attention -> cues.attention()
+                // Already answered, if the phone heard the name as it was said.
+                Turn.Attention -> if (SystemClock.elapsedRealtime() - acknowledgedAt > ACKNOWLEDGED_MILLIS) cues.attention()
                 // A remark that turns out to answer nothing is met with silence, so no chime promises otherwise.
                 is Turn.Question -> if (!turn.continues && !(turn.reply && turn.unnamed)) cues.working()
                 Turn.Dismissed -> {
@@ -557,6 +566,8 @@ class OperatorContainer(app: Application) {
 
     private companion object {
         /** Longer than any reply Operator gives; past it, something is stuck and the answer goes anyway. */
+        /** Longer than writing down two words ever takes. */
+        const val ACKNOWLEDGED_MILLIS = 15_000L
         const val ATTENTION_MILLIS = 8_000L
         const val SPEECH_WAIT_MILLIS = 30_000L
         const val CONFIRMATION_WAIT_MILLIS = 1_500L

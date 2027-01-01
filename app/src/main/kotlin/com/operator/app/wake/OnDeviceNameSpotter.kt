@@ -7,6 +7,7 @@ import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import com.operator.core.audio.PcmClip
+import com.operator.core.wake.NameFollower
 import com.operator.core.wake.NameSpotter
 
 /**
@@ -38,6 +39,28 @@ class OnDeviceNameSpotter private constructor(private val engine: KeywordSpotter
         } finally {
             stream.release()
         }
+    }
+
+    override fun follow(sampleRateHz: Int): NameFollower = object : NameFollower {
+        private val stream = synchronized(this@OnDeviceNameSpotter) { engine.createStream("") }
+        private var heard = false
+        private var started = false
+
+        override fun hears(samples: ShortArray): Boolean {
+            if (heard) return true
+            synchronized(this@OnDeviceNameSpotter) {
+                if (!started) stream.acceptWaveform(FloatArray(sampleRateHz * LEAD_MILLIS / 1_000), sampleRateHz)
+                started = true
+                stream.acceptWaveform(FloatArray(samples.size) { samples[it] / 32_768f }, sampleRateHz)
+                while (!heard && engine.isReady(stream)) {
+                    engine.decode(stream)
+                    heard = engine.getResult(stream).keyword.isNotBlank()
+                }
+            }
+            return heard
+        }
+
+        override fun release() = synchronized(this@OnDeviceNameSpotter) { stream.release() }
     }
 
     companion object {

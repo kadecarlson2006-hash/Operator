@@ -972,3 +972,20 @@ the model cannot load, everything is sent as before, because a name that does no
   apart. The last one and the 80th percentile are in the decision panel and the log, with no words of either.
 - The backend gives up at 11 seconds and the phone at 12.5, and it says so. Looking has 20 of its own, because
   how long the glasses take to hand over a picture is UNKNOWN TO VERIFY.
+
+## ADR-065: One screen, and pictures of it
+
+- The orb is both the state and the control. `front/Front.kt` decides what it shows and what a tap does, without Android, so that
+  it can be tested anywhere. The screens only draw it.
+- Seven modes, five wits and a switch became "How talkative" and "Personality". The old values are mapped, not removed.
+- Robolectric draws the screens and Roborazzi compares them, in CI only, because Google's Maven is not reachable from every
+  place this is built. The Roborazzi Gradle plugin is not used; `-Poperator.screens=verify|record` sets what it would.
+  To accept a change, take the pictures from the CI log.
+
+## ADR-066: The chime comes from the phone
+
+- The name is listened for while it is being said, and answered after 240 ms of quiet. A question in the same breath gets no
+  early chime: the microphone is open, and a chime over somebody's words is worse than none.
+- The microphone stays open through this one chime, because the question may start before it ends. The echo of it in the glasses
+  is UNKNOWN TO VERIFY.
+- A false alarm now costs a chime. Nothing is answered unless the finished clip goes through as before.

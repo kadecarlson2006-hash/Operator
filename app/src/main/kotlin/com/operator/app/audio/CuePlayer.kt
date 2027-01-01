@@ -77,6 +77,14 @@ class CuePlayer(
     // Short as well, below ListenController.MIN_SPEECH_MILLIS: an echo that outlasts [sounding] is
     // then discarded as a click instead of being transcribed.
     override fun attention() = play(Tone(660.0, 60), Tone(990.0, 70))
+    /**
+     * The same chime while the user still has the floor. The microphone goes on listening through it,
+     * because the question may begin before it ends. Returns without waiting.
+     */
+    fun acknowledge() {
+        scope.launch { renderSafely(tones(listOf(Tone(660.0, 60), Tone(990.0, 70))), deafen = false) }
+    }
+
     override fun working() = play(Tone(660.0, 60))
     override fun looked() = play(Tone(1_320.0, 30), Tone(880.0, 30), Tone(1_320.0, 30))
     override fun failed() = play(Tone(440.0, 80), Tone(330.0, 80))
@@ -96,8 +104,8 @@ class CuePlayer(
         return spoken != null && renderSafely(spoken)
     }
 
-    private suspend fun renderSafely(clip: PcmClip): Boolean = withContext(Dispatchers.IO) {
-        try { render(clip.samples, clip.sampleRateHz) } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "Cue not played", e); false }
+    private suspend fun renderSafely(clip: PcmClip, deafen: Boolean = true): Boolean = withContext(Dispatchers.IO) {
+        try { render(clip.samples, clip.sampleRateHz, deafen) } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "Cue not played", e); false }
     }
 
     private fun say(text: String) = line(text)?.takeIf { it.channels == 1 }?.let(::play) ?: failed()
@@ -113,7 +121,7 @@ class CuePlayer(
         scope.launch { renderSafely(clip) }
     }
 
-    private suspend fun render(pcm: ShortArray, rateHz: Int): Boolean {
+    private suspend fun render(pcm: ShortArray, rateHz: Int, deafen: Boolean): Boolean {
         val output = selectionSupplier().output
         val voiceLink = output?.usesCommunicationLink == true
         val track = AudioTrack.Builder()
@@ -136,13 +144,13 @@ class CuePlayer(
         return try {
             output?.let { monitor.findOutput(it) }?.let { track.setPreferredDevice(it) }
             track.write(pcm, 0, pcm.size)
-            playing.incrementAndGet()
+            if (deafen) playing.incrementAndGet()
             try {
                 track.play()
                 delay(pcm.size * 1_000L / rateHz + DRAIN_MILLIS)
                 track.playbackHeadPosition > 0 && !inaudible(voiceLink)
             } finally {
-                playing.decrementAndGet()
+                if (deafen) playing.decrementAndGet()
             }
         } finally {
             track.release()

@@ -13,6 +13,27 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## Phases 8 and 9: the screen, and the chime
+
+Phase 8 is `99ac3d1`, `de0627b` and this commit. It is ready for review, with the gaps listed here.
+
+- **R-20, R-21** Built. The screens are in `app/src/test/snapshots`. Everything the old screen had is under Settings, Diagnostics.
+- **R-22** Talkativeness, personality, address and "was listening" persist, in SharedPreferences rather than DataStore.
+  Muted counts as not listening, so opening the app again never undoes a mute.
+- **R-23** True black, one accent, targets of 48 dp, 200% text, a launcher icon and a haptic tick. Animations stop when the phone's are off.
+- **R-24** 20 pictures compared in CI, 3 touch tests, and the emulator goes from first run to listening, settings, a rebuilt screen and stopping.
+- **F-042** The privacy page says the no-storage setting does not cover sound. It also names OpenRouter, the voice service and the weather service.
+- **F-054** FIXED. The level has a flow of its own and is read only where the orb is drawn.
+- **F-056** The dim colours are lighter. Contrast was chosen by eye and not computed, so please measure it.
+- **F-092** FIXED off hardware. The name is listened for as it is said. 240 ms of quiet after it brings the chime, and a question
+  in the same breath is not chimed over. The finished clip is still checked. The real delay on the phone is UNKNOWN TO VERIFY.
+
+Not done:
+- The battery of the glasses is not shown, and the voice is chosen on the computer, not in the app.
+- No emulator run reaches a first answer against a fake backend (R-24), and refusing a permission is tested only as a picture.
+- TalkBack has labels and states but nobody has listened to it.
+- F-055: still a fresh debug key for each CI build, and the version numbers still differ.
+
 ## Phase 1 notes
 
 - `core/conversation/ConversationTracker.kt`, `core/wake/WakeWord.kt`: who a line is meant for.

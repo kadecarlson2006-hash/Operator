@@ -22,6 +22,31 @@ class NameGateTest {
     }
 
     @Test
+    fun `a name heard as it was said is not listened for again`() {
+        assertEquals(Admission.SEND_NAMED, NameGate({ error("asked again") }, { false }, { false }).admit(other, 0, 1, named = true))
+    }
+
+    /** Frames as said: "n" the name becoming known, "l" a loud frame, "." a quiet one. Returns when it chimes. */
+    private fun chimesAt(said: String): Int {
+        val chime = NameChime(pauseFrames = 3, wordFrames = 2)
+        var heard = false
+        return said.indexOfFirst { if (it == 'n') heard = true; chime.due(heard, loud = it != '.') }
+    }
+
+    @Test
+    fun `a pause after the name is answered at once, and a question run on from it is not talked over`() {
+        assertEquals(5, chimesAt("lln..." + "..."))
+        assertEquals(6, chimesAt("llnl..."))
+        assertEquals(-1, chimesAt("llnllll......"), "the pause belongs to the question")
+        assertEquals(-1, chimesAt("llll......"), "no name")
+        // The model is late, and the quiet has already begun.
+        val late = NameChime(3, 2)
+        repeat(5) { assertFalse(late.due(false, loud = false)) }
+        assertTrue(late.due(true, loud = false))
+        assertFalse(late.due(true, loud = false), "once")
+    }
+
+    @Test
     fun `a reply to Operator needs no name`() {
         val gate = NameGate(spotter, { false }, { it < 5_000 })
         assertTrue(gate.sends(other, 4_000, 6_000))

@@ -5,6 +5,41 @@ import com.operator.core.audio.PcmClip
 /** Listens for Operator's name in a clip, on the phone. */
 fun interface NameSpotter {
     fun hears(clip: PcmClip): Boolean
+
+    /** Listens to one utterance while it is being said. Null when this one can only judge a finished clip. */
+    fun follow(sampleRateHz: Int): NameFollower? = null
+}
+
+/** One utterance, as it is being said. Used from one thread at a time. */
+interface NameFollower {
+    /** True once the name has been said. */
+    fun hears(samples: ShortArray): Boolean
+    fun release()
+}
+
+/**
+ * When to answer the name with a chime (F-092).
+ *
+ * At once if the user stops after it, and not at all if they carry straight on into the question:
+ * the microphone is open, and a chime over somebody's words is worse than none.
+ */
+class NameChime(private val pauseFrames: Int, private val wordFrames: Int) {
+    private var heard = false
+    private var done = false
+    private var quiet = 0
+    private var loudSince = 0
+
+    /** True for the one frame on which to chime. */
+    fun due(heardYet: Boolean, loud: Boolean): Boolean {
+        quiet = if (loud) 0 else quiet + 1
+        if (heardYet && heard && loud) loudSince++
+        heard = heardYet
+        if (!heard || done) return false
+        // The model reports a name a little late, so a stray frame or two may still be the name itself.
+        if (loudSince > wordFrames) done = true
+        else if (quiet >= pauseFrames) { done = true; return true }
+        return false
+    }
 }
 
 /** What becomes of an utterance. */
@@ -67,8 +102,9 @@ class NameGate(
     /** Whether the next thing said is expected to be for Operator. */
     fun expecting(atMillis: Long): Boolean = atMillis <= openUntil || attentive(atMillis)
 
-    fun admit(clip: PcmClip, startedAtMillis: Long, endedAtMillis: Long): Admission = when {
-        spotter?.hears(clip) == true -> {
+    /** [named] when the name was already heard in it as it was said. */
+    fun admit(clip: PcmClip, startedAtMillis: Long, endedAtMillis: Long, named: Boolean = false): Admission = when {
+        named || spotter?.hears(clip) == true -> {
             openUntil = endedAtMillis + attentionMillis
             Admission.SEND_NAMED
         }

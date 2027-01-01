@@ -487,7 +487,7 @@ and install it again. Scripts run on the same PC need no token.
 ## Everyday use (ADR-056, ADR-057, new)
 
 1. On the PC: `.\start-operator.ps1`, and leave the window open.
-2. On the phone: open the app, glasses on, tap **START**. The first time it switches to ACTIVE with
+2. On the phone: open the app, glasses on, follow the three first-run steps (after that, tap the **orb**). The first time it switches to ACTIVE with
    Active Operator on; after that it keeps whatever was last chosen.
 
 The app finds the PC by itself when its address changes, so `set-backend-ip.ps1` and a rebuild are no

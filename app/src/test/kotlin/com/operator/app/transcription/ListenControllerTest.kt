@@ -497,7 +497,7 @@ class ListenControllerTest {
     fun `what is not for Operator is never uploaded`() = runTest {
         val mic = FakeMic()
         val backend = FakeBackend()
-        val controller = ListenController(mic, backend, this, admits = { _, _, _ -> Admission.KEEP })
+        val controller = ListenController(mic, backend, this, admits = { _, _, _, _ -> Admission.KEEP })
         controller.start(RouteSelection.Default)
         mic.speakOnce()
         advanceUntilIdle()
@@ -523,7 +523,7 @@ class ListenControllerTest {
     fun `the name heard by the phone travels with the words`() = runTest {
         val mic = FakeMic()
         val window = RollingTranscript()
-        val controller = ListenController(mic, FakeBackend(), this, window, admits = { _, _, _ -> Admission.SEND_NAMED })
+        val controller = ListenController(mic, FakeBackend(), this, window, admits = { _, _, _, _ -> Admission.SEND_NAMED })
         controller.start(RouteSelection.Default)
         mic.speakOnce()
         advanceUntilIdle()
@@ -581,5 +581,56 @@ class ListenControllerTest {
         controller.stop()
         advanceUntilIdle()
         assertEquals("a stop is not a slow network", 0, controller.state.value.dropped)
+    }
+
+    /** Hears the name after [after] frames, and counts what is left open. */
+    private class FakeFollower(private val after: Int, private val open: java.util.concurrent.atomic.AtomicInteger) : com.operator.core.wake.NameFollower {
+        private var frames = 0
+        init { open.incrementAndGet() }
+        override fun hears(samples: ShortArray) = ++frames >= after
+        override fun release() { open.decrementAndGet() }
+    }
+
+    @Test
+    fun `the name alone is answered before the sentence has even ended`() = runTest {
+        val mic = FakeMic()
+        val open = java.util.concurrent.atomic.AtomicInteger()
+        var named = 0
+        var alone = 0
+        val flags = mutableListOf<Boolean>()
+        val controller = ListenController(
+            mic, FakeBackend(), backgroundScope, clock = { 0L },
+            admits = { _, _, _, known -> flags += known; Admission.SEND },
+            follows = { FakeFollower(after = ListenController.PRE_ROLL_FRAMES + 22, open) }, onName = { named++ }, onNameAlone = { alone++ },
+        )
+        controller.start(RouteSelection())
+        repeat(ListenController.CALIBRATION_FRAMES) { mic.frames.send(silence()) }
+        repeat(25) { mic.frames.send(speech(0.1f + 0.3f * (it % 5) / 5)); runCurrent() }
+        assertEquals(1, named)
+        assertEquals(0, alone)
+        repeat(ListenController.PAUSE_FRAMES + 1) { mic.frames.send(silence()); runCurrent() }
+        assertEquals("a quarter of a second after the name", 1, alone)
+        assertEquals("nothing is sent yet", 0, flags.size)
+        repeat(ListenController.HANGOVER_FRAMES + 5) { mic.frames.send(silence()); runCurrent() }
+        assertEquals(listOf(true), flags)
+        controller.stop()
+        runCurrent()
+        assertEquals("every listener is let go", 0, open.get())
+    }
+
+    @Test
+    fun `a question in the same breath as the name is not chimed over`() = runTest {
+        val mic = FakeMic()
+        var alone = 0
+        val controller = ListenController(
+            mic, FakeBackend(), backgroundScope, clock = { 0L },
+            follows = { FakeFollower(after = 20, java.util.concurrent.atomic.AtomicInteger()) }, onNameAlone = { alone++ },
+        )
+        controller.start(RouteSelection())
+        repeat(ListenController.CALIBRATION_FRAMES) { mic.frames.send(silence()) }
+        repeat(60) { mic.frames.send(speech(0.1f + 0.3f * (it % 5) / 5)); runCurrent() }
+        repeat(ListenController.HANGOVER_FRAMES + 5) { mic.frames.send(silence()); runCurrent() }
+        assertEquals(0, alone)
+        controller.stop()
     }
 }

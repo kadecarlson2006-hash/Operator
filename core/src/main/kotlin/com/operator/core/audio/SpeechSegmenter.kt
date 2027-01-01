@@ -59,6 +59,9 @@ class SpeechSegmenter(
     /** True while an utterance is being captured. Drives the "listening" indicator. */
     val capturing: Boolean get() = current != null
 
+    /** What has been captured of it so far, from before the first word. */
+    val captured: List<ShortArray> get() = current.orEmpty()
+
     /** Level of the most recent frame (0..1), for a level meter. */
     val level: Float get() = detector.lastRms
 

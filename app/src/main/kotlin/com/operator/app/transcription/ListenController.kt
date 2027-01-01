@@ -12,6 +12,8 @@ import com.operator.core.audio.VoiceActivityDetector
 import com.operator.core.transcription.RollingTranscript
 import com.operator.core.transcription.Speaker
 import com.operator.core.wake.Admission
+import com.operator.core.wake.NameChime
+import com.operator.core.wake.NameFollower
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -106,7 +108,13 @@ class ListenController(
     /** True while the phone is making a sound of its own that the microphone should not take in. */
     private val ignoring: () -> Boolean = { false },
     /** Whether an utterance may leave the phone: the clip, and when it was spoken from and to. */
-    private val admits: (PcmClip, Long, Long) -> Admission = { _, _, _ -> Admission.SEND },
+    private val admits: (PcmClip, Long, Long, Boolean) -> Admission = { _, _, _, _ -> Admission.SEND },
+    /** Listens for the name in each utterance as it is said, off the microphone's thread. */
+    private val follows: (Int) -> NameFollower? = { null },
+    /** The name has just been said. Called once for an utterance, while it may still be going on. */
+    private val onName: () -> Unit = {},
+    /** The same, and then they stopped, which asks for an answer. */
+    private val onNameAlone: () -> Unit = {},
     private val admitOn: CoroutineContext = EmptyCoroutineContext,
     /** Something said was sent and never came back as words. */
     private val onFailed: (BackendException, Admission) -> Unit = { _, _ -> },
@@ -135,7 +143,7 @@ class ListenController(
     private class LearnedRoom(val selection: RouteSelection, val noiseFloor: Float, val atMillis: Long)
     private var room: LearnedRoom? = null
 
-    private class Utterance(val clip: PcmClip, val endedAtMillis: Long) {
+    private class Utterance(val clip: PcmClip, val endedAtMillis: Long, val named: Boolean = false) {
         /** When the first word was spoken: the clip runs up to the moment the segment closed. */
         val startedAtMillis: Long get() = endedAtMillis - clip.samples.size * 1_000L / clip.sampleRateHz
     }
@@ -176,7 +184,7 @@ class ListenController(
             for (utterance in channel) {
                 // One at a time and before anything is queued: whether this one may go can depend
                 // on the name having been in the one before it.
-                val admitted = withContext(admitOn) { admits(utterance.clip, utterance.startedAtMillis, utterance.endedAtMillis) }
+                val admitted = withContext(admitOn) { admits(utterance.clip, utterance.startedAtMillis, utterance.endedAtMillis, utterance.named) }
                 if (!admitted.sent) {
                     _state.update { it.copy(keptOnPhone = it.keptOnPhone + 1) }
                     continue
@@ -201,6 +209,7 @@ class ListenController(
                 hangoverFrames = HANGOVER_FRAMES,
                 knownNoiseFloor = known?.noiseFloor,
             )
+            var following: Following? = null
             val segmenter = SpeechSegmenter(
                 sampleRateHz = SAMPLE_RATE_HZ,
                 frameSamples = FRAME_SAMPLES,
@@ -208,12 +217,24 @@ class ListenController(
                 preRollFrames = PRE_ROLL_FRAMES,
                 minSpeechMillis = MIN_SPEECH_MILLIS,
                 maxSegmentMillis = MAX_SEGMENT_MILLIS,
-                spares = { spares(it, clock()) },
+                spares = { following?.heard == true || spares(it, clock()) },
             )
+            val toFollow = Channel<Pair<Following, ShortArray>>(FOLLOW_FRAMES)
+            launch(admitOn) { follow(toFollow) }
             try {
                 listenWithRetry(selection) { frame ->
                     if (ignoring()) return@listenWithRetry
                     val segment = segmenter.accept(frame)
+                    if (segmenter.capturing) {
+                        val current = following
+                        val now = current ?: Following().also { following = it }
+                        // Falling behind costs the early chime and nothing else: the finished clip is checked too.
+                        for (f in if (current == null) segmenter.captured else listOf(frame)) toFollow.trySend(now to f)
+                        if (now.heard && !now.told) { now.told = true; onName() }
+                        if (now.chime.due(now.heard, detector.lastFrameLoud)) onNameAlone()
+                    }
+                    val named = following?.heard == true
+                    if (!segmenter.capturing) following = null
                     _state.update {
                         it.copy(
                             level = segmenter.level,
@@ -230,7 +251,7 @@ class ListenController(
                     }
                     if (segment != null) {
                         _state.update { it.copy(utterances = it.utterances + 1) }
-                        channel.trySend(Utterance(segment, clock()))
+                        channel.trySend(Utterance(segment, clock(), named))
                     }
                 }
             } catch (e: CancellationException) {
@@ -239,13 +260,45 @@ class ListenController(
                 Log.w(TAG, "Listening stopped", e)
                 _state.update { it.copy(status = ListenStatus.ERROR, listening = false, error = e.message ?: e::class.simpleName) }
             } finally {
+                toFollow.close()
                 if (!detector.calibrating) room = LearnedRoom(selection, detector.noiseFloor, clock())
                 // On a pause, whoever was mid-sentence is still heard. On a stop they are not: the
                 // uploads are already cancelled, because the user asked for exactly that.
-                if (session.keepTail) segmenter.flush()?.let { channel.trySend(Utterance(it, clock())) }
+                if (session.keepTail) segmenter.flush()?.let { channel.trySend(Utterance(it, clock(), following?.heard == true)) }
+                following = null
                 segmenter.reset()
                 channel.close()
             }
+        }
+    }
+
+    /** One utterance being listened to for the name as it is said. */
+    private class Following {
+        @Volatile var heard = false
+        var told = false
+        val chime = NameChime(pauseFrames = PAUSE_FRAMES, wordFrames = WORD_FRAMES)
+    }
+
+    private suspend fun follow(frames: Channel<Pair<Following, ShortArray>>) {
+        var on: Following? = null
+        var follower: NameFollower? = null
+        try {
+            for ((utterance, frame) in frames) {
+                if (utterance !== on) {
+                    follower?.release()
+                    follower = null
+                    on = utterance
+                    follower = follows(SAMPLE_RATE_HZ)
+                }
+                if (!utterance.heard && follower?.hears(frame) == true) utterance.heard = true
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The finished clip is still checked for the name.
+            Log.w(TAG, "Cannot follow speech for the name: ${e::class.simpleName}")
+        } finally {
+            follower?.release()
         }
     }
 
@@ -437,6 +490,13 @@ class ListenController(
         val RETRY_DELAYS_MILLIS = longArrayOf(500, 1_000, 2_000, 4_000)
         const val RETRY_SLOWLY_MILLIS = 15_000L
         const val MAX_SEGMENT_MILLIS = 20_000L
+
+        /** Quiet after the name that means it was all they said: 240 ms, where a pause between words is shorter. */
+        const val PAUSE_FRAMES = 12
+        /** Sound after the name is known that means they went on: 100 ms. */
+        const val WORD_FRAMES = 5
+        /** Five seconds of speech waiting to be listened to for the name. */
+        const val FOLLOW_FRAMES = 256
 
         /** Uploads allowed at once. Bounded because each holds an utterance's audio in memory. */
         const val MAX_UPLOADS_IN_FLIGHT = 3
