@@ -1,10 +1,19 @@
 # Review findings
 
-Reviewed up to: ede8a4b; 8f6de1a for weather; f6555a3 to 6160378 are being checked
+Reviewed up to: 4ede81d (weather at 475e924 and dc807ea to 4975ec0 are being checked)
 Verdict: CHANGES NEEDED
-Round: 14
+Round: 15
 
 Open: 3 BLOCKER, 35 MAJOR, 13 MINOR. Verified: 77. Plus the build requirements in Part 2.
+
+## Round 15, part 1 (7ffe87b, 4ede81d): the real sound route, the 700 ms, the pictures
+
+- The 700 ms rule, choosing against losing, and timers while waiting are fixed and run. The
+  screen names a car or earbuds truthfully.
+- F-250 stays open on seven points, the first two being that the "which microphone is really
+  in use" check is read once per capture and lapses whenever Operator speaks.
+- 32 pictures looked at: first run is steady, a call has its own face. Voice is still not a
+  choice.
 
 ## Round 14, part 5 (3eb6427, d159e22, dd43267): calendar, logs, emulator
 
@@ -2412,6 +2421,7 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-211 [MAJOR] Words for the ear (R-44): ranges of money and temperature are garbled, and "go on" is ignored
 - Status: OPEN
+- Round 15 (4ede81d): thirteen outputs changed, all for the better; spaced dashes are ranges only between two prices or two temperatures. Still wrong (run): "$1.00 million" is "1.00 million dollars"; "€5,50" is "5 euros,50"; "US$5" is "US5 dollars"; "a 5-10% chance" and "5 - 10%" keep the dash; "$5/month" is "5 dollars/month"; "$5 to $10 million" is "5 dollars to 10 million dollars"; "75°F—20% chance" (unspaced dash) is "75 degrees to 20 percent chance"; "$20-5 left" is "20 dollars to 5 dollars left"; "It was $3-2 at the half." is "3 dollars to 2 dollars"; "$0.50 tip" is "50 cents tip". "No more." and "That's enough." are dismissals now, but not "Enough!", "That is enough.", "Okay, that's enough.", "No more, thanks."; and "that's enough about that, what about tomorrow" loses the follow-up. None of the `AsksForMore` or dismissal changes has a test (six of seven changes pass).
 - Round 14 (4ce4247): run on about 240 strings: every earlier case is right or unchanged, "go on" and its kin are follow-ups, and room lines that start the same way are not. New faults: the price range now eats the next number: "Gas is $3.19 - 10 cents less than last week." is spoken "19 cents to 10 dollars cents less"; "Tickets are $20 - 5 left." is "20 dollars to 5 dollars left."; "$1.5-$2 million" is "1.5 dollars to 2 million dollars"; "$3.50 tip" is "3 dollar and 50 cents tip"; "High of 75° — 20% chance of rain." is "75 degrees to 20 percent chance". "No more." after an answer is now a request for more and earns six sentences; so are "Go ahead.", "Carry on.", "then". A range only when unspaced or when both ends carry the sign; "no more" is a dismissal.
 - Commit: e77b910   File: core/.../tts/SpeakableText.kt:34-72; core/.../conversation/ConversationTracker.kt:169-175;
   core/.../decision/AsksForMore.kt
@@ -2634,6 +2644,7 @@ pictures. Nothing was built or run; on-device behaviour is inference and marked 
 
 ### F-232 [MAJOR] The look: close on the home screen, not there on first run and Settings
 - Status: OPEN
+- Round 15 (4ede81d): done at 4ede81d (seen in the pictures and read): dots and orb steady across the first-run steps at normal text size, a call has its own face with no Mute, the address label, the Memory row texts, step 2 drawn still. Left: (2) Voice is not a choice and speaks of a "settings file"; (5) no cue that step 2 scrolls at 200 %; the chip wraps to "No / glasses" at 200 % (no line limit); the trouble sentences on home do not say that a tap tries again; step 3 keeps "Say ..." as its title while the line under it says "One moment...", "Looking for your computer..." or "Thinking..."; step 3 not in session shows "Tap the circle to start" with nothing under it even when the microphone is blocked; the notification's button still reads "Stop".
 - Round 14 (4ce4247): done: ringed asleep orb, bars when speaking, step dots, pinned buttons, values and chevrons, titled privacy pairs, dim Diagnostics, line height. Left: (1) the first-run orb and dots change height on every step, because the column spaces dots, orb and text evenly: pin the dots and the orb and let only the text move; (2) Voice is still not a choice and says "the one in Operator's settings file on your computer"; (3) the on-a-call screen shows the muted orb beside a button that says "Mute": give a call its own face and hide the button; (4) the address field's floated label is still monospace (`bodySmall`); (5) at 200 % the sentence "answers out loud" is the one below the fold on step 2, with nothing to show it scrolls; (6) the Memory row is blank while loading and on error; (7) step 2 with glasses connected draws the live listening orb while the microphone is closed; (8) the chevron and the caption do not use the one curve; (9) "paired" and "Install the app again from this computer" still reach the Memory row from the backend's 401 text.
 - Commit: ede8a4b   File: app/.../ui/{HomeScreen,Orb,FirstRun,SettingsSheet}.kt; ui/theme/OperatorTheme.kt;
   app/src/test/snapshots/*.png
@@ -2831,6 +2842,14 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-250 [MAJOR] What the screen says about the sound is the plan, not the fact; and the pause has rough edges
 - Status: OPEN
+- Round 15 (4ede81d): fixed and run: a dropout under 700 ms keeps the conversation (back at 300, 699, 700 ms: no forgetting; 701: forgotten; five flaps: never; no stale reset reaches a new session); choosing a route in Diagnostics is not losing the glasses; a timer due while waiting is shown and said on return; no rising tone on unmuting while waiting; the tile reads "Tap to use phone"; "Answers play through My Car." Left (all read; the platform half is HW):
+  1. The reported microphone is read once per capture run. If Android moves the recording to the phone's microphone mid-capture without an error (another app takes the link), the chip still names the glasses and unasked remarks are still allowed until the next run. Add a routing-changed listener on the recorder.
+  2. The check is skipped whenever the microphone is closed (`listening && ...`). In the phone-microphone fallback, each time Operator speaks the chip flips back to "Ray-Ban Meta" and the tail captured just before is judged as if the glasses were on, so with "Sometimes" on it is uploaded. Keep the last reported value until a later run reports otherwise.
+  3. In that fallback the words say "Answers are out loud" while answers and chimes still go to the glasses' link (or the earpiece if it is down), and a reminder is "said" there and counted as told. Use the sure test for reminders and treat an unconfirmed link as away.
+  4. A kept reminder is said the instant the glasses reappear, before their link is up, so it is lost or comes out of the phone, and is marked told. Wait for the link as the call path does. And it is said as if now: "Your timer for 10 minutes is done." two hours late. Past a minute say how long ago.
+  5. A blip during a question cancels the uploads and drops an answer that lands in the gap, without a sound. Pause instead of stop during the 700 ms; play the failure tone if something was lost.
+  6. "Answers play through" is never shown on Android 12 (minSdk 31); a wired headset probably shows the phone's model; Settings > Connection still says "listens and answers through the phone".
+  7. No JVM test constructs the container; a dozen lines of this wiring can be deleted with them green. `GlassesPauseTest` on the emulator (dc807ea) is being checked.
 - Commit: 4ce4247   File: app/.../ui/OperatorUiState.kt:63; app/.../di/OperatorContainer.kt:176,364,548-549,599-607;
   app/.../front/Front.kt:76; app/.../reach/OperatorTile.kt:40; app/.../ui/FirstRun.kt:63-68
 - What goes wrong (read; the platform behaviour is HW):
@@ -3252,3 +3271,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 14 part 3, f6555a3: F-200 and F-201 verified; F-260 (blocker) and F-261 opened.
 - Round 14 part 4, 6160378: F-270 (blocker) and F-271 opened; F-190, F-241, F-213, F-210, F-240, F-231 narrowed.
 - Round 14 part 5, dd43267: F-280 (blocker) opened; F-212, F-242, F-233 narrowed.
+- Round 15 part 1, 4ede81d: F-250, F-211, F-232 narrowed.
