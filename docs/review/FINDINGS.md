@@ -4,7 +4,7 @@ Reviewed up to: 5edf188 (b3f3aab, 510e4a2, e77b910 are next)
 Verdict: CHANGES NEEDED
 Round: 11
 
-Open: 4 BLOCKER, 21 MAJOR, 13 MINOR. Verified: 68. Plus the build requirements in Part 2.
+Open: 2 BLOCKER, 21 MAJOR, 13 MINOR. Verified: 70. Plus the build requirements in Part 2.
 
 ## Round 11 summary, part 2 (5edf188): timers, reminders, memory
 
@@ -1791,8 +1791,8 @@ A sub-review compiled this commit's real `LocalRequest`, `LocalTools`, `Reminder
 sentences through the parser myself. "[ran]" is real output.
 
 ### F-160 [BLOCKER] Anyone nearby can store, delete and hear memories, and set or cancel reminders, without saying the name
-- Status: REOPENED
-- Round 11 (5edf188): the gate is real and was run: without the name, "set a timer", "remind me", "remember that", "forget that", "forget the garage code" and "what do you know about me" all get "Say my name first", a bare "yes" no longer confirms a deletion, and the model path withholds memories. Two ways round it still change something on an un-named line: F-180.
+- Status: VERIFIED
+- Round 11 (5edf188): (Marked VERIFIED for the cases it described; what remains is tracked once, in F-180.) the gate is real and was run: without the name, "set a timer", "remind me", "remember that", "forget that", "forget the garage code" and "what do you know about me" all get "Say my name first", a bare "yes" no longer confirms a deletion, and the model path withholds memories. Two ways round it still change something on an un-named line: F-180.
 - Commit: 174aa0a   File: app/.../decision/DecisionController.kt:160 (`onPhone` ignores `unnamed`);
   backend/.../decision/DecisionRoutes.kt:25-42,129-137 (no `unnamed` in the request; `MemoryVoice` runs for every DIRECT_ADDRESS);
   core/.../conversation/ConversationTracker.kt:98-101
@@ -1813,8 +1813,8 @@ sentences through the parser myself. "[ran]" is real output.
   for a delete or a cancel.
 
 ### F-161 [BLOCKER] Memories are deleted or overwritten by sentences that did not ask for it
-- Status: REOPENED
-- Round 11 (5edf188): real and run: yes is a closed list matched whole; nothing is overwritten (both kept, the old one set aside only on a yes, its value not spoken); "forget that" works only within a minute; the read-back names the subject, not the value. A memory can still be deleted when it was not the thing meant: F-181. The decline (forget is a real deletion, confirmed by name) is accepted.
+- Status: VERIFIED
+- Round 11 (5edf188): (Marked VERIFIED for the cases it described; what remains is tracked once, in F-181.) real and run: yes is a closed list matched whole; nothing is overwritten (both kept, the old one set aside only on a yes, its value not spoken); "forget that" works only within a minute; the read-back names the subject, not the value. A memory can still be deleted when it was not the thing meant: F-181. The decline (forget is a real deletion, confirmed by name) is accepted.
 - Commit: 174aa0a   File: backend/.../memory/MemoryVoice.kt:46-53,59,80-91,101-109,122-126
 - What goes wrong [ran]:
   - "Yes" is matched at the start of the sentence. After "Forget that the garage code is 4417?":
