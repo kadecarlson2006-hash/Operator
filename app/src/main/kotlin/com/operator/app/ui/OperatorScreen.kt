@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -23,11 +25,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.operator.app.BuildConfig
 import com.operator.app.decision.Looker
 import com.operator.app.ui.components.ConsolePanel
 import com.operator.app.ui.components.KeyValueRow
@@ -84,8 +93,9 @@ data class OperatorActions(
     val onSetAmbient: (Boolean) -> Unit = {},
 )
 
+/** Everything there is to see and try, for finding out what is wrong. Reached from Settings. */
 @Composable
-fun OperatorScreen(state: OperatorUiState, actions: OperatorActions) {
+fun DiagnosticsScreen(state: OperatorUiState, actions: OperatorActions, onBack: () -> Unit) {
     Scaffold(containerColor = OperatorColors.Background) { padding ->
         Column(
             Modifier
@@ -95,6 +105,7 @@ fun OperatorScreen(state: OperatorUiState, actions: OperatorActions) {
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp).testTag("back")) { Text("Back", color = OperatorColors.Amber) }
             Header(state)
             StartPanel(state, actions)
             SubsystemsPanel(state)
@@ -820,6 +831,16 @@ private fun BluetoothPanel(state: OperatorUiState, actions: OperatorActions) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GlassesPanel(state: OperatorUiState, actions: OperatorActions) {
+    var asking by remember { mutableStateOf<GlassesAction?>(null) }
+    asking?.let { action ->
+        AlertDialog(
+            onDismissRequest = { asking = null },
+            title = { Text("Disconnect the glasses' camera?") },
+            text = { Text("Operator can't see through the glasses until you register again.") },
+            confirmButton = { TextButton(onClick = { asking = null; actions.onGlassesAction(action) }) { Text("Disconnect") } },
+            dismissButton = { TextButton(onClick = { asking = null }) { Text("Keep") } },
+        )
+    }
     val g = state.glasses
     ConsolePanel("Glasses · Milestone 3") {
         KeyValueRow("Provider", g.providerName)
@@ -843,8 +864,8 @@ private fun GlassesPanel(state: OperatorUiState, actions: OperatorActions) {
         if (state.glassesActions.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                state.glassesActions.forEach { action ->
-                    OutlinedButton(onClick = { actions.onGlassesAction(action) }, enabled = action.enabled) {
+                state.glassesActions.filter { BuildConfig.DEBUG || it.purpose != GlassesAction.Purpose.MOCK }.forEach { action ->
+                    OutlinedButton(onClick = { if (action.purpose == GlassesAction.Purpose.DISCONNECT) asking = action else actions.onGlassesAction(action) }, enabled = action.enabled) {
                         Text(action.label, style = MaterialTheme.typography.labelSmall)
                     }
                 }

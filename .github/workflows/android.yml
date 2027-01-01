@@ -54,6 +54,18 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
+      - name: The screens look as they should
+        id: screens
+        run: ./gradlew :app:testDebugUnitTest --tests '*ScreensTest' -Poperator.screens=verify -Poperator.metaSdk=true --no-daemon
+
+      # To accept a change: take the pictures from this log and commit them under app/src/test/snapshots.
+      - name: What the screens look like now
+        if: failure() && steps.screens.outcome == 'failure'
+        run: |
+          ./gradlew :app:testDebugUnitTest --tests '*ScreensTest' -Poperator.screens=record -Poperator.metaSdk=true --no-daemon || true
+          git add -A app/src/test/snapshots
+          for f in $(git diff --cached --name-only -- app/src/test/snapshots); do echo "PICTURE $f $(base64 -w0 "$f")"; done
+
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4

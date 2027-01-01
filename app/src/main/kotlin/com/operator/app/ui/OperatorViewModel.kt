@@ -9,6 +9,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.operator.app.BuildConfig
 import com.operator.app.audio.AudioRoutes
 import com.operator.app.backend.AskState
+import com.operator.app.backend.BackendException
+import com.operator.app.backend.SavedMemory
+import com.operator.app.front.Personality
+import com.operator.app.front.Talk
 import com.operator.app.backend.Connection
 import com.operator.app.backend.SpeechState
 import com.operator.app.bluetooth.BluetoothStatus
@@ -29,6 +33,7 @@ import com.operator.core.state.OperatorEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -58,9 +63,11 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
         val speech: SpeechState,
         val decision: DecisionState,
         val ambient: AmbientState,
-        val inSession: Boolean,
+        val session: Session,
         val connection: Connection,
     )
+
+    private data class Session(val on: Boolean, val attentive: Boolean, val onCall: Boolean)
 
     private val audioSection = combine(
         container.loopback.state,
@@ -83,7 +90,7 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
             container.speech.state,
             container.decision.state,
             container.ambient.state,
-            container.glassesAudio.session,
+            combine(container.glassesAudio.session, container.attentive, container.calls.active, ::Session),
             container.locator.state,
             ::VoiceSection,
         ),
@@ -107,7 +114,9 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
             routeEvents = audio.events,
             ask = ai.ask,
             listen = ai.listen,
-            inSession = ai.voice.inSession,
+            inSession = ai.voice.session.on,
+            attentive = ai.voice.session.attentive,
+            onCall = ai.voice.session.onCall,
             connection = ai.voice.connection,
             namesSpottedOnPhone = container.nameSpotter != null,
             transcript = ai.transcript,
@@ -131,6 +140,55 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
                     OperatorEvent.MuteReleased -> "Mute released"
                     is OperatorEvent.ModeChanged -> "Mode ${event.from.label} → ${event.to.label}"
                 }
+            }
+        }
+    }
+
+    // --- The front screen ---
+    private val _setUp = MutableStateFlow(container.settings.setUp)
+    val setUp: StateFlow<Boolean> = _setUp.asStateFlow()
+
+    fun finishSetUp() {
+        container.settings.setUp = true
+        _setUp.value = true
+    }
+
+    /** What was chosen, which mute and "be quiet for an hour" only suspend. */
+    private val _volunteers = MutableStateFlow(container.settings.volunteers ?: false)
+    val volunteers: StateFlow<Boolean> = _volunteers.asStateFlow()
+
+    fun setTalk(talk: Talk) {
+        container.stateManager.setMode(talk.mode)
+        setAmbient(talk.volunteers)
+    }
+
+    fun setPersonality(personality: Personality) = setWit(personality.wit)
+
+    fun askNow() = container.askNow()
+
+    fun hearVoice() { container.glassesAudio.speak("This is how I sound.") }
+
+    private val _memories = MutableStateFlow(MemoryList())
+    val memories: StateFlow<MemoryList> = _memories.asStateFlow()
+
+    fun loadMemories() { viewModelScope.launch { readMemories() } }
+
+    private suspend fun readMemories() {
+        _memories.value = try {
+            MemoryList(container.backendClient.memories())
+        } catch (e: BackendException) {
+            MemoryList(error = e.message)
+        }
+    }
+
+    fun forget(memory: SavedMemory) {
+        viewModelScope.launch {
+            try {
+                container.backendClient.forget(memory.id)
+                readMemories()
+            } catch (e: BackendException) {
+                // Still there, and said to be.
+                _memories.value = MemoryList(error = "That wasn't forgotten. ${e.message}")
             }
         }
     }
@@ -177,7 +235,8 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
      */
     fun setAmbient(enabled: Boolean) {
         container.settings.volunteers = enabled
-        container.ambient.setEnabled(enabled)
+        _volunteers.value = enabled
+        container.ambient.setEnabled(enabled && !container.stateManager.current.muted)
         lastEvent.value = if (enabled) "ACTIVE OPERATOR on — deciding on its own" else "ACTIVE OPERATOR off"
     }
     fun toggleMute() = container.stateManager.toggleMute()

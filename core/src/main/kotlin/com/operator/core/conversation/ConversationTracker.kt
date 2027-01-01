@@ -115,6 +115,13 @@ class ConversationTracker(
         return Turn.Ambient
     }
 
+    /** The user pressed for the floor, which is as good as the name. */
+    @Synchronized
+    fun invite(nowMillis: Long) {
+        attentionUntil = nowMillis + attentionMillis
+        openQuestion = null
+    }
+
     /** Operator has finished speaking: a reply may now skip the name. */
     @Synchronized
     fun onOperatorFinished(atMillis: Long) {

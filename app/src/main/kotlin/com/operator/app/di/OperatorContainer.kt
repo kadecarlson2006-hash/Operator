@@ -73,8 +73,12 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -212,6 +216,26 @@ class OperatorContainer(app: Application) {
 
     /** Listens for the name without sending anything. Null when this phone cannot. */
     val nameSpotter: NameSpotter? = OnDeviceNameSpotter.load(app.assets)
+
+    private val _attentive = MutableStateFlow(false)
+
+    /** The name was just heard, or the screen was tapped, and the question is being waited for. */
+    val attentive: StateFlow<Boolean> = _attentive.asStateFlow()
+    private var attention: Job? = null
+
+    private fun attend(on: Boolean) {
+        attention?.cancel()
+        _attentive.value = on
+        if (on) attention = appScope.launch { delay(ATTENTION_MILLIS); _attentive.value = false }
+    }
+
+    /** "I'm asking now": a tap in place of the name. */
+    fun askNow() {
+        if (silenced() || !glassesAudio.session.value) return
+        conversation.invite(System.currentTimeMillis())
+        attend(true)
+        cues.attention()
+    }
 
     private val unheard = Unheard(cues, clock = SystemClock::elapsedRealtime, spotsName = nameSpotter != null)
 
@@ -357,6 +381,7 @@ class OperatorContainer(app: Application) {
         ask = { question -> decision.ask(question) },
         onAddressed = { turn ->
             if (turn is Turn.Question) transcript.entries().lastOrNull { it.speaker != Speaker.OPERATOR }?.let { responseTimes.heard(it.atMillis, turn.continues) }
+            attend(turn == Turn.Attention)
             when (turn) {
                 Turn.Attention -> cues.attention()
                 // A remark that turns out to answer nothing is met with silence, so no chime promises otherwise.
@@ -396,6 +421,7 @@ class OperatorContainer(app: Application) {
     /** Mute means forgetting the exchange too: nothing asked before it may be answered after it. */
     private fun abandonConversation() {
         conversation.reset()
+        attend(false)
         decision.abandon()
     }
 
@@ -528,6 +554,7 @@ class OperatorContainer(app: Application) {
 
     private companion object {
         /** Longer than any reply Operator gives; past it, something is stuck and the answer goes anyway. */
+        const val ATTENTION_MILLIS = 8_000L
         const val SPEECH_WAIT_MILLIS = 30_000L
         const val CONFIRMATION_WAIT_MILLIS = 1_500L
         const val TALKER_WAIT_MILLIS = 2_000L

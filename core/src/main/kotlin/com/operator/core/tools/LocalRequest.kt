@@ -11,6 +11,9 @@ sealed interface LocalRequest {
     data object TellDate : LocalRequest
     data object TellYear : LocalRequest
 
+    /** "Can you hear me?" That it was understood is the answer. */
+    data object CanYouHear : LocalRequest
+
     /** [text] is null for a timer, and for a reminder that has not said what it is about. */
     data class Remind(val atMillis: Long, val text: String?, val timerMillis: Long? = null, val alarm: Boolean = false) : LocalRequest
 
@@ -40,7 +43,7 @@ sealed interface LocalRequest {
     enum class Kind { TIMER, REMINDER, ALARM }
 
     /** Whether anybody may ask it. The rest change something or read it out, and need Operator's name. */
-    val harmless: Boolean get() = this == TellTime || this == TellDate || this == TellYear || this == TimeLeft
+    val harmless: Boolean get() = this == TellTime || this == TellDate || this == TellYear || this == TimeLeft || this == CanYouHear
 }
 
 /**
@@ -95,6 +98,7 @@ object LocalRequests {
     private val LEFT = Regex("""how (?:much time|much longer|long|much) (?:is |do i have |does it have )?(?:left|remaining)?(?: ?(?:on|for|in) (?:the|my) (?:timer|reminder|alarm))?""")
     private val TIME_NOW = Regex("""(?:what time is it|what(?:'s| is) the (?:current )?time|tell me the time|do you (?:have|know) the time|what time do you have)(?: (?:now|right now|here|please))*""")
     private val DATE_NOW = Regex("""(?:what(?:'s| is) (?:the |today's )date|what day (?:of the week )?is (?:it|today)|what(?:'s| is) today|tell me the date)(?: (?:now|today|please))*""")
+    private val CAN_YOU_HEAR = Regex("""(?:(?:can|do) you )?hear me(?: (?:now|okay|ok))?|are you (?:there|listening)""")
     private val YEAR_NOW = Regex("""what year is (?:it|this)""")
     private val QUIET = Regex("""(?:be quiet|stay quiet|keep quiet|quiet|don't talk|don't say anything|stop talking|hush|shush|no comments?)(?: please)? for (?:the next )?(?<length>$LENGTH|an hour)""")
 
@@ -123,6 +127,7 @@ object LocalRequests {
         val q = lower.drop(skipped).removeSuffix(" please").trimEnd(',')
 
         if (TIME_NOW.matches(q)) return LocalRequest.TellTime
+        if (CAN_YOU_HEAR.matches(q)) return LocalRequest.CanYouHear
         if (DATE_NOW.matches(q)) return LocalRequest.TellDate
         if (YEAR_NOW.matches(q)) return LocalRequest.TellYear
         QUIET.matchEntire(q)?.let { m -> return length(m.groups["length"]!!.value)?.let(LocalRequest::Quiet) }

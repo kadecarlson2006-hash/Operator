@@ -6,6 +6,7 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.preparePost
@@ -145,6 +146,10 @@ private data class DecideRequest(
     val turn: Long? = null,
 )
 
+/** One thing Operator was asked to remember. */
+@Serializable
+data class SavedMemory(val id: String, val content: String)
+
 /** Milestone 14: what the user thought of something Operator said. */
 @Serializable
 data class FeedbackRequest(
@@ -221,6 +226,12 @@ interface OperatorBackend {
         /** Counts what was said by name. A gap means something was said that did not come here. */
         turn: Long? = null,
     ): DecideResponse
+
+    /** Everything kept, newest first. */
+    suspend fun memories(): List<SavedMemory> = emptyList()
+
+    /** Deletes one for good. */
+    suspend fun forget(id: String) { throw BackendException("This backend keeps no memories") }
 
     /** Whether a photograph would be looked at. Asked before one is taken. */
     suspend fun canLook(): Boolean = false
@@ -374,6 +385,25 @@ class OperatorBackendClient(
         return true
     }
 
+    override suspend fun memories(): List<SavedMemory> = reading("Your memories") { client.get("${base()}/memory/search?limit=200") { authorize() } }
+        .let { text -> try { json.decodeFromString<List<SavedMemory>>(text) } catch (e: Exception) { throw BackendException("Your memories: unreadable reply.") } }
+
+    override suspend fun forget(id: String) { reading("Forgetting") { client.delete("${base()}/memory/$id") { authorize() } } }
+
+    private suspend fun reading(what: String, ask: suspend () -> io.ktor.client.statement.HttpResponse): String {
+        val (status, text) = try {
+            withTimeoutOrNull(LIST_TIMEOUT_MILLIS) { ask().let { it.status.value to it.bodyAsText() } } ?: throw java.io.IOException("no answer")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BackendException) {
+            throw e
+        } catch (e: Exception) {
+            throw unreachable()
+        }
+        if (status !in 200..299) throw BackendException(refusal(what, status, text))
+        return text
+    }
+
     override suspend fun noticeHeard() {
         client.post("${base()}/usage/heard") { authorize() }
     }
@@ -472,6 +502,7 @@ class OperatorBackendClient(
         /** Past the longest deadline the backend can be given (25 s), so its own apology arrives first. */
         const val DECIDE_TIMEOUT_MILLIS = 30_000L
         const val NOT_FOUND = 404
+        const val LIST_TIMEOUT_MILLIS = 10_000L
         const val PROBE_TIMEOUT_MILLIS = 2_000L
         const val PAYMENT_REQUIRED = 402
         const val TOO_MANY = 429

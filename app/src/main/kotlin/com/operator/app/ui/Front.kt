@@ -1,0 +1,96 @@
+package com.operator.app.ui
+
+import android.provider.Settings
+import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.operator.app.front.Personality
+import com.operator.app.front.Talk
+import com.operator.app.ui.theme.OperatorColors
+import com.operator.core.glasses.GlassesAction
+import com.operator.core.glasses.GlassesRegistration
+
+/** Which screen is showing, and what each is given. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun Front(
+    viewModel: OperatorViewModel,
+    state: OperatorUiState,
+    actions: OperatorActions,
+    microphoneBlocked: Boolean,
+    onAllow: () -> Unit,
+    onPhoneSettings: () -> Unit,
+    onBluetoothSettings: () -> Unit,
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val still = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    val now = state.now(microphoneBlocked)
+    val setUp by viewModel.setUp.collectAsStateWithLifecycle()
+    var settings by rememberSaveable { mutableStateOf(false) }
+    var diagnostics by rememberSaveable { mutableStateOf(false) }
+    var step by rememberSaveable { mutableStateOf(Step.MICROPHONE) }
+
+    // Felt as well as seen: the phone may be in a hand and not in view.
+    LaunchedEffect(state.attentive) { if (state.attentive) view.performHapticFeedback(HapticFeedbackConstants.CONFIRM) }
+
+    val home = HomeActions(
+        onStart = actions.onStart,
+        onAsk = viewModel::askNow,
+        onStopSpeaking = actions.onStopSpeaking,
+        onStopListening = actions.onStopListening,
+        onToggleMute = { view.performHapticFeedback(HapticFeedbackConstants.CONFIRM); actions.onToggleMute() },
+        onVerdict = actions.onSendFeedback,
+        onOpenSettings = { settings = true },
+        onPhoneSettings = onPhoneSettings,
+    )
+
+    if (!setUp) {
+        LaunchedEffect(step, state.microphonePermissionGranted) { if (step == Step.MICROPHONE && state.microphonePermissionGranted) step = Step.GLASSES }
+        // What was said before this step does not count as the answer to it.
+        var before by rememberSaveable { mutableStateOf(-1) }
+        LaunchedEffect(step) { if (step == Step.SAY_IT && before < 0) before = state.decision.spokenCount }
+        FirstRun(
+            step, now, state.listen.level, still, answered = before >= 0 && state.decision.spokenCount > before, home,
+            FirstRunActions(onAllow, onPhoneSettings, onBluetoothSettings, onNext = { step = Step.SAY_IT; actions.onStart() }, onDone = viewModel::finishSetUp),
+        )
+        return
+    }
+    if (diagnostics) {
+        BackHandler { diagnostics = false }
+        DiagnosticsScreen(state, actions, onBack = { diagnostics = false })
+        return
+    }
+    HomeScreen(now, state.listen.level, state.decision, still, home)
+    if (settings) {
+        val volunteers by viewModel.volunteers.collectAsStateWithLifecycle()
+        val memories by viewModel.memories.collectAsStateWithLifecycle()
+        ModalBottomSheet(onDismissRequest = { settings = false }, containerColor = OperatorColors.Surface) {
+            SettingsContent(
+                SettingsState(
+                    Talk.of(volunteers, state.operator.mode), Personality.of(state.operator.wit), state.namesSpottedOnPhone, memories, state.connection, now.glasses,
+                    state.glassesActions.filter {
+                        it.purpose == GlassesAction.Purpose.CONNECT && state.glasses.registration != GlassesRegistration.REGISTERED ||
+                            it.purpose == GlassesAction.Purpose.CAMERA && state.glasses.registration == GlassesRegistration.REGISTERED
+                    },
+                    state.appVersion,
+                ),
+                SettingsActions(
+                    onTalk = viewModel::setTalk, onPersonality = viewModel::setPersonality, onHearVoice = viewModel::hearVoice, onLoadMemories = viewModel::loadMemories,
+                    onForget = viewModel::forget, onSetAddress = actions.onSetAddress, onGlassesStep = actions.onGlassesAction, onDiagnostics = { settings = false; diagnostics = true },
+                ),
+            )
+        }
+    }
+}

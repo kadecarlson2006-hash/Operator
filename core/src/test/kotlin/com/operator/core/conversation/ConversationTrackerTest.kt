@@ -181,6 +181,15 @@ class ConversationTrackerTest {
     }
 
     @Test
+    fun `asking with a tap is as good as the name`() {
+        val t = ConversationTracker()
+        t.invite(1_000)
+        assertEquals(true to false, t.attentive(8_000) to t.attentive(9_001))
+        assertEquals(Turn.Question("Salina, Kansas"), t.onHeard("Salina, Kansas", 2_000, 3_000))
+        assertEquals(Turn.Ambient, t.onHeard("Lovely day.", 6_000, 6_500), "one question")
+    }
+
+    @Test
     fun `thanks does not take back what was asked`() = listOf("Never mind." to true, "cancel that" to true, "Thank you." to false, "stop" to false).forEach { (said, back) ->
         val t = ConversationTracker()
         t.onHeard("Operator, set a timer for ten minutes", 0, 1_000)

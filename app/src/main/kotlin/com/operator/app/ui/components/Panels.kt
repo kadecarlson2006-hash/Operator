@@ -72,7 +72,7 @@ fun KeyValueRow(label: String, value: String, valueColor: Color = OperatorColors
 @Composable
 fun SubsystemRow(label: String, state: SubsystemState, detail: String?) {
     val light = when (state) {
-        SubsystemState.NOT_IMPLEMENTED -> OperatorColors.Outline
+        SubsystemState.NOT_IMPLEMENTED -> OperatorColors.CreamDim
         SubsystemState.NOT_CONFIGURED -> OperatorColors.AmberDim
         SubsystemState.UNAVAILABLE -> OperatorColors.AmberDim
         SubsystemState.READY -> OperatorColors.Signal

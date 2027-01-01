@@ -52,6 +52,8 @@ class LocalRequestTest {
     @Test
     fun `the clock, cancelling and quiet`() {
         listOf("what time is it", "What's the time?", "hey what time is it right now").forEach { assertEquals(LocalRequest.TellTime, parse(it), it) }
+        // "Can you" is also how a request is made polite.
+        listOf("can you hear me?", "can you hear me now", "are you there?").forEach { assertEquals(LocalRequest.CanYouHear, parse(it), it) }
         listOf("what's the date today", "what day is it", "what is today's date?").forEach { assertEquals(LocalRequest.TellDate, parse(it), it) }
         mapOf(
             "cancel the timer" to LocalRequest.Cancel(LocalRequest.Kind.TIMER), "turn off the alarm" to LocalRequest.Cancel(LocalRequest.Kind.ALARM),

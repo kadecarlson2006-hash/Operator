@@ -2,9 +2,12 @@ package com.operator.app
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,7 +17,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,7 +29,7 @@ import com.operator.app.permissions.BluetoothPermission
 import com.operator.app.permissions.CalendarPermission
 import com.operator.app.permissions.MicrophonePermission
 import com.operator.app.ui.OperatorActions
-import com.operator.app.ui.OperatorScreen
+import com.operator.app.ui.Front
 import com.operator.app.ui.OperatorViewModel
 import com.operator.app.ui.theme.OperatorTheme
 
@@ -92,6 +98,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Asked for together, in this order. Only the microphone is essential. */
+private val NEEDED = listOfNotNull(
+    MicrophonePermission.PERMISSION,
+    BluetoothPermission.PERMISSION,
+    Manifest.permission.POST_NOTIFICATIONS.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU },
+).toTypedArray()
+
 @Composable
 private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -114,12 +127,22 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
     val calendarWanted by viewModel.calendarWanted.collectAsStateWithLifecycle()
     LaunchedEffect(calendarWanted) { if (calendarWanted) calendarLauncher.launch(CalendarPermission.PERMISSION) }
 
+    var blocked by rememberSaveable { mutableStateOf(false) }
+
     // START asks for everything it needs at once. Only the microphone is essential.
     val startLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        blocked = it[MicrophonePermission.PERMISSION] == false && !activity.shouldShowRequestPermissionRationale(MicrophonePermission.PERMISSION)
         viewModel.refreshPermissions()
         if (ContextCompat.checkSelfPermission(activity, MicrophonePermission.PERMISSION) == PackageManager.PERMISSION_GRANTED) {
             viewModel.start(activity)
         }
+    }
+
+    // The first-run step asks without starting.
+    val allowLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { given ->
+        // Refused, and not to be asked again: from here only the phone's settings can change it.
+        blocked = given[MicrophonePermission.PERMISSION] == false && !activity.shouldShowRequestPermissionRationale(MicrophonePermission.PERMISSION)
+        viewModel.refreshPermissions()
     }
 
     // Re-check permissions and routes whenever the screen comes back (e.g. from system settings).
@@ -160,13 +183,7 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
             onStopSpeaking = viewModel::stopSpeaking,
             onStart = {
                 // Those already granted are not asked for again, and the answer comes straight back.
-                startLauncher.launch(
-                    listOfNotNull(
-                        MicrophonePermission.PERMISSION,
-                        BluetoothPermission.PERMISSION,
-                        Manifest.permission.POST_NOTIFICATIONS.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU },
-                    ).toTypedArray(),
-                )
+                startLauncher.launch(NEEDED)
             },
             onSetAddress = viewModel::setAddress,
             onStartListening = {
@@ -188,5 +205,10 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
         )
     }
 
-    OperatorScreen(state = state, actions = actions)
+    Front(
+        viewModel, state, actions, microphoneBlocked = blocked,
+        onAllow = { allowLauncher.launch(NEEDED) },
+        onPhoneSettings = { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null))) },
+        onBluetoothSettings = { activity.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
+    )
 }

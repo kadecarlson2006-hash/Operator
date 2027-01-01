@@ -3,11 +3,14 @@ package com.operator.app.ui
 import com.operator.app.audio.AudioRoutes
 import com.operator.app.backend.AskState
 import com.operator.app.backend.Connection
+import com.operator.app.backend.SpeechPhase
 import com.operator.app.backend.SpeechState
 import com.operator.app.bluetooth.BluetoothStatus
 import com.operator.app.decision.AmbientState
 import com.operator.app.decision.DecisionState
+import com.operator.app.front.Now
 import com.operator.app.transcription.ListenState
+import com.operator.app.transcription.ListenStatus
 import com.operator.core.transcription.TranscriptEntry
 import com.operator.core.audio.AudioLoopbackState
 import com.operator.core.config.OperatorConfig
@@ -34,6 +37,9 @@ data class OperatorUiState(
     val listen: ListenState = ListenState(),
     /** From START to STOP, including while the microphone is closed for Operator to speak. */
     val inSession: Boolean = false,
+    /** The name was just heard, or the orb was tapped. */
+    val attentive: Boolean = false,
+    val onCall: Boolean = false,
     /** Where the Operator computer is, and whether it answers. */
     val connection: Connection = Connection(null),
     /** Whether this phone can listen for the name without sending anything. */
@@ -50,4 +56,21 @@ data class OperatorUiState(
     val lastEvent: String? = null,
     val config: OperatorConfig = OperatorConfig(),
     val appVersion: String = "",
-)
+) {
+    /** The glasses or headset in use, by name. */
+    val headset: String? get() = routes.communicationDevices.firstOrNull { it.usesCommunicationLink }?.name
+
+    fun now(microphoneBlocked: Boolean = false) = Now(
+        inSession = inSession,
+        muted = operator.muted,
+        onCall = onCall,
+        speaking = speech.phase == SpeechPhase.PLAYING,
+        answering = decision.answering || speech.phase == SpeechPhase.CONNECTING,
+        attentive = attentive,
+        microphoneAllowed = microphonePermissionGranted,
+        microphoneBlocked = microphoneBlocked && !microphonePermissionGranted,
+        microphoneTrouble = listen.status == ListenStatus.ERROR,
+        reach = connection.reach,
+        glasses = headset,
+    )
+}

@@ -11,19 +11,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * Retro-futuristic palette: warm near-black, amber indicator light, cream text.
+ * Retro-futuristic palette: true black, amber indicator light, cream text.
  * Broad mid-century evocation only; no franchise assets.
  */
 object OperatorColors {
-    val Background = Color(0xFF0F0E0C)
+    val Background = Color(0xFF000000)
     val Surface = Color(0xFF1A1814)
     val SurfaceRaised = Color(0xFF242119)
     val Amber = Color(0xFFE8B04B)
-    val AmberDim = Color(0xFF8C6A2B)
+    val AmberDim = Color(0xFFB98D3E)
     val Cream = Color(0xFFE9DEC5)
-    val CreamDim = Color(0xFF9C927D)
+    val CreamDim = Color(0xFFADA28B)
     val Signal = Color(0xFF7FB77E)
-    val Alert = Color(0xFFD9534F)
+    val Alert = Color(0xFFE5675F)
     val Outline = Color(0xFF3A362C)
 }
 
@@ -61,6 +61,17 @@ private val OperatorTypography = Typography(
         fontWeight = FontWeight.Normal,
         fontSize = 11.sp,
         letterSpacing = 1.5.sp,
+    ),
+    headlineSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 22.sp,
+        lineHeight = 30.sp,
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,

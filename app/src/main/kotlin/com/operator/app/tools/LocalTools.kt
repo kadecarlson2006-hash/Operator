@@ -93,6 +93,7 @@ class LocalTools(
             LocalRequest.TellTime -> "It's ${LocalRequests.sayTime(now())}."
             LocalRequest.TellDate -> "It's ${LocalRequests.sayDate(now())}."
             LocalRequest.TellYear -> "It's ${now().year}."
+            LocalRequest.CanYouHear -> "Yes, I can hear you."
             LocalRequest.NeedsLength -> ask(Open.Length, "For how long?")
             is LocalRequest.NeedsTime -> ask(Open.Time(request), if (request.alarm) "For what time?" else WHEN)
             is LocalRequest.Passed -> ask(Open.Time(LocalRequest.NeedsTime(request.text)), "That time has already gone by. $WHEN")

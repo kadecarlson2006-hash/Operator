@@ -1,0 +1,158 @@
+package com.operator.app.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.operator.app.R
+import com.operator.app.decision.DecisionState
+import com.operator.app.front.Face
+import com.operator.app.front.Now
+import com.operator.app.front.Tap
+import com.operator.app.ui.theme.OperatorColors
+import kotlinx.coroutines.delay
+
+/** What the front screen can ask for. */
+data class HomeActions(
+    val onStart: () -> Unit = {},
+    val onAsk: () -> Unit = {},
+    val onStopSpeaking: () -> Unit = {},
+    val onStopListening: () -> Unit = {},
+    val onToggleMute: () -> Unit = {},
+    val onVerdict: (String) -> Unit = {},
+    val onOpenSettings: () -> Unit = {},
+    val onPhoneSettings: () -> Unit = {},
+)
+
+internal fun HomeActions.tap(now: Now) = when (now.tap) {
+    Tap.START -> if (now.microphoneBlocked) onPhoneSettings() else onStart()
+    Tap.ASK -> onAsk()
+    Tap.STOP -> onStopSpeaking()
+    Tap.UNMUTE -> onToggleMute()
+    Tap.NOTHING -> Unit
+}
+
+/** The one screen: the orb, one line of words, and what was last said. */
+@Composable
+internal fun HomeScreen(now: Now, level: Float, last: DecisionState, still: Boolean, actions: HomeActions) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(OperatorColors.Background).safeDrawingPadding()) {
+        val tall = maxHeight
+        val orb = minOf(maxWidth * 0.72f, maxHeight * 0.42f, 300.dp)
+        // Scrolls only when large text needs more room than there is.
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = tall).padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                GlassesChip(now.glasses, Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(12.dp))
+                if (now.inSession) MuteButton(now.muted, actions.onToggleMute)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 16.dp)) {
+                Orb(now, level, still, onTap = { actions.tap(now) }, onLongPress = actions.onStopListening, size = orb)
+                Text(
+                    now.words,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = if (now.face == Face.TROUBLE) OperatorColors.Amber else OperatorColors.Cream,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 20.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("words"),
+                )
+            }
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                LastExchange(last, actions.onVerdict)
+                TextButton(onClick = actions.onOpenSettings, modifier = Modifier.heightIn(min = 48.dp).testTag("settings")) {
+                    Text("Settings", style = MaterialTheme.typography.bodyLarge, color = OperatorColors.CreamDim)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassesChip(name: String?, modifier: Modifier = Modifier) {
+    Row(
+        modifier.background(OperatorColors.Surface, RoundedCornerShape(24.dp)).heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 8.dp).testTag("glasses"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.size(10.dp).background(if (name != null) OperatorColors.Amber else OperatorColors.Outline, CircleShape))
+        Text(name ?: "No glasses", style = MaterialTheme.typography.bodyLarge, color = if (name != null) OperatorColors.Cream else OperatorColors.CreamDim, modifier = Modifier.padding(start = 10.dp))
+    }
+}
+
+@Composable
+private fun MuteButton(muted: Boolean, onToggle: () -> Unit) {
+    Button(
+        onClick = onToggle,
+        modifier = Modifier.heightIn(min = 48.dp).testTag("mute"),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (muted) OperatorColors.Cream else OperatorColors.SurfaceRaised,
+            contentColor = if (muted) OperatorColors.Background else OperatorColors.Cream,
+        ),
+    ) {
+        Icon(painterResource(if (muted) R.drawable.ic_mic_off else R.drawable.ic_listening), contentDescription = null, modifier = Modifier.size(20.dp))
+        Text(if (muted) "Unmute" else "Mute", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+/** What was asked and what was said, for a minute. */
+@Composable
+private fun LastExchange(last: DecisionState, onVerdict: (String) -> Unit) {
+    var faded by remember(last.decisions) { mutableStateOf(false) }
+    LaunchedEffect(last.decisions) { delay(CAPTION_MILLIS); faded = true }
+    AnimatedVisibility(visible = last.spoken != null && !faded, enter = fadeIn(), exit = fadeOut()) {
+        Column(Modifier.fillMaxWidth().background(OperatorColors.Surface, RoundedCornerShape(16.dp)).padding(16.dp).testTag("captions")) {
+            last.asked?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = OperatorColors.CreamDim) }
+            Text(last.spoken.orEmpty(), style = MaterialTheme.typography.bodyLarge, color = OperatorColors.Cream, modifier = Modifier.padding(top = 4.dp))
+            if (!last.judgeable) return@Column
+            if (last.feedbackSent != null) {
+                Text("Thanks.", style = MaterialTheme.typography.bodyMedium, color = OperatorColors.CreamDim, modifier = Modifier.padding(top = 8.dp))
+            } else {
+                Row(Modifier.align(Alignment.End)) {
+                    IconButton(onClick = { onVerdict("HELPFUL") }, modifier = Modifier.size(48.dp).testTag("good")) { Icon(painterResource(R.drawable.ic_thumb_up), "Good answer", tint = OperatorColors.CreamDim) }
+                    IconButton(onClick = { onVerdict(if (last.asked == null) "UNWANTED" else "WRONG") }, modifier = Modifier.size(48.dp).testTag("bad")) { Icon(painterResource(R.drawable.ic_thumb_down), "Bad answer", tint = OperatorColors.CreamDim) }
+                }
+            }
+        }
+    }
+}
+
+private const val CAPTION_MILLIS = 60_000L

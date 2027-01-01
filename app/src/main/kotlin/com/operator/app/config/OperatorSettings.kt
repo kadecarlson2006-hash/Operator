@@ -14,6 +14,8 @@ interface OperatorSettings {
     var backendAddress: String?
     /** Timers and reminders not yet due, as [com.operator.app.tools.Reminders] writes them. */
     var reminders: String?
+    /** The first-run steps are done. */
+    var setUp: Boolean
 }
 
 class SavedOperatorSettings(context: Context) : OperatorSettings {
@@ -39,11 +41,16 @@ class SavedOperatorSettings(context: Context) : OperatorSettings {
         get() = text(REMINDERS)
         set(value) = put(REMINDERS, value)
 
+    override var setUp: Boolean
+        get() = text(SET_UP).toBoolean()
+        set(value) = put(SET_UP, value.toString())
+
     private fun text(key: String): String? = saved.getString(key, null)
     private fun put(key: String, value: String?) = saved.edit().putString(key, value).apply()
 
     private companion object {
         const val MODE = "mode"
+        const val SET_UP = "set-up"
         const val WIT = "wit"
         const val VOLUNTEERS = "volunteers"
         const val REMINDERS = "reminders"

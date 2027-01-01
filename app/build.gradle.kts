@@ -95,6 +95,11 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Robolectric draws the real screens, for ScreensTest.
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            providers.gradleProperty("operator.screens").orNull?.let { test.systemProperty("roborazzi.test.$it", "true") }
+        }
     }
 }
 
@@ -179,6 +184,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui.tooling.preview)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
@@ -189,4 +195,9 @@ dependencies {
     testImplementation(libs.junit4)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.test.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
 }

@@ -58,7 +58,14 @@ data class DecisionState(
     val trigger: String? = null,
     /** Set once a verdict has been sent about the current comment, so it cannot be sent twice. */
     val feedbackSent: String? = null,
-)
+    /** What [spoken] answers. Null when nobody asked. */
+    val asked: String? = null,
+    /** Working on something somebody is waiting for. */
+    val answering: Boolean = false,
+) {
+    /** Whether a verdict on [spoken] can be sent: what the camera saw is not to be stored. */
+    val judgeable: Boolean get() = spoken != null && reasonCode != Looker.LOOKED
+}
 
 /**
  * Asks the backend whether Operator should speak, and speaks it if so (Milestone 12).
@@ -166,7 +173,7 @@ class DecisionController(
         job?.cancel()
         onDropped()
         // Off the screen as well, like the rest of what was being talked about.
-        _state.update { it.copy(spoken = null) }
+        _state.update { it.copy(spoken = null, asked = null) }
     }
 
     private fun start(trigger: String, asked: Asked?): Boolean {
@@ -182,7 +189,7 @@ class DecisionController(
         val window = transcript.entries()
         answeringQuestion = question != null
 
-        _state.update { it.copy(inFlight = true, error = null) }
+        _state.update { it.copy(inFlight = true, answering = wanted, error = null) }
         lateinit var started: Job
         started = scope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -211,11 +218,11 @@ class DecisionController(
                 apply(if (question != null) decision.orAdmission() else decision, trigger, question, saidHere)
             } catch (e: CancellationException) {
                 // Only if nothing has taken over: the decision that replaced this one is in flight.
-                if (job === started) _state.update { it.copy(inFlight = false) }
+                if (job === started) _state.update { it.copy(inFlight = false, answering = false) }
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Decision failed: ${e::class.simpleName}")
-                _state.update { it.copy(inFlight = false, error = e.message) }
+                _state.update { it.copy(inFlight = false, answering = false, error = e.message) }
                 if (wanted) cues.failed(e)
             }
             if (job === started) pending?.let { next ->
@@ -335,6 +342,8 @@ class DecisionController(
                 category = decision.category,
                 reasonCode = decision.reasonCode,
                 spoken = if (actuallySpoke) text else null,
+                asked = question.takeIf { actuallySpoke },
+                answering = false,
                 confidence = decision.confidence,
                 relevance = decision.relevance,
                 gatedLocally = decision.gatedLocally,

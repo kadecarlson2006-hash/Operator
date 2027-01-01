@@ -255,10 +255,10 @@ class MetaGlassesManager(
     override val actions: List<GlassesAction>
         get() = listOf(
             GlassesAction("INITIALISE SDK") { initialize() },
-            GlassesAction("REGISTER WITH META AI", needsActivity = true) { host ->
+            GlassesAction("REGISTER WITH META AI", needsActivity = true, purpose = GlassesAction.Purpose.CONNECT) { host ->
                 activityOrError(host)?.let { Wearables.startRegistration(it) }
             },
-            GlassesAction("UNREGISTER", needsActivity = true) { host ->
+            GlassesAction("UNREGISTER", needsActivity = true, purpose = GlassesAction.Purpose.DISCONNECT) { host ->
                 activityOrError(host)?.let { Wearables.startUnregistration(it) }
             },
             GlassesAction("OPEN FIRMWARE UPDATE", needsActivity = true) { host ->
@@ -268,13 +268,13 @@ class MetaGlassesManager(
             },
             GlassesAction("START SESSION") { startSession() },
             GlassesAction("STOP SESSION") { stopSession() },
-            GlassesAction("ALLOW CAMERA", needsActivity = true) { host -> activityOrError(host)?.let { requestCameraPermission(it) } },
+            GlassesAction("ALLOW CAMERA", needsActivity = true, purpose = GlassesAction.Purpose.CAMERA) { host -> activityOrError(host)?.let { requestCameraPermission(it) } },
             GlassesAction("CHECK CAMERA PERMISSION") { checkCameraPermission() },
-            GlassesAction("MOCK: ENABLE KIT") { enableMock() },
-            GlassesAction("MOCK: PAIR RAY-BAN META") { pairMockGlasses() },
-            GlassesAction("MOCK: POWER ON + UNFOLD + DON") { wearMockGlasses() },
-            GlassesAction("MOCK: CAPTOUCH TAP") { mockTap() },
-            GlassesAction("MOCK: DISABLE KIT") { disableMock() },
+            GlassesAction("MOCK: ENABLE KIT", purpose = GlassesAction.Purpose.MOCK) { enableMock() },
+            GlassesAction("MOCK: PAIR RAY-BAN META", purpose = GlassesAction.Purpose.MOCK) { pairMockGlasses() },
+            GlassesAction("MOCK: POWER ON + UNFOLD + DON", purpose = GlassesAction.Purpose.MOCK) { wearMockGlasses() },
+            GlassesAction("MOCK: CAPTOUCH TAP", purpose = GlassesAction.Purpose.MOCK) { mockTap() },
+            GlassesAction("MOCK: DISABLE KIT", purpose = GlassesAction.Purpose.MOCK) { disableMock() },
         )
 
     private fun activityOrError(host: Any?): Activity? =

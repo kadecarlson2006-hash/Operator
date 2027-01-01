@@ -35,8 +35,12 @@ data class GlassesAction(
     val label: String,
     val needsActivity: Boolean = false,
     val enabled: Boolean = true,
+    val purpose: Purpose = Purpose.DIAGNOSTIC,
     val run: (host: Any?) -> Unit,
-)
+) {
+    /** [CONNECT] and [CAMERA] are for everybody, [DISCONNECT] is asked about first, and [MOCK] is for debug builds. */
+    enum class Purpose { CONNECT, CAMERA, DISCONNECT, MOCK, DIAGNOSTIC }
+}
 
 data class GlassesState(
     val providerName: String,
