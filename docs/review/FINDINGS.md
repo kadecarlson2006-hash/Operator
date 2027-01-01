@@ -1,10 +1,26 @@
 # Review findings
 
-Reviewed up to: 4543a6c
+Reviewed up to: 174aa0a
 Verdict: CHANGES NEEDED
-Round: 9
+Round: 10
 
-Open: 0 BLOCKER, 24 MAJOR, 12 MINOR. Verified: 58. Plus the build requirements in Part 2.
+Open: 3 BLOCKER, 24 MAJOR, 12 MINOR. Verified: 61. Plus the build requirements in Part 2.
+
+## Round 10 summary (bde6673, 174aa0a)
+
+Core and backend tests pass on 174aa0a and CI is green.
+
+- **Spending limit accepted** (F-140, F-131, F-046 verified; battery is HW).
+- **Phase 7 so far (R-40, R-41, R-42): not accepted.** The parser is good: in my run it got every
+  timer and reminder phrasing I expected right, kept "what time is it in Tokyo" and "remind me who
+  won the Super Bowl" away from the phone tools, and turns "call my mom" into "call your mom".
+  Doing these without a model is the right design. But three things are blockers: un-named lines
+  from anyone change and read out memories and reminders (F-160), memories are deleted and
+  overwritten by sentences that did not ask (F-161), and a reminder can vanish unsaid (F-162).
+- Requirements status: R-40 partly met (exchanges kept, but not cleared by "forget" when that is
+  what was meant). R-41 not met. R-42 partly met (no list, no calendar, confirmations need the
+  computer).
+- Weather (F-150 to F-153) has no reply yet.
 
 ## Round 9 summary, part 2 (8bb67d7): weather
 
@@ -702,7 +718,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: fixed messages outward, status and type only in logs, rethrow cancellation first.
 
 ### F-046 [MAJOR] No spending ceiling, and the cost readout is blind on the voice path
-- Status: REOPENED
+- Status: VERIFIED
+- Round 10 (174aa0a): through F-140. The spending limit (R-53 less battery, which is HW) is accepted.
 - Round 9 (4543a6c): see F-131 and F-140.
 - Round 8 (b216a7d): the counting is sound: every paid client is wrapped, abandoned calls are counted, real costs replace guesses, "today" keeps a running total and survives a restart. What the limit does to the user, and whether it is a limit, are not: F-130, F-131.
 - Commit: 25fae9d   File: core/.../decision/ConversationPolicy.kt:97-118; backend/.../decision/DecisionRoutes.kt:115-125;
@@ -1503,7 +1520,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   F-131's first point, so the limit never takes hearing away.
 
 ### F-131 [MAJOR] The spending limit cuts hearing first, is not a cap, and its warning can be spent unheard
-- Status: REOPENED
+- Status: VERIFIED
+- Round 10 (174aa0a): through F-140.
 - Round 9 (4543a6c): real: an order of sacrifice (room at 60 %, search and looking at 85 %, named questions at 100 %, speech at 125 %), reservations while a call is in flight, higher guesses, search priced by results, zero not believed, forward-only day, the notice as its own field. Not right yet: F-140.
 - Commit: b216a7d   File: backend/.../usage/SpendMeter.kt:67-96,147-152; tts/ElevenLabsTTSProvider.kt:81-104;
   decision/DecisionRoutes.kt:155-176; ai/AiRoutes.kt:214
@@ -1579,7 +1597,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 ### N. New in round 9, part 1 (4543a6c): spending limit and looking
 
 ### F-140 [MAJOR] The spending limit still fails the user in four ways
-- Status: OPEN
+- Status: VERIFIED
+- Round 10 (174aa0a): read in the code: the typed answer now sends 4,000 tokens; refused speech is a 402 with the spending line and the answer is recorded only once audio starts; after one refusal the room stays on the phone for an hour except ten short clips to look for the name; looking has its own refusal. The reply reports the last-cent race gone under 32 threads (not re-run by me). Accepted limit: a phone that cannot run the name spotter cannot tell the room from a question, so there the room can use the day; the START panel says when that is the case.
 - Commit: 4543a6c   File: backend/.../ai/AiRoutes.kt:214; tts/TTSRoutes.kt:46-48; usage/SpendMeter.kt:103-131,159;
   core/.../wake/NameGate.kt:50-57; app/.../audio/Unheard.kt:22-33; app/.../decision/DecisionController.kt:251-255
 - What goes wrong (a sub-review ran a copy of `SpendMeter` with threads and traced the rest):
@@ -1725,6 +1744,133 @@ engine's routing, and ran them against the bundled list from eight home towns.
   tested" list is confirmed.
 - "weather in Portland OR", "Tulsa OK" without a comma, and "weather in Denver I guess" go to
   search; fine by the bar in F-150, noted for completeness.
+
+
+### P. New in round 10 (bde6673, 174aa0a): Phase 7, timers, time and memory by voice
+
+A sub-review compiled this commit's real `LocalRequest`, `LocalTools`, `Reminders`,
+`ConversationTracker`, `MemoryVoice` and `MemoryWriteEngine` and drove them; I ran about fifty
+sentences through the parser myself. "[ran]" is real output.
+
+### F-160 [BLOCKER] Anyone nearby can store, delete and hear memories, and set or cancel reminders, without saying the name
+- Status: OPEN
+- Commit: 174aa0a   File: app/.../decision/DecisionController.kt:160 (`onPhone` ignores `unnamed`);
+  backend/.../decision/DecisionRoutes.kt:25-42,129-137 (no `unnamed` in the request; `MemoryVoice` runs for every DIRECT_ADDRESS);
+  core/.../conversation/ConversationTracker.kt:98-101
+- What goes wrong [ran]: for 8 s after any answer, a line from anyone that opens like a request is a
+  question, and the camera is the only thing that checks whether the name was used. Three seconds
+  after an ordinary answer, with no name:
+  - "remember that Dave owes me fifty bucks": "Noted.", stored.
+  - "forget that": the last stored memory is deleted, no confirmation.
+  - "forget the garage code": "Forget that the garage code is 4417?" is read aloud.
+  - "what do you know about me": "I remember 4 things. The latest: Your password is hunter2. ..."
+  - "set a timer for an hour", "remind me in ten minutes to punch Dave": set.
+  And after any Operator line ending in "?" (the short-reply rule, F-151): "yes", "yeah", "sure"
+  delete the memory waiting for confirmation; "cancel all my reminders" cancels them; "pass the
+  salt please" after "What about?" becomes "Reminder: pass the salt please."
+- Suggested fix: send `unnamed` with the request. Without the name, nothing that stores, deletes,
+  reads out, sets or cancels: only the clock, the date and time-left. A reply to Operator's own
+  question may be un-named only for an exact yes or no, or the missing time or words, and never
+  for a delete or a cancel.
+
+### F-161 [BLOCKER] Memories are deleted or overwritten by sentences that did not ask for it
+- Status: OPEN
+- Commit: 174aa0a   File: backend/.../memory/MemoryVoice.kt:46-53,59,80-91,101-109,122-126
+- What goes wrong [ran]:
+  - "Yes" is matched at the start of the sentence. After "Forget that the garage code is 4417?":
+    "right now what's the temperature", "sure thing, but first what's the weather" and "yeah, I
+    think so too" all answer "Forgotten." and delete it; the question asked is swallowed.
+  - A newer "X is ..." replaces the old value: "remember that the wifi password is hunter2", then
+    "remember that the wifi password is hard to type": "Updated. It was hunter2." and the password
+    is gone. "Sam's birthday is May 5" then "Sam's birthday is on a Friday this year": the date
+    is gone. No confirmation, no undo.
+  - "Forget that" deletes the last stored memory with no confirmation for ten minutes, whatever
+    was said since; repeating an hour-old memory ("I had that already.") re-arms it. With nothing
+    stored lately it says "Tell me what to forget" and does not clear the conversation, so R-40's
+    "cleared by Forget" fails in the one case where the conversation is what was meant.
+  - Private memories are spoken unasked: the read-back ("Forget that your HIV test on March 3 was
+    negative?"), the old value in "Updated. It was 9911.", and the summary.
+  - Deletes are hard deletes in both stores.
+- Suggested fix: the whole reply must be a confirmation from a short closed list, anything else
+  cancels; replace only when the new value has the same shape, and ask first ("Replace 4417 with
+  5521?"), keeping the old row deactivated; "forget that" without confirmation only straight after
+  the store; for private items read back the subject, never the value; "forget that" with nothing
+  to delete clears the conversation and says so.
+
+### F-162 [BLOCKER] A reminder can be dropped without ever being said
+- Status: OPEN
+- Commit: 174aa0a   File: app/.../di/OperatorContainer.kt:239-251 (`announce` returns true unconditionally);
+  app/.../audio/CuePlayer.kt:83-92; app/.../tools/Reminders.kt:62-65
+- What goes wrong (read; which case bites needs the phone): when a reminder is due it is removed
+  whether or not anything was played. The audio track failing, the phone's voice not ready within
+  3 s on a cold start from the alarm, volume at zero, or no glasses: chimes or nothing, and the
+  text is gone. There is no notification, so nothing records it. Two reminders with the same
+  wording share one recorded clip, and the second gets chimes only. ADR-061's "kept until said"
+  holds only for mute. Outside a session with the glasses off, the text is spoken on the phone's
+  own speaker.
+- Suggested fix: `announce` returns whether audio was actually rendered; a private notification
+  as the record and the fallback (title only on the lock screen); one clip per reminder; with no
+  glasses, notify instead of speaking aloud.
+
+### F-163 [MAJOR] Timers and reminders: wrong times, and a confirmation that needs the computer and money
+- Status: OPEN
+- Commit: 174aa0a   File: core/.../tools/LocalRequest.kt:70-150; app/.../tools/LocalTools.kt:32-92;
+  DecisionController.kt:147-151,263
+- What goes wrong [ran] unless marked:
+  - A bare hour takes the next time the clock shows it. At 4 pm, "remind me at 3 to call mom" is
+    3 am (my run), "remind me at 12 to eat" is midnight; at 6 pm, "remind me at 5" is 5 am. It
+    is said back, and it will sound at 3 am.
+  - "Set an alarm for Monday at 6" becomes today at 6 pm. "Wake me up tomorrow at 6" is 6 pm.
+  - The day is lost when the time is asked for: "remind me tomorrow to call Sam", "When?", "at 9"
+    gives tonight at 9 with the text "tomorrow to call Sam".
+  - "Cancel the timer" cancels every timer and reminder ("Cancelled all 2."). There is no list and
+    no cancel-one.
+  - After "What about?", "Call my mom." is treated as a new question and the reminder fires as
+    "You asked me to remind you now." After "For how long?", "5" is five o'clock ("1 hour,
+    starting now" at 4 pm).
+  - Not understood, so the model is left to say it cannot: "set a reminder for 5 pm to call mom",
+    "set a timer for 5 minutes, please", "set a timer for like 5 minutes", "what's the current
+    time", "what year is it", "what reminders do I have" (my run), "set a timer for ten" (my run).
+  - "Remind me to take my meds at 8 and at 9" is one reminder; "every day at 9" is a one-off.
+  - (read) The request is heard through the backend and the confirmation is spoken by the paid
+    voice, so with the computer unreachable or at the spending limit "what time is it" gets "I
+    can't reach your computer", and a timer can be set while the user hears the limit line.
+    A local request is acted on the instant its first half arrives, so "remind me in ten
+    minutes" ... "to call Dana" is answered "What about?" over the second half, and "never mind"
+    does not undo a timer already set.
+  - (read) An alarm is one chime and one sentence at low volume. That will not wake anyone.
+- Suggested fix: a bare hour means waking hours, else ask; check the day before the time; keep the
+  day when asking; "the timer" cancels timers, add a list and cancel-one; in a pending answer take
+  anything that is not itself a request; confirmations in the phone's own voice; hold a
+  state-changing request for the 1.5 s continuation window.
+
+### F-164 [MAJOR] "Noted." for things that are not facts, and "remember to ..." is stored, not scheduled
+- Status: OPEN
+- Commit: 174aa0a   File: backend/.../memory/MemoryWriteEngine.kt:39-58,143; MemoryVoice.kt:42
+- What goes wrong [ran]: "will you remember that for me" stores "For me"; "note that down" stores
+  "Down"; "remember it" stores "It"; "remember that guy from the bar" and "remember the time we
+  got lost" are stored. "Remember, the garage code is 4417." is stored with its comma and read
+  back as "Forget that , the garage code is 4417?". "Remember to call Dana" answers "Noted.",
+  stores "To call Dana", and sets nothing. "Okay remember that my PIN is 1234" is not detected and
+  goes to the model. "Remember that the vet" ... "is on Tuesday" stores the fragment and then the
+  whole, and "forget that" removes only the second. "Forget everything" is refused and no voice
+  command clears the conversation. "forget the garage code, okay?" says there is nothing about
+  "the garage code, okay".
+- Suggested fix: require content (a verb or three words, not starting with for/down/it/me); strip
+  leading punctuation and polite openers before detecting; "remember to <verb>" asks when; wait
+  for the continuation window before storing.
+
+### F-165 [MAJOR] The new tests pass with the behaviour removed
+- Status: OPEN
+- Commit: 174aa0a
+- Each of these was changed with all 19 tests in the three new files still green: cancel reports
+  a count and cancels nothing; the failure reply and the mode refusal replaced by "Noted."
+  (truthfulness when a store fails is untested); "yes" un-anchored; privacy scopes dropped from
+  find and summary; the ten-minute limit on "forget that" removed; the same-subject check removed
+  from replace; the spoken clip never prepared; cancelled reminders not saved as cancelled.
+- No test covers an un-named question reaching the phone tools or memory (F-160), the route
+  passing the conversation through, the four-exchange cap, mute clearing the exchanges through the
+  container, or anything in `announce`, the alarm receiver or the manifest.
 
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
@@ -1973,3 +2119,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 8, b216a7d: camera blockers verified (F-110, F-111, F-044, F-112); F-046 reopened; 4 opened (F-130 to F-133).
 - Round 9 part 1, 4543a6c: F-130, F-132, F-113 verified; Phase 5 accepted off-hardware; F-131/F-046 reopened; F-140, F-141 opened.
 - Round 9 part 2, 8bb67d7: F-121, F-102 verified; F-120, F-101, F-122 reopened; F-150 to F-153 opened; acceptance bar for Phase 4 stated.
+- Round 10, 174aa0a: spending limit accepted (F-140, F-131, F-046); Phase 7 start reviewed, not accepted; F-160 to F-165 opened (3 blockers).
