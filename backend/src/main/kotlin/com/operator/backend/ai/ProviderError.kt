@@ -33,14 +33,14 @@ internal object ProviderError {
         if (message.isNullOrBlank()) return "no reason given"
         val from = FROM.find(message)?.value.orEmpty()
         val said = WORD.findAll(message.removePrefix(from)).map { it.value.trimEnd('.', ':', '-') }
-            .map { if (it.lowercase() in PLAIN || MODEL.matches(it)) it else "…" }
+            .map { if (it.lowercase() in PLAIN || MODEL.matches(it) || '_' in it && it.lowercase().split('_').all(PLAIN::contains)) it else "…" }
             .fold(mutableListOf<String>()) { kept, word -> kept.apply { if (word != "…" || lastOrNull() != "…") add(word) } }
         return (from + said.joinToString(" ")).take(MAX_LENGTH)
     }
 
     private val FROM = Regex("""^(?:OpenRouter|Embeddings|Vision|Transcription|ElevenLabs) \d{3}: """)
     private val WORD = Regex("""[\p{L}\p{N}][\p{L}\p{N}'/.:_-]*""")
-    private val MODEL = Regex("""[a-z]+(?:-[a-z]+)?/[a-z]+[a-z0-9.:-]*\d[a-z0-9.:-]*""")
+    private val MODEL = Regex("""(?:openai|google|anthropic|deepseek|meta-llama|mistralai|x-ai|qwen|cohere|microsoft|nvidia|perplexity|amazon|moonshotai|z-ai)/[a-z]+[a-z0-9.:-]*\d[a-z0-9.:-]*""")
     private val PLAIN = (
         "a access account again allowed an and api are at audio authentication available bad balance be busy bytes cannot category choice code connect connection context " +
             "could credit credits daily data denied down embedding embeddings empty endpoint endpoints error exceeded exhausted expired failed failure finish for forbidden found free from gateway had has " +

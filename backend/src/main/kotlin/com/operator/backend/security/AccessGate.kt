@@ -1,10 +1,13 @@
 package com.operator.backend.security
 
 import com.operator.backend.config.BackendConfig
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.createApplicationPlugin
+import io.ktor.server.request.contentLength
+import io.ktor.server.request.contentType
 import io.ktor.server.request.header
 import io.ktor.server.request.path
 import io.ktor.server.response.respond
@@ -53,6 +56,17 @@ fun accessGate(policy: AccessPolicy) = createApplicationPlugin("OperatorAccessGa
         call.attributes.put(AUTHORIZED, allowed)
         if (!allowed && call.request.path() !in OPEN_PATHS) {
             call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "This phone is not paired with Operator. Install the app again from this computer."))
+        }
+    }
+}
+
+/** Words, not recordings or pictures, which have limits of their own. Nobody says a quarter of a megabyte. */
+private const val MAX_JSON_BYTES = 256 * 1024L
+
+val jsonLimit = createApplicationPlugin("OperatorJsonLimit") {
+    onCall { call ->
+        if (call.request.contentType().match(ContentType.Application.Json) && (call.request.contentLength() ?: 0) > MAX_JSON_BYTES) {
+            call.respond(HttpStatusCode.PayloadTooLarge, mapOf("error" to "That is too long."))
         }
     }
 }

@@ -73,7 +73,7 @@ class LocalTools(
      */
     suspend fun respond(question: String, continues: Boolean = false, named: Boolean = true): PhoneAnswer? {
         val today = now().toLocalDate()
-        val about = CalendarQuestion.parse(question, today) ?: if (clock() <= calendarUntil) CalendarQuestion.another(question, today) else null
+        val about = CalendarQuestion.parse(question, today, now().toLocalTime()) ?: if (clock() <= calendarUntil) CalendarQuestion.another(question, today) else null
         calendarUntil = 0
         if (about != null && calendar != null) {
             if (!named) return PhoneAnswer(NAME_FIRST)
@@ -166,7 +166,8 @@ class LocalTools(
     }
 
     private suspend fun read(about: CalendarQuestion, calendar: CalendarReader): PhoneAnswer {
-        if (about == CalendarQuestion.TooWide) return PhoneAnswer("I read one day at a time. Say, for example: Operator, what about Friday.")
+        if (about == CalendarQuestion.Change) return PhoneAnswer("I can only read your calendar, not change it.")
+        if (about == CalendarQuestion.TooWide) return PhoneAnswer("I can only read your calendar, one day at a time. Say, for example: Operator, what about Friday.")
         if (!calendar.allowed) {
             onCalendarWanted()
             return PhoneAnswer("I'm not allowed to see your calendar yet. Open Operator on your phone and allow it, then ask me again.")
@@ -180,7 +181,7 @@ class LocalTools(
             if (events.isEmpty()) return PhoneAnswer(if (start < now) "There's nothing more on your calendar $day." else "There's nothing on your calendar $day.")
             // Appointments first. Holidays and birthdays are named only where there is room.
             val (allDay, timed) = events.partition { it.allDay }
-            val said = timed.take(MOST_SAID).map { title(it) + if (it.beginMillis < now) ", on now" else " at ${timeOf(it)}" } +
+            val said = timed.take(MOST_SAID).map { title(it) + if (it.beginMillis < now) ", on now" else if (it.beginMillis < start) " until ${LocalRequests.sayTime(Instant.ofEpochMilli(it.endMillis).atZone(zone()))}" else " at ${timeOf(it)}" } +
                 listOfNotNull("${timed.size - MOST_SAID} more".takeIf { timed.size > MOST_SAID }) +
                 if (timed.size + allDay.size <= MOST_SAID || timed.isEmpty()) allDay.take(MOST_SAID).map { "${title(it)}, all day" } + listOfNotNull("${allDay.size - MOST_SAID} more".takeIf { allDay.size > MOST_SAID })
                 else if (allDay.isEmpty()) emptyList() else listOf("${allDay.size} all-day")
@@ -196,12 +197,13 @@ class LocalTools(
             return PhoneAnswer("${then.replaceFirstChar(Char::titlecase)}: ${on.take(MOST_SAID).joinToString("; ") { title(it) + ", ${timeOf(it)} to ${LocalRequests.sayTime(Instant.ofEpochMilli(it.endMillis).atZone(zone()))}" }}.", private = true)
         }
         if (about is CalendarQuestion.Find) {
-            val found = (calendar.between(now, now + FIND_MILLIS) ?: return PhoneAnswer(UNREADABLE)).firstOrNull { e ->
+            val those = (calendar.between(now, now + FIND_MILLIS) ?: return PhoneAnswer(UNREADABLE)).filter { e ->
                 val title = WORDS.findAll(e.title.lowercase()).map { it.value }.toList()
                 about.words.all { word -> title.any { it.startsWith(word) } }
-            } ?: return PhoneAnswer("I don't see that on your calendar in the next two months.")
+            }
+            val found = those.firstOrNull() ?: return PhoneAnswer("I don't see that on your calendar in the next two months.")
             val day = Instant.ofEpochMilli(found.beginMillis).atZone(zone()).toLocalDate()
-            return PhoneAnswer("${title(found)}, ${if (found.allDay) "all day ${sayDay(day)}" else if (found.beginMillis < now) "on now" else whenIs(found.beginMillis)}.", private = true)
+            return PhoneAnswer("${title(found)}, ${if (found.allDay) "all day ${sayDay(day)}" else if (found.beginMillis < now) "on now" else whenIs(found.beginMillis)}.${if (those.size > 1) " And ${those.size - 1} more like it after that." else ""}", private = true)
         }
         val next = (calendar.between(now, now + NEXT_MILLIS) ?: return PhoneAnswer(UNREADABLE)).firstOrNull { !it.allDay && it.beginMillis > now }
             ?: return PhoneAnswer("There's nothing with a time on your calendar for the next week.")

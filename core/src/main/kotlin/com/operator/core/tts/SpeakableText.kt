@@ -34,14 +34,19 @@ object SpeakableText {
     private val BELOW_ZERO = Regex("""(?<![\w.])[-−](?=\d+(?:\.\d+)?\s?°)""")
     private val ONE_DEGREE = Regex("""(?<![\d.,])1\s?°""")
     private val DEGREES = Regex("""\s?°(?:\s?([FC]))?(?![A-Za-z])""")
-    private val WARMING = Regex("""(°\s?[FC]?)(?:[-–—](?=[-−]?\d)|\s?[-–—]\s?(?=[-−]?\d+(?:\.\d+)?\s?°))""")
+    private val WARMING = Regex("""(°\s?[FC]?)(?:[-–—](?=[-−]?\d)(?![-−]?\d+(?:\.\d+)?\s?%)|\s?[-–—]\s?(?=[-−]?\d+(?:\.\d+)?\s?°))""")
     private val DEGREE_RANGE = Regex("""(?<![\w.,-])(\d+)\s?[-–—]\s?(?=\d+\s?°)""")
 
     private const val NUMBER = """(?:\d{1,3}(?:,\d{3})+|\d+)"""
     private const val SCALES = """(?:\s?(hundred|thousand|million|billion|trillion|[KMB])\b)?"""
     private val MONEY = Regex("""([$€£])($NUMBER)?(?:\.(\d\d)(?!\d)|(\.\d+))?$SCALES(-(?=[A-Za-z])| (?=(?:bill|gift|coupon|fee|fine|ticket|tip)s?\b))?""", RegexOption.IGNORE_CASE)
     /** With spaces round it a dash is a range only between two prices: "$3.19 - 10 cents less" is not one. */
-    private val PRICE_RANGE = Regex("""([$€£])($NUMBER)(\.\d+)?$SCALES(?:\s?[-–—]\s?\1|[-–—])(?=($NUMBER)(\.\d+)?$SCALES)(?!\d+-\d)""", RegexOption.IGNORE_CASE)
+    private val PRICE_RANGE = Regex("""([$€£])($NUMBER)(\.\d+)?$SCALES(?:\s?[-–—]\s?\1|[-–—]|\sto\s\1(?=[\d.,]+\s?(?:hundred|thousand|million|billion|trillion|[KMB])\b))(?=($NUMBER)(\.\d+)?$SCALES)(?!\d+-\d)""", RegexOption.IGNORE_CASE)
+    private val AMERICAN = Regex("""\bUS\$(?=[\d.])""")
+    private val DECIMAL_COMMA = Regex("""€(\d+),(\d\d)(?![\d,])""")
+    /** "$5/month". */
+    private val EACH = Regex("""\b(dollars?|cents?|euros?|pounds?|pence|penny)\s?/\s?(?=[A-Za-z])""")
+    private val PERCENT_RANGE = Regex("""(?<![\w.,$€£°-])(\d+(?:\.\d+)?)\s?[-–—]\s?(?=(\d+(?:\.\d+)?)\s?%)""")
     private val CENTS = Regex("""(?<![\d.])(\d+)\s?¢""")
     private val UNITS = mapOf("$" to listOf("dollar", "dollars", "cent", "cents"), "€" to listOf("euro", "euros", "cent", "cents"), "£" to listOf("pound", "pounds", "penny", "pence"))
     private val SCALE = mapOf("k" to "thousand", "m" to "million", "b" to "billion")
@@ -69,11 +74,12 @@ object SpeakableText {
         val scaled = if (scale.isEmpty()) "" else " " + (SCALE[scale.lowercase()] ?: scale)
         val unit = if (before.isNotEmpty() || whole == "1" && part.isEmpty() && scale.isEmpty()) one else many
         val small = cents.toIntOrNull() ?: 0
+        val coined = if (small == 1 || before.isNotEmpty() && coins == "cents") coin else coins
         return when {
-            scale.isNotEmpty() && cents.isNotEmpty() -> "${whole.ifEmpty { "0" }}.$cents$scaled $unit$before"
+            scale.isNotEmpty() && small > 0 -> "${whole.ifEmpty { "0" }}.$cents$scaled $unit$before"
             small == 0 -> "${whole.ifEmpty { "0" }}$part$scaled $unit$before"
-            whole.isEmpty() || whole == "0" -> "$small ${if (small == 1) coin else coins}$before"
-            else -> "$whole $unit and $small ${if (small == 1 || before.isNotEmpty() && coins == "cents") coin else coins}$before"
+            whole.isEmpty() || whole == "0" -> "$small $coined$before"
+            else -> "$whole $unit and $small $coined$before"
         }
     }
 
@@ -81,12 +87,17 @@ object SpeakableText {
     private fun prices(found: MatchResult): String {
         val (sign, low, part, scale, high, highPart, highScale) = found.destructured
         fun number(text: String) = text.replace(",", "").toDouble()
+        // "$20-5 left", "$3-2 at the half": the second is no price, or it would be the greater.
+        if (!found.value.endsWith(sign) && scale.isEmpty() && highScale.isEmpty() && number(low + part) >= number(high + highPart)) return "$sign$low$part, "
         val shared = scale.isEmpty() && (part.isEmpty() || highScale.isNotEmpty()) && number(low + part) < number(high + highPart)
         return if (shared) "$low$part to $sign" else "$sign$low$part${if (scale.isEmpty()) "" else " $scale"} to $sign"
     }
 
     /** A voice reads "79°F" and "$5" in its own way, or not at all. */
     private fun symbols(text: String): String = text
+        .replace(AMERICAN) { "$" }
+        .replace(DECIMAL_COMMA, "€$1.$2")
+        .replace(PERCENT_RANGE) { if (it.groupValues[1].toDouble() < it.groupValues[2].toDouble()) "${it.groupValues[1]} to " else it.value }
         .replace(WARMING, "$1 to ")
         .replace(DEGREE_RANGE, "$1 to ")
         .replace(BELOW_ZERO, "minus ")
@@ -95,9 +106,10 @@ object SpeakableText {
         .replace(DEGREES) { if (it.groupValues[1] == "C") " degrees Celsius" else " degrees" }
         .replace(PRICE_RANGE, ::prices)
         .replace(MONEY, ::money)
+        .replace(EACH, "$1 per ")
         .replace(CENTS) { "${it.groupValues[1]} ${if (it.groupValues[1] == "1") "cent" else "cents"}" }
         .replace(Regex("""(?<=\d)\s?%"""), " percent")
-        .replace(Regex("""(percent|degrees)(?:[-–]|\s[-–]\s(?=[\d.]+ \1))(?=\d)"""), "$1 to ")
+        .replace(Regex("""(percent|degrees)(?:[-–]|\s[-–]\s)(?=[\d.]+ \1)"""), "$1 to ")
 
     fun clean(text: String): String {
         val cleaned = text

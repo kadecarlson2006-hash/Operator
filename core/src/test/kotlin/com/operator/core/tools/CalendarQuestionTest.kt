@@ -23,14 +23,25 @@ class CalendarQuestionTest {
         "do I have a meeting at 3" to At(thursday, LocalTime.of(15, 0)), "am I free at 2" to At(thursday, LocalTime.of(14, 0)), "am I free tomorrow at ten thirty" to At(thursday.plusDays(1), LocalTime.of(10, 30)),
         "am I busy at 7 p.m. on Friday" to At(thursday.plusDays(1), LocalTime.of(19, 0)), "do I have anything tonight at 8" to At(thursday, LocalTime.of(20, 0)), "am I free at noon" to At(thursday, LocalTime.NOON),
         "when is my dentist appointment" to Find(listOf("dentist")), "when's my doctor's appointment" to Find(listOf("doctor")), "what time is my meeting with Dr. Patel" to Find(listOf("patel")),
+        "do I have an appointment today" to Day(thursday), "do I have a call tomorrow" to Day(thursday.plusDays(1)), "am I free at 12 p.m." to At(thursday, LocalTime.NOON), "am I free at 12 a.m." to At(thursday, LocalTime.MIDNIGHT),
+        "what time is my meeting" to CalendarQuestion.TooWide, "when is my flight" to CalendarQuestion.TooWide, "do I have anything after 5" to CalendarQuestion.TooWide, "am I free" to CalendarQuestion.TooWide,
+        "how does my week look" to CalendarQuestion.TooWide, "am I free this weekend" to CalendarQuestion.TooWide, "cancel my 3 o'clock" to CalendarQuestion.Change, "add a meeting at 3" to CalendarQuestion.Change,
+        "move my dentist appointment" to CalendarQuestion.Change, "add a meeting to my calendar" to CalendarQuestion.Change, "put lunch with Dana on my calendar" to CalendarQuestion.Change,
         "what does tomorrow look like" to Day(thursday.plusDays(1)), "what does my day look like" to Day(thursday), "how's my day looking tomorrow" to Day(thursday.plusDays(1)),
     ).forEach { (said, want) -> assertEquals(want, parse(said), said) }
+
+    @Test
+    fun `nine is tonight once this morning has gone`() {
+        fun at(said: String, hour: Int) = (CalendarQuestion.parse(said, thursday, LocalTime.of(hour, 0)) as At).time.hour
+        assertEquals(listOf(21, 9, 9, 9, 15), listOf(at("am I free at 9", 15), at("am I free at 9", 8), at("am I free at 9 a.m.", 15), at("am I free tomorrow at 9", 15), at("am I free at 3", 16)))
+    }
 
     @Test
     fun `not these`() {
         listOf(
             "what's next", "who do the Chiefs play next", "when is the next Chiefs game", "what day is it tomorrow", "what's the weather tomorrow", "what's on TV tonight",
-            "what is a calendar", "am I free to go", "what about tomorrow", "add a meeting to my calendar", "what happened today", "do I have time for lunch today",
+            "what is a calendar", "am I free to go", "what about tomorrow", "am I free at 5:99", "cancel my reminder about the meeting", "cancel my subscription", "add two and two", "make an argument for my meeting notes", "how do I prepare for my meeting",
+            "do I have something in my teeth", "what happened today", "do I have time for lunch today",
             "what's the schedule", "what is on the agenda", "what does a jet engine look like", "am I free at 99", "when is my birthday",
         ).forEach { assertNull(parse(it), it) }
         assertEquals(Day(thursday.plusDays(1)), CalendarQuestion.another("What about tomorrow?", thursday))

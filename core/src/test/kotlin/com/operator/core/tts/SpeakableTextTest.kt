@@ -78,6 +78,9 @@ class SpeakableTextTest {
         "\$1.50" to "1 dollar and 50 cents", "\$1.00" to "1 dollar", "\$1.01" to "1 dollar and 1 cent", "\$5 bills" to "5 dollar bills", "\$.99" to "99 cents", "50¢" to "50 cents", "€5 or £10.50" to "5 euros or 10 pounds and 50 pence",
         "It is \$5, they say." to "It is 5 dollars, they say.", "a \$5-a-day plan" to "a 5 dollar-a-day plan",
         "Gas is \$3.19 - 10 cents less than last week." to "Gas is 3 dollars and 19 cents - 10 cents less than last week.", "Tickets are \$20 - 5 left." to "Tickets are 20 dollars - 5 left.", "\$1.5-\$2 million" to "1.5 to 2 million dollars",
+        "\$1.00 million" to "1 million dollars", "€5,50" to "5 euros and 50 cents", "US\$5" to "5 dollars", "a 5-10% chance" to "a 5 to 10 percent chance", "5 - 10%" to "5 to 10 percent",
+        "\$5/month" to "5 dollars per month", "\$5 to \$10 million" to "5 to 10 million dollars", "75°F—20% chance" to "75 degrees—20 percent chance", "\$20-5 left" to "20 dollars, 5 left",
+        "It was \$3-2 at the half." to "It was 3 dollars, 2 at the half.", "a \$0.50 tip" to "a 50 cent tip", "\$500 to \$1 million" to "500 dollars to 1 million dollars", "20%-30%" to "20 percent to 30 percent",
         "a \$3.50 tip" to "a 3 dollar and 50 cent tip", "High of 75° — 20% chance of rain." to "High of 75 degrees — 20 percent chance of rain.", "75° - 20% chance" to "75 degrees - 20 percent chance", "\$5 - \$10" to "5 to 10 dollars", "\$5 million-\$6 million" to "5 million dollars to 6 million dollars",
     ).forEach { (written, spoken) ->
         assertEquals(spoken, SpeakableText.clean(written))

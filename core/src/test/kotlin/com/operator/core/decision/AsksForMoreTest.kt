@@ -20,6 +20,14 @@ class AsksForMoreTest {
     }
 
     @Test
+    fun `enough is enough, and then something else may be asked`() {
+        fun after(line: String) = ConversationTracker().apply { onOperatorFinished(1_000) }.onHeard(line, 3_000)
+        listOf("No more.", "Enough!", "That is enough.", "Okay, that's enough.", "No more, thanks.", "That's all, thank you.", "Stop, please.").forEach { assertEquals(Turn.Dismissed, after(it), it); assertFalse(AsksForMore.judge(it), it) }
+        listOf("That's enough about that, what about tomorrow?", "Okay, that's enough. What about Sunday").forEach { assertEquals(Turn.Question(it, unnamed = true), after(it), it) }
+        listOf("That's enough salt for the soup, I think.", "Go ahead.", "Carry on.", "Enough people came.").forEach { assertEquals(Turn.Ambient, after(it), it) }
+    }
+
+    @Test
     fun `some things take longer to answer`() =
         listOf("How do I change a tire?", "Explain how tides work", "Can you explain inflation?", "Give me a recipe for chili", "Tell me a story", "Describe it in detail").forEach { assertTrue(AsksForMore.judge(it), it) }
 

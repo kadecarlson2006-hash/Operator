@@ -13,6 +13,17 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## F-211, F-212 and F-242: what was left
+
+- **F-211:** each string on your round 15 list is a test now. "$5 to $10 million" is "5 to 10 million dollars" (and "$500 to $1 million" stays as said); an unsigned number after an unspaced dash is a price only
+  when it is the greater, else a pause ("20 dollars, 5 left"). "Enough!", "That is enough.", "Okay, that's enough." and "No more, thanks." are dismissals; "that's enough about that, what about tomorrow"
+  is a question. Tests for dismissals and for what is not asking for more.
+- **F-212:** (2) a test that "at three", "found" and "next" answers are private, as well as the day's; (3) "an appointment", "a call tomorrow"; what asks about my meetings or my week and does not parse gets "I
+  can only read your calendar, one day at a time", and "move my dentist appointment" gets "I can only read your calendar, not change it."; (4) an event from the day before is read "until 7:00 AM"; "at 9" in the
+  afternoon is tonight, unless the day or the morning was said; find says how many more there are; (6) tests for 12 p.m., 12 a.m. and minute 99. Left: "my job interview" looks for "job" only; (5) HW.
+- **F-242:** a JSON body over 256 KB is refused with 413 before it is read, when it gives its length, as the phone does. The server test now has a second model, so the "asking" line is reached, and a database
+  that quotes the row it refuses, so the error page and the memory line are. Only names from known model makers pass the filter; codes such as `quota_exceeded` are kept. Left: request ids.
+
 ## Round 17, part 2
 
 - **F-330:** an exchange refused for want of the name is not kept, and its line is withheld like a memory's (by-ear and un-named questions). An unasked remark gets the same filtered lines. The refusal now

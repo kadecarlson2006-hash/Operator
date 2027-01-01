@@ -375,6 +375,20 @@ class LocalToolsTest {
     }
 
     @Test
+    fun `everything read from the calendar stays on the phone, and what it cannot do is said`() = runTest {
+        val hour = 3_600_000L
+        val late = Instant.parse("2026-09-25T04:00:00Z").toEpochMilli()
+        val c = FakeCalendar(listOf(CalendarEvent("Dentist", start + hour, start + 2 * hour), CalendarEvent("Night shift", late, late + 8 * hour), CalendarEvent("Dentist again", start + 48 * hour, start + 49 * hour)))
+        val t = LocalTools(reminders(), clock = { start + currentTime }, zone = { ZoneId.of("America/Chicago") }, calendar = c)
+        mapOf(
+            "am I free at 3:30" to "At 3:30 PM today: Dentist, 3:10 PM to 4:10 PM.", "when is my dentist appointment" to "Dentist, in 1 hour. And 1 more like it after that.",
+            "what's next on my calendar" to "Next is Dentist, in 1 hour.", "what's on my calendar tomorrow" to "Tomorrow: Night shift until 7:00 AM.",
+        ).forEach { (asked, said) -> assertEquals(asked, PhoneAnswer(said, private = true), t.respond(asked)) }
+        assertEquals("I can only read your calendar, not change it.", t.answer("move my dentist appointment"))
+        assertTrue("one day at a time" in t.answer("how does my week look")!!)
+    }
+
+    @Test
     fun `appointments come before holidays`() = runTest {
         val day = 86_400_000L
         val midnight = Instant.parse("2026-09-24T05:00:00Z").toEpochMilli()

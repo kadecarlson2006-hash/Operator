@@ -47,6 +47,7 @@ import com.operator.backend.providers.pictureRouting
 import com.operator.backend.providers.routingPreferences
 import com.operator.backend.security.AccessPolicy
 import com.operator.backend.security.accessGate
+import com.operator.backend.security.jsonLimit
 import com.operator.backend.transcription.transcriptionRoutes
 import com.operator.backend.providers.close
 import com.operator.backend.usage.UsageTracker
@@ -268,6 +269,7 @@ fun Application.operatorModule(deps: BackendDependencies, access: AccessPolicy =
     }
     install(CallLogging)
     install(accessGate(access))
+    install(jsonLimit)
     install(StatusPages) {
         exception<MemoryValidationException> { call, cause -> call.respond(HttpStatusCode.BadRequest, mapOf("error" to cause.message)) }
         exception<BadRequestException> { call, cause -> call.respond(HttpStatusCode.BadRequest, mapOf("error" to (cause.cause?.message ?: cause.message ?: "bad request"))) }

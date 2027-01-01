@@ -14,6 +14,7 @@ import com.operator.backend.config.BackendConfig
 import com.operator.backend.db.DatabaseGateway
 import com.operator.backend.db.DatabaseHealth
 import com.operator.backend.memory.InMemoryMemoryStore
+import com.operator.backend.memory.MemoryStore
 import com.operator.backend.providers.ProviderRegistry
 import com.operator.backend.security.AccessPolicy
 import com.operator.backend.transcription.OpenAiCompatibleTranscriptionProvider
@@ -65,12 +66,19 @@ class NothingSaidIsLoggedByTheServerTest {
         respond("""{"error":{"message":${JsonPrimitive("Rate limit exceeded: $asked $answered $key $sent")}}}""", HttpStatusCode.BadRequest, json)
     }
 
-    private fun dependencies(engine: MockEngine): BackendDependencies {
-        val operator = OperatorConfig(decisionModelId = "v/decide", fastModelId = "v/fast", visionModelId = "v/see", embeddingModelId = "v/embed", elevenLabsVoiceId = "voice", elevenLabsModelId = "speech", webSearchEnabled = true)
+    /** A database that quotes the row it would not take. */
+    private val refusing: MemoryStore = object : MemoryStore by InMemoryMemoryStore() {
+        private fun refuse(): Nothing = throw IllegalStateException("ERROR: new row violates check constraint. Detail: Failing row contains ($asked likes tea, $answered).")
+        override suspend fun create(userId: java.util.UUID, memory: com.operator.backend.memory.NewMemory): com.operator.backend.memory.Memory = refuse()
+        override suspend fun search(userId: java.util.UUID, query: com.operator.backend.memory.MemorySearch): List<com.operator.backend.memory.Memory> = refuse()
+    }
+
+    private fun dependencies(engine: MockEngine, memories: MemoryStore): BackendDependencies {
+        val operator = OperatorConfig(decisionModelId = "v/decide", decisionFallbackModelIds = listOf("v/second"), fastModelId = "v/fast", visionModelId = "v/see", embeddingModelId = "v/embed", elevenLabsVoiceId = "voice", elevenLabsModelId = "speech", webSearchEnabled = true)
         val config = BackendConfig(accessToken = token, openRouterApiKey = key, operator = operator)
         val database = object : DatabaseGateway { override suspend fun health() = DatabaseHealth(configured = true, reachable = true) }
         return BackendDependencies(
-            config, database, ProviderRegistry(config), InMemoryMemoryStore(),
+            config, database, ProviderRegistry(config), memories,
             ai = OpenRouterProvider(key, engine), embeddings = OpenRouterEmbeddingProvider(key, "v/embed", engine), transcription = OpenAiCompatibleTranscriptionProvider(key, "v/hear", engine = engine),
             tts = ElevenLabsTTSProvider(key, engine), vision = OpenRouterVisionProvider(key, "v/see", engine), weather = WeatherService(home = Places.town("Salina, Kansas"), engine = engine),
         )
@@ -96,11 +104,11 @@ class NothingSaidIsLoggedByTheServerTest {
         )
     }
 
-    private fun logOf(engine: MockEngine, serve: suspend (String) -> Unit): String {
+    private fun logOf(engine: MockEngine, memories: MemoryStore = InMemoryMemoryStore(), serve: suspend (String) -> Unit): String {
         val root = (LoggerFactory.getILoggerFactory() as LoggerContext).getLogger(Logger.ROOT_LOGGER_NAME)
         val level = root.level
         val seen = ListAppender<ILoggingEvent>().apply { start() }
-        val deps = dependencies(engine)
+        val deps = dependencies(engine, memories)
         root.level = Level.DEBUG
         root.addAppender(seen)
         val server = embeddedServer(Netty, port = 0, host = "127.0.0.1") { operatorModule(deps, AccessPolicy(token)) }
@@ -116,10 +124,10 @@ class NothingSaidIsLoggedByTheServerTest {
         return seen.list.toList().joinToString("\n") { it.formattedMessage + (it.throwableProxy?.let(ThrowableProxyUtil::asString) ?: "") }
     }
 
-    private fun check(engine: MockEngine, atLeast: Int): String {
+    private fun check(engine: MockEngine, atLeast: Int, memories: MemoryStore = InMemoryMemoryStore()): String {
         val http = HttpClient.newHttpClient()
         val statuses = mutableListOf<String>()
-        val log = logOf(engine) { at ->
+        val log = logOf(engine, memories) { at ->
             for ((what, request) in requests(at)) statuses += "$what ${http.send(request, HttpResponse.BodyHandlers.ofString()).statusCode()}"
         }
         assertTrue(statuses.count { it.endsWith(" 200") || it.endsWith(" 201") } >= atLeast, "too little of it was reached: $statuses")
@@ -135,6 +143,24 @@ class NothingSaidIsLoggedByTheServerTest {
     fun `nor when a provider quotes it back`() {
         val log = check(quoting, atLeast = 5)
         assertTrue("Rate limit exceeded" in log, "the reason itself is still there to be read:\n$log")
+        assertTrue("asking v/second" in log, "the second model has to be reached")
+    }
+
+    @Test
+    fun `nor when the database does`() {
+        val log = check(good, atLeast = 8, memories = refusing)
+        listOf("Unhandled", "Memory command failed").forEach { assertTrue(it in log, "$it has to be reached") }
+    }
+
+    @Test
+    fun `more than anybody says is refused before it is read`() {
+        logOf(good) { at ->
+            fun status(length: Int) = HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI("$at/decide")).header("Authorization", "Bearer $token").header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(decide("a".repeat(length)))).build(),
+                HttpResponse.BodyHandlers.ofString(),
+            ).statusCode()
+            assertEquals(listOf(200, 413), listOf(status(1_000), status(200_000)))
+        }
     }
 
     @Test
@@ -142,6 +168,7 @@ class NothingSaidIsLoggedByTheServerTest {
         assertEquals("OpenRouter 404: No endpoints found matching your data policy", ProviderError.forLog("OpenRouter 404: No endpoints found matching your data policy."))
         assertEquals("OpenRouter 400: google/gemini-3.5-flash is not a valid model", ProviderError.forLog("OpenRouter 400: google/gemini-3.5-flash is not a valid model"))
         assertEquals("OpenRouter 400: … input …", ProviderError.forLog("OpenRouter 400: Dana's garage input 4417"))
+        assertEquals("OpenRouter 400: … quota_exceeded", ProviderError.forLog("OpenRouter 400: dana/biopsy2 quota_exceeded"))
         assertEquals("no reason given", ProviderError.forLog(null))
     }
 }

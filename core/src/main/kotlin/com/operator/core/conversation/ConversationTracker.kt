@@ -136,7 +136,7 @@ class ConversationTracker(
         if (startedAtMillis <= followUpUntil) {
             if (isDismissal(text)) return dismiss(text, named = false)
             if (!awaitingReply && isForSomebodyElse(text)) return Turn.Ambient
-            if (soundsLikeARequest(text) || TO_THE_PHONE.containsMatchIn(text.lowercase()) || AsksForMore.goesOn(text) || isFragment(text) || awaitingReply && words(text).size <= REPLY_WORDS) return question(text, endedAtMillis, unnamed = true)
+            if (soundsLikeARequest(text) || movesOn(text) || TO_THE_PHONE.containsMatchIn(text.lowercase()) || AsksForMore.goesOn(text) || isFragment(text) || awaitingReply && words(text).size <= REPLY_WORDS) return question(text, endedAtMillis, unnamed = true)
         } else if (startedAtMillis > attentionUntil && followUpUntil != Long.MIN_VALUE) {
             awaitingReply = false
         }
@@ -241,7 +241,7 @@ class ConversationTracker(
     companion object {
         private val DISMISSALS = setOf(
             "never mind", "nevermind", "stop", "cancel", "forget it", "forget about it", "that's all", "thats all",
-            "thank you", "thanks", "no thanks", "no more", "no more thanks", "that's enough", "stop talking", "stop it", "cancel that", "stop that", "nothing", "be quiet", "quiet", "shut up", "go away",
+            "thank you", "thanks", "no thanks", "no more", "no more thanks", "that's enough", "that is enough", "enough", "that is all", "stop talking", "stop it", "cancel that", "stop that", "nothing", "be quiet", "quiet", "shut up", "go away",
         )
 
         private val FORGET_IT = setOf("forget it", "forget about it")
@@ -337,7 +337,13 @@ class ConversationTracker(
         }
 
         fun isDismissal(text: String): Boolean =
-            text.lowercase().replace('’', '\'').trim { !it.isLetterOrDigit() } in DISMISSALS
+            text.lowercase().replace('’', '\'').replace(",", "").trim { !it.isLetterOrDigit() }.let { it in DISMISSALS || it.replace(AROUND_A_DISMISSAL, "") in DISMISSALS }
+
+        private val AROUND_A_DISMISSAL = Regex("""^(?:(?:okay|ok|alright|all right|well|yeah|please) )+| (?:please|thanks|thank you|now)$""")
+
+        /** "That's enough about that, what about tomorrow?" is done with one thing and asks another. */
+        private val ENOUGH_OF_THAT = Regex("""^\W*(?:(?:okay|ok|alright|well)\W+)?(?:that's|that is) enough\b[^,.!?;]*[,.!;]\s*(?=\w)""", RegexOption.IGNORE_CASE)
+        private fun movesOn(text: String): Boolean = text.replace('’', '\'').let { t -> ENOUGH_OF_THAT.find(t)?.let { soundsLikeARequest(t.substring(it.range.last + 1)) } ?: false }
 
         /** A question mark, or a first real word that asks or instructs. */
         fun soundsLikeARequest(text: String): Boolean {
