@@ -25,6 +25,7 @@ import com.operator.app.backend.SpeechController
 import com.operator.app.backend.SpeechPhase
 import com.operator.app.bluetooth.BluetoothStatusMonitor
 import com.operator.app.config.BuildConfigLoader
+import com.operator.app.decision.Looker
 import com.operator.app.decision.AmbientDecider
 import com.operator.app.decision.DecisionController
 import com.operator.app.glasses.GlassesProviderLoader
@@ -222,6 +223,10 @@ class OperatorContainer(app: Application) {
         audioAllowed = { stateManager.current.let { !it.muted && it.isProcessing } },
     )
 
+    /** Meta Wearables toolkit when compiled in, otherwise an honest no-op (ADR-004 / ADR-013). */
+    val glasses: GlassesProvider = GlassesProviderLoader.load(app, appScope)
+    private val looker = Looker(glasses, backendClient)
+
     /**
      * Milestone 12: whether Operator says anything at all. Speech goes through the coordinator so
      * a decision cannot barge in while Operator is already speaking, or while muted.
@@ -234,6 +239,7 @@ class OperatorContainer(app: Application) {
         stateSupplier = { stateManager.current.let { Triple(it.mode, it.wit, it.muted) } },
         awaitSpeechFree = { withTimeoutOrNull(SPEECH_WAIT_MILLIS) { speech.state.first { !it.busy } } },
         cues = cues,
+        look = looker::answer,
     )
 
     /**
@@ -313,8 +319,6 @@ class OperatorContainer(app: Application) {
         },
     )
 
-    /** Meta Wearables toolkit when compiled in, otherwise an honest no-op (ADR-004 / ADR-013). */
-    val glasses: GlassesProvider = GlassesProviderLoader.load(app, appScope)
     private val glassesSubsystemReporter = GlassesSubsystemReporter(stateManager, glasses)
 
     private val audioSubsystemReporter = AudioSubsystemReporter(

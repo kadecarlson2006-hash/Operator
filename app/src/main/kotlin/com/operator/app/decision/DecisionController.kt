@@ -73,6 +73,8 @@ class DecisionController(
     /** Waits for whatever Operator is already saying, so an answer is not refused for being second. */
     private val awaitSpeechFree: suspend () -> Unit = {},
     private val cues: Cues = SilentCues,
+    /** Answers a question about what is in view. Null from it means the question is not one. */
+    private val look: suspend (question: String, mode: OperatorMode, muted: Boolean) -> DecideResponse? = { _, _, _ -> null },
 ) {
     private val _state = MutableStateFlow(DecisionState())
     val state: StateFlow<DecisionState> = _state.asStateFlow()
@@ -134,7 +136,7 @@ class DecisionController(
         lateinit var started: Job
         started = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                val decision = backend.decide(
+                val decision = question?.let { look(it, mode, muted) } ?: backend.decide(
                     trigger = trigger,
                     transcript = window.map { "${it.speaker.label}: ${it.text}" },
                     mode = mode.name,

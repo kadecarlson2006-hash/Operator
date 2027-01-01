@@ -89,10 +89,10 @@ jobs:
           api-level: 34
           arch: x86_64
           disable-animations: true
-          script: ./gradlew :app:connectedDebugAndroidTest -Poperator.metaSdk=true --no-daemon || (adb logcat -d -t 400 '*:W' | tail -n 200; exit 1)
+          script: ./gradlew :app:connectedDebugAndroidTest :glasses-meta:connectedDebugAndroidTest --continue -Poperator.metaSdk=true --no-daemon || (adb logcat -d -t 400 '*:W' | tail -n 200; exit 1)
       - name: What failed
         if: failure()
-        run: grep -rhE -A25 '<testcase|<failure' app/build/outputs/androidTest-results --include='*.xml' | cut -c1-300 | head -n 150
+        run: grep -rhE -A25 '<testcase|<failure' app/build/outputs/androidTest-results glasses-meta/build/outputs/androidTest-results --include='*.xml' | cut -c1-300 | head -n 150
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4

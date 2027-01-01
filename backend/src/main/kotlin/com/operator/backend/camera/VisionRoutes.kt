@@ -1,8 +1,10 @@
 package com.operator.backend.camera
 
 import com.operator.backend.ai.AIProviderException
+import com.operator.core.tts.SpeakableText
 import com.operator.backend.transcription.readBounded
 import com.operator.backend.usage.UsageTracker
+import com.operator.core.camera.VisionConstraints
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respond
@@ -70,8 +72,14 @@ fun Route.visionRoutes(
             return@post
         }
 
+        // Before the model, whatever the phone allowed: the picture of a stranger goes nowhere.
+        if (VisionConstraints.asksWho(question)) {
+            call.respond(LookResponse(text = VisionConstraints.WILL_NOT_IDENTIFY, imageBytes = bytes.size))
+            return@post
+        }
+
         val description = try {
-            provider.describe(question, bytes, mimeType)
+            provider.describe(question.take(MAX_QUESTION_CHARS), bytes, mimeType)
         } catch (e: AIProviderException) {
             // The question is logged, never the description: what a camera saw is exactly the
             // thing that should not accumulate in a log file.
@@ -98,7 +106,7 @@ fun Route.visionRoutes(
         )
         call.respond(
             LookResponse(
-                text = description.text,
+                text = SpeakableText.clean(VisionConstraints.review(description.text)),
                 model = description.model,
                 latencyMillis = description.latencyMillis,
                 imageBytes = description.imageBytes,
@@ -107,6 +115,7 @@ fun Route.visionRoutes(
     }
 }
 
+private const val MAX_QUESTION_CHARS = 500
 private const val DEFAULT_QUESTION = "What is in front of me?"
 private val ALLOWED_IMAGE_TYPES = setOf("image/jpeg", "image/png", "image/webp")
 

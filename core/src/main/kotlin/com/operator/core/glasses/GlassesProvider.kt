@@ -22,6 +22,9 @@ interface GlassesProvider {
 
     fun stopSession()
 
+    /** One photograph from the glasses, or why there is none. Turns the camera on and off again. */
+    suspend fun takePhoto(): PhotoResult = PhotoResult.Refused(com.operator.core.camera.CameraRefusal.GLASSES_UNAVAILABLE)
+
     /** Developer/diagnostic actions offered by this provider, rendered generically by the UI. */
     val actions: List<GlassesAction>
 }

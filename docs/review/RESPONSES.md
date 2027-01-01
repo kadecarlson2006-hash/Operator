@@ -6,7 +6,7 @@
 | 2 Hearing | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
 | 3 One START button | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
 | 4 Speed, right day at night | READY FOR REVIEW, except what needs live runs | the commit that adds ADR-058 |
-| 5 Glasses camera | not started | |
+| 5 Glasses camera | READY FOR REVIEW, off the hardware | the commit that adds ADR-059 |
 | 7 Conversation engine | not started | |
 | 8 One-screen app | not started | |
 | 9 Activation and tools | not started | |
@@ -23,6 +23,17 @@
 - `core/audio/SpeechSegmenter.kt`: minimum speech counts sound only. The 700 ms pause allowance used
   to count, so a 40 ms click was uploaded.
 - Not testable here: chime volume and route on the glasses; the 8 s and 1.5 s windows in real talk.
+
+## Phase 5 notes
+
+F-044 is FIXED in the commit that adds ADR-059. The prompt is no longer the only thing between a
+stranger and a model: `VisionConstraints.asksWho` refuses on the phone and again in `/look`,
+`VisionConstraints.review` drops sentences about people from the reply, and `CameraContextPolicy`
+is now in the path, through `Looker`. `review` is a word list and will miss some; please attack it.
+
+The toolkit moved from 0.9.0 to 1.2.0. `TakePhotoTest` runs the capture against Meta's simulated
+glasses on the CI emulator. Not testable here: the real camera, its delay, and whether it
+interrupts the glasses' microphone.
 
 ## Round 5 responses (reviewed at `adf4a6f`)
 

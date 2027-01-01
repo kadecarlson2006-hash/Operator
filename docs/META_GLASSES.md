@@ -6,6 +6,21 @@ CameraAccess / DisplayAccess samples — read on 2026-09-05. The hosted docs
 (`wearables.developer.meta.com`) were not reachable from the authoring environment; anything
 that only they could confirm is marked UNKNOWN. The toolkit is a **developer preview**.
 
+## Since then: 1.2.0 (read 2026-12-31)
+
+Operator now builds against **1.2.0**. The table below describes 0.9.0; these answers changed:
+
+- **3, microphone:** there is an SDK audio stream now, but it is experimental and runs only as part of
+  a camera stream. Operator would have to keep the camera, and its light, on to listen. Not used.
+- **5, camera:** wired. `GlassesCamera` starts the smallest stream, takes one photo, stops (ADR-059).
+- **6, buttons:** `mwdat-inputs` (experimental) reports button and capture presses. Which of them the
+  Ray-Ban Meta Gen 2 sends is UNKNOWN TO VERIFY. Worth trying for a tap-to-talk in Phase 9.
+- **Starting from Meta AI:** "Hey Meta, start Operator" exists (experimental) and needs approval in
+  the Wearables Developer Center.
+- `createSession` now fails unless the app is registered, and crash reporting has no flag of its own:
+  `ANALYTICS_OPT_OUT` covers both.
+- Experimental features cannot be published to release channels. Operator uses none of them today.
+
 ## Verdict for Operator
 
 | Question from the project brief | Answer (DAT 0.9.0) |
@@ -32,7 +47,7 @@ device state, and registration.
 
 ## Integration facts
 
-- Artifacts: `com.meta.wearable:mwdat-core|mwdat-camera|mwdat-display|mwdat-mockdevice:0.9.0`
+- Artifacts: `com.meta.wearable:mwdat-core|mwdat-camera|mwdat-mockdevice:1.2.0`
   on **GitHub Packages** (`maven.pkg.github.com/facebook/meta-wearables-dat-android`). A token
   with `read:packages` is required even though the packages are public. Not on Maven Central.
 - Meta's samples use `minSdk 31`; Operator now requires Android 12 (ADR-014).
@@ -40,7 +55,7 @@ device state, and registration.
   `CLIENT_TOKEN` (placeholders `0` in Developer Mode); a `VIEW/BROWSABLE` intent filter with the
   app's URL scheme for the registration return trip (`operator`). Whether the scheme string must
   be pre-registered anywhere is UNKNOWN.
-- Privacy: `ANALYTICS_OPT_OUT=true` and `CRASH_REPORTING_OPT_OUT=true` are set (ADR-015).
+- Privacy: `ANALYTICS_OPT_OUT=true` is set, and covers crash reporting too (ADR-015).
 - Flow: `Wearables.initialize(context)` once → `startRegistration(activity)` (opens Meta AI)
   → observe `registrationState` / `devices` → `createSession(AutoDeviceSelector())` →
   `session.start()` → capabilities attach to the session. All results are typed `DatResult`s.

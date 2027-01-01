@@ -11,6 +11,7 @@ object CameraRefusal {
     const val GLASSES_UNAVAILABLE = "GLASSES_UNAVAILABLE"
     const val TOO_SOON = "TOO_SOON"
     const val BUDGET = "BUDGET"
+    const val CAPTURE_FAILED = "CAPTURE_FAILED"
 }
 
 /** What the user asked for when they asked Operator to look. */

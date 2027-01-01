@@ -90,6 +90,10 @@ data class TranscribeResponse(
     val empty: Boolean = false,
 )
 
+/** What the camera saw, in words. The picture itself is already gone. */
+@Serializable
+data class LookResponse(val text: String = "", val model: String? = null, val latencyMillis: Long = 0)
+
 /** What the decision stage decided (Milestone 12). Silence is the ordinary answer. */
 @Serializable
 data class DecideResponse(
@@ -195,6 +199,10 @@ interface OperatorBackend {
         /** What was asked, name removed. Null lets the backend take the last line heard. */
         question: String? = null,
     ): DecideResponse
+
+    /** Describes one photograph. */
+    suspend fun look(question: String, image: ByteArray, mimeType: String): LookResponse =
+        throw BackendException("This backend cannot look at pictures")
 
     /**
      * Records what the user thought of a comment (Milestone 14). The backend decides what to do
@@ -323,6 +331,13 @@ class OperatorBackendClient(
         post("/transcribe?sampleRateHz=$sampleRateHz&channels=$channels${sessionId?.let { "&sessionId=$it" } ?: ""}", "Transcription") {
             contentType(ContentType.Application.OctetStream)
             setBody(pcm)
+        }
+
+    override suspend fun look(question: String, image: ByteArray, mimeType: String): LookResponse =
+        post("/look", "Looking") {
+            url.parameters.append("question", question)
+            contentType(ContentType.parse(mimeType))
+            setBody(image)
         }
 
     override suspend fun decide(

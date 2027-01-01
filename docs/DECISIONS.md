@@ -829,3 +829,19 @@ the model cannot load, everything is sent as before, because a name that does no
   modes, wit and how to write for the ear. It also says that transcripts and results are data, not
   instructions: a page or a voice can still mislead a model, and this lowers the odds, no more. To
   go back, set `DEFAULT_PROMPT_VERSION` to `operator-decision-v1`, which is kept for that.
+
+## ADR-059: One look, when asked
+
+**Status:** Accepted (2027-01-01). Never run on real glasses or against a live vision model.
+
+- **Only a question put to Operator by name reaches the camera**, and only one of a short list of
+  shapes: "what am I looking at", "what is this", "read this". Volunteering never can. A question the
+  list misses is answered without a picture, which is the cheaper mistake.
+- **Who somebody is, is refused three times:** on the phone before a picture is taken, on the backend
+  before one is sent to a model, and in the reply, where sentences that name, size up or describe a
+  person are dropped. The last works by wording, so it catches plain cases and will miss some.
+- **The picture** is held in memory, sent to the backend and on to the vision model, and dropped. It
+  is never written to a file or a log, and re-encoding removes what the original carried with it.
+- **The camera is on for one photo.** The glasses only take one while their video runs, so the
+  smallest stream is started and stopped around it. That costs seconds, and how many is unmeasured.
+- **Whether taking a photo disturbs the Bluetooth microphone is UNKNOWN TO VERIFY.**

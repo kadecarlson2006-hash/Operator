@@ -92,7 +92,8 @@ Phases 1-3 are not negotiable.
 5. Compare the first word on the glasses mic over ten sentences.
 6. Screen off, phone in pocket, ask again.
 7. Take the glasses off and put them back on; ask again without touching the phone.
-8. Meta registration and camera permission, then "what am I looking at?"
+8. In the glasses panel tap REGISTER WITH META AI, come back, tap ALLOW CAMERA, then ask "what am I
+   looking at?" Time it, and check the next question is still heard through the glasses.
 9. One hour of normal use: battery, cost, missed questions, unwanted comments.
 
 ## What only the phone and glasses can answer

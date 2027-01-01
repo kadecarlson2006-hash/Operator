@@ -3,29 +3,40 @@ package com.operator.glasses.meta
 import android.app.Activity
 import android.content.Context
 import android.util.Log
+import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultLauncher
 import com.meta.wearable.dat.core.Wearables
 import com.meta.wearable.dat.core.selectors.AutoDeviceSelector
 import com.meta.wearable.dat.core.session.DeviceSession
 import com.meta.wearable.dat.core.types.Device
 import com.meta.wearable.dat.core.types.DeviceIdentifier
 import com.meta.wearable.dat.core.types.Permission
+import com.meta.wearable.dat.core.types.PermissionStatus
 import com.meta.wearable.dat.mockdevice.MockDeviceKit
 import com.meta.wearable.dat.mockdevice.api.GlassesModel
 import com.meta.wearable.dat.mockdevice.api.MockGlasses
+import com.operator.core.camera.CameraRefusal
 import com.operator.core.glasses.GlassesAction
 import com.operator.core.glasses.GlassesDevice
 import com.operator.core.glasses.GlassesProvider
 import com.operator.core.glasses.GlassesRegistration
 import com.operator.core.glasses.GlassesSessionState
 import com.operator.core.glasses.GlassesState
+import com.operator.core.glasses.PhotoResult
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The single place Operator talks to the Meta Wearables Device Access Toolkit (ADR-004).
@@ -33,8 +44,8 @@ import kotlinx.coroutines.launch
  * Follows the patterns of Meta's own samples (CameraAccess `WearablesViewModel`, DisplayAccess
  * `WearablesRepository`): initialise once, observe registration / devices / metadata, create a
  * `DeviceSession` with an `AutoDeviceSelector`, surface typed `DatResult` failures instead of
- * throwing. Milestone 3 wires connection, device state, permissions, and MockDeviceKit; camera
- * streaming (Milestone 16) will attach `mwdat-camera` to the same session.
+ * throwing. Milestone 3 wires connection, device state, permissions, and MockDeviceKit;
+ * [GlassesCamera] takes the photographs.
  */
 class MetaGlassesManager(
     private val context: Context,
@@ -153,8 +164,8 @@ class MetaGlassesManager(
         sessionJobs += scope.launch(exceptionHandler) {
             s.state.collect { value ->
                 val mapped = mapSession(value.name)
-                _state.update { it.copy(session = mapped) }
-                if (mapped == GlassesSessionState.STOPPED) cleanupSession()
+                // Cleared before it is announced, so whoever was waiting for STOPPED can start another.
+                if (mapped == GlassesSessionState.STOPPED) cleanupSession() else _state.update { it.copy(session = mapped) }
             }
         }
         sessionJobs += scope.launch(exceptionHandler) {
@@ -169,10 +180,63 @@ class MetaGlassesManager(
     }
 
     private fun cleanupSession() {
-        sessionJobs.forEach { it.cancel() }
-        sessionJobs.clear()
         session = null
         _state.update { it.copy(session = GlassesSessionState.STOPPED) }
+        val finished = sessionJobs
+        sessionJobs = mutableListOf()
+        finished.forEach { it.cancel() }
+    }
+
+    // ---------------------------------------------------------------- camera
+
+    private val oneAtATime = Mutex()
+
+    /** The camera, and the session if this opened it, are off again before this returns. */
+    override suspend fun takePhoto(): PhotoResult = oneAtATime.withLock {
+        withContext(Dispatchers.Main) {
+            initialize()
+            val registered = withTimeoutOrNull(REGISTRATION_MILLIS) { state.first { it.registration == GlassesRegistration.REGISTERED } }
+            if (registered == null) return@withContext PhotoResult.Refused(CameraRefusal.GLASSES_UNAVAILABLE)
+
+            var status: PermissionStatus? = null
+            Wearables.checkPermissionStatus(Permission.CAMERA)
+                .onSuccess { found -> status = found; _state.update { it.copy(cameraPermission = found.toString()) } }
+                .onFailure { error, _ -> setError("checkPermissionStatus: ${error.description}") }
+            when (status) {
+                null -> return@withContext PhotoResult.Refused(CameraRefusal.GLASSES_UNAVAILABLE)
+                PermissionStatus.Granted -> Unit
+                else -> return@withContext PhotoResult.Refused(CameraRefusal.NO_PERMISSION)
+            }
+
+            val alreadyOpen = state.value.session == GlassesSessionState.STARTED
+            try {
+                val open = withTimeoutOrNull(SESSION_MILLIS) { openSession() }
+                    ?: return@withContext PhotoResult.Refused(CameraRefusal.GLASSES_UNAVAILABLE)
+                GlassesCamera.photograph(open, ::setError)
+            } finally {
+                if (!alreadyOpen) stopSession()
+            }
+        }
+    }
+
+    private suspend fun openSession(): DeviceSession? {
+        state.first { it.session != GlassesSessionState.STOPPING }
+        startSession()
+        if (session == null) return null
+        state.first { it.session == GlassesSessionState.STARTED || it.session == GlassesSessionState.STOPPED }
+        return session
+    }
+
+    /** The glasses' own camera permission, granted in the Meta AI app. Not Android's. */
+    private fun requestCameraPermission(activity: Activity) {
+        val host = activity as? ComponentActivity ?: return setError("This action needs the Activity")
+        var launcher: ActivityResultLauncher<Permission>? = null
+        launcher = host.activityResultRegistry.register("glasses-camera", Wearables.RequestPermissionContract()) { result ->
+            result.onSuccess { status -> _state.update { it.copy(cameraPermission = status.toString(), lastError = null) } }
+                .onFailure { error, _ -> setError("Camera permission: ${error.description}") }
+            launcher?.unregister()
+        }
+        launcher.launch(Permission.CAMERA)
     }
 
     private fun checkCameraPermission() {
@@ -201,6 +265,7 @@ class MetaGlassesManager(
             },
             GlassesAction("START SESSION") { startSession() },
             GlassesAction("STOP SESSION") { stopSession() },
+            GlassesAction("ALLOW CAMERA", needsActivity = true) { host -> activityOrError(host)?.let { requestCameraPermission(it) } },
             GlassesAction("CHECK CAMERA PERMISSION") { checkCameraPermission() },
             GlassesAction("MOCK: ENABLE KIT") { enableMock() },
             GlassesAction("MOCK: PAIR RAY-BAN META") { pairMockGlasses() },
@@ -266,5 +331,7 @@ class MetaGlassesManager(
 
     private companion object {
         const val TAG = "MetaGlassesManager"
+        const val REGISTRATION_MILLIS = 3_000L
+        const val SESSION_MILLIS = 10_000L
     }
 }

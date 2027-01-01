@@ -43,12 +43,9 @@
         <meta-data
             android:name="com.meta.wearable.mwdat.CLIENT_TOKEN"
             android:value="${mwdat_client_token}" />
-        <!-- Privacy: opt out of Meta analytics and SDK crash reporting (ADR-015). -->
+        <!-- Privacy: opt out of Meta analytics and, since toolkit 1.1.0, crash reporting with it (ADR-015). -->
         <meta-data
             android:name="com.meta.wearable.mwdat.ANALYTICS_OPT_OUT"
-            android:value="true" />
-        <meta-data
-            android:name="com.meta.wearable.mwdat.CRASH_REPORTING_OPT_OUT"
             android:value="true" />
 
         <!-- Milestone 11: keeps capture alive when the app is not in front. Started only from a

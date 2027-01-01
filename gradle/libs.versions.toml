@@ -26,7 +26,7 @@ flyway = "13.5.0"
 testcontainers = "2.0.5"
 logback = "1.6.3"
 # Meta Wearables Device Access Toolkit (GitHub Packages; needs a read:packages token — see README)
-mwdat = "0.9.0"
+mwdat = "1.2.0"
 
 # Android SDK levels
 compileSdk = "37"
@@ -87,6 +87,7 @@ logback-classic = { group = "ch.qos.logback", name = "logback-classic", version.
 kotlin-serialization-gradlePlugin = { group = "org.jetbrains.kotlin", name = "kotlin-serialization", version.ref = "kotlin" }
 
 mwdat-core = { group = "com.meta.wearable", name = "mwdat-core", version.ref = "mwdat" }
+mwdat-camera = { group = "com.meta.wearable", name = "mwdat-camera", version.ref = "mwdat" }
 mwdat-mockdevice = { group = "com.meta.wearable", name = "mwdat-mockdevice", version.ref = "mwdat" }
 
 # Gradle plugins, declared as classpath artifacts in the root build.gradle.kts (see comment there).

@@ -79,7 +79,7 @@ class OpenRouterVisionProvider(
                 VisionMessage(
                     role = "user",
                     content = listOf(
-                        VisionContentPart(VisionContentPart.TEXT, text = question),
+                        VisionContentPart(VisionContentPart.TEXT, text = "The user, who is wearing the camera, asked: $question"),
                         VisionContentPart(
                             VisionContentPart.IMAGE_URL,
                             imageUrl = VisionImageUrl(dataUrl(image, mimeType)),
@@ -145,7 +145,7 @@ class OpenRouterVisionProvider(
 
         val SYSTEM_PROMPT: String = buildString {
             appendLine("You are Operator's eyes. You describe what is in front of the user, briefly.")
-            appendLine("Two or three sentences. No preamble.")
+            appendLine("Answer the question first. One or two short sentences, spoken aloud: no preamble, lists or symbols.")
             appendLine()
             append(VisionConstraints.promptBlock())
         }
