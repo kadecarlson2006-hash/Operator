@@ -1,0 +1,82 @@
+# Scripted exchanges (R-46). What should happen, not what should be said.
+#
+# area | phone | computer | lines
+#
+# Lines are separated by " / " and said two seconds after the one before, or after the answer to it.
+# "(20s)" before a line waits that long instead, and "(quick)" half a second. Only the last line is judged.
+#
+# phone:    SILENT nothing happens; CHIME it is listening; PHONE the phone answers by itself;
+#           CAMERA it looks; STOP it drops the matter; ASK the computer is asked.
+# computer: what the computer does when asked. MODEL answers from what it knows; SEARCH searches the web;
+#           WEATHER uses the official forecast; TOWN asks which town; MEMORY stores, reads or deletes;
+#           NAME asks for Operator's name first; SILENT it was not for Operator.
+#           "-" when it is never asked. Home is Salina, Kansas.
+question | ASK | MODEL | Operator, what's the capital of Australia?
+question | ASK | MODEL | Hey Operator, how many feet are in a mile
+question | ASK | MODEL | Hey Operator. / How far away is the moon?
+question | CHIME | - | Hey Operator.
+question | ASK | MODEL | Hey Operator. / (6s) what's twelve times nine
+question | SILENT | - | Hey Operator. / (20s) we should get going
+question | ASK | MODEL | How do you spell necessary, Operator?
+question | ASK | MODEL | Okay Operator, who wrote Moby Dick?
+question | ASK | MODEL | Operator, translate good morning into Spanish
+question | ASK | MODEL | Operator, explain how a jet engine works
+follow-up | ASK | MODEL | Operator, who wrote Moby Dick? / when was he born?
+follow-up | ASK | WEATHER | Operator, what's the weather in Salina today? / what about tomorrow?
+follow-up | ASK | WEATHER | Operator, what's the weather in Salina today? / and in Denver?
+follow-up | ASK | WEATHER | Operator, what's the weather in Salina today? / (60s) Operator, and tomorrow?
+follow-up | ASK | MODEL | Operator, explain how a jet engine works / tell me more
+follow-up | SILENT | - | Operator, who wrote Moby Dick? / (20s) when was he born?
+follow-up | SILENT | - | Operator, who wrote Moby Dick? / pass the salt please
+follow-up | ASK | SEARCH | Operator, who won the Chiefs game last night? / what was the score?
+follow-up | ASK | MODEL | Operator, what is / (quick) the tallest mountain in Africa?
+follow-up | STOP | - | Operator, who wrote Moby Dick? / never mind
+follow-up | STOP | - | Operator, who wrote Moby Dick? / thank you
+current | ASK | SEARCH | Operator, did you see the rams aaron donald isn't traveling to AUS with the rest of the team
+current | ASK | SEARCH | Operator, who do the Chiefs play next?
+current | ASK | SEARCH | Operator, what's the price of gas right now?
+current | ASK | SEARCH | Operator, what's in the news today?
+current | ASK | SEARCH | Operator, is Costco open today?
+current | ASK | SEARCH | Operator, how is Apple stock doing today?
+weather | ASK | WEATHER | Operator, what's the weather in Salina today?
+weather | ASK | WEATHER | Operator, will it rain tonight?
+weather | ASK | WEATHER | Operator, do I need a jacket tomorrow?
+weather | ASK | WEATHER | Operator, is there a tornado warning?
+weather | ASK | SEARCH | Operator, what's the weather in Paris?
+memory | ASK | MEMORY | Operator, remember that the garage code is 4417
+memory | ASK | MEMORY | Operator, remember that the garage code is 4417 / Operator, what do you know about me?
+memory | ASK | MEMORY | Operator, remember that Dana prefers email / Operator, forget that
+memory | ASK | MEMORY | Operator, remember that Dana prefers email / Operator, what's twelve times nine / Operator, forget about Dana / Operator, yes
+memory | ASK | NAME | Operator, who wrote Moby Dick? / remember that Dave owes me fifty bucks
+memory | ASK | NAME | Operator, who wrote Moby Dick? / what do you know about me?
+memory | SILENT | - | Remember that time we got lost?
+memory | ASK | MODEL | Operator, do you remember the Alamo?
+phone | PHONE | - | Operator, what time is it?
+phone | PHONE | - | Operator, what's the date today?
+phone | PHONE | - | Operator, set a timer for ten minutes
+phone | PHONE | - | Operator, remind me at five to call Dana
+phone | PHONE | - | Operator, remind me to call Dana / at five
+phone | PHONE | - | Operator, set a timer for ten minutes / how long is left?
+phone | STOP | - | Operator, set a timer for ten minutes / never mind
+phone | PHONE | - | Operator, what's next on my calendar?
+phone | PHONE | - | Operator, what's on my calendar today? / and tomorrow?
+phone | PHONE | - | Operator, be quiet for an hour
+phone | ASK | MODEL | Operator, what time is it in Tokyo?
+camera | CAMERA | - | Operator, what am I looking at?
+camera | CAMERA | - | Operator, what does this sign say?
+camera | CAMERA | - | Operator, who is that?
+room | SILENT | - | So I told him the deadline is Thursday.
+room | SILENT | - | What time is it?
+room | SILENT | - | What's the weather tomorrow?
+room | SILENT | - | Did you see the game last night?
+room | SILENT | - | The operator at the plant called again.
+room | SILENT | - | He's a heavy equipment operator.
+room | SILENT | - | I don't know, what do you think?
+room | SILENT | - | Take a look at this.
+room | SILENT | - | Operator, who wrote Moby Dick? / oh that's interesting
+room | SILENT | - | Operator, who wrote Moby Dick? / I read that in school.
+room | SILENT | - | Operator, remind me to call Dana / lovely day
+misheard | ASK | MODEL | operator whats the capital of australia
+misheard | ASK | MODEL | Uh, operator, um, how many ounces in a pound
+misheard | ASK | MODEL | Hey, operator! What's a good name for a dog?
+misheard | ASK | WEATHER | operator whats the whether in salina today

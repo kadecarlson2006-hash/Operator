@@ -89,6 +89,9 @@ data class DecideResponse(
  * This does not speak. Turning a decision into audio is the caller's job, which keeps the
  * judgement testable on its own and lets the phone decide how to deliver it.
  */
+/** How transcription sometimes spells it. Nothing else is ever "the whether". */
+private val THE_WHETHER = Regex("""(?<=\bthe )whether\b""", RegexOption.IGNORE_CASE)
+
 fun Route.decisionRoutes(
     engine: ResponseDecisionEngine,
     usage: UsageTracker,
@@ -128,7 +131,7 @@ fun Route.decisionRoutes(
             .takeLast(MAX_TRANSCRIPT_LINES)
             .map { it.take(MAX_TRANSCRIPT_LINE_CHARS) }
 
-        var question = body.question?.trim()?.take(MAX_TRANSCRIPT_LINE_CHARS)?.takeIf { it.isNotEmpty() }
+        var question = body.question?.trim()?.take(MAX_TRANSCRIPT_LINE_CHARS)?.takeIf { it.isNotEmpty() }?.replace(THE_WHETHER, "weather")
 
         // The same rule as the answer route (ADR-024): an explicit "remember that" is stored as
         // said, with no model call. Spoken requests arrive here, so without this the one way people
