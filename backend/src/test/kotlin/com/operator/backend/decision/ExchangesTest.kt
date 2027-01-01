@@ -83,13 +83,14 @@ class ExchangesTest {
 
     @Test
     fun `every scripted exchange is answered from where it should be`() {
+        assertEquals(Exchange.counted(), Exchange.all().size, "none may be lost unseen")
         val all = Exchange.all().filter { it.phone == "ASK" }
         val played = all.map { play(it) }
         System.getenv("OPERATOR_GOT")?.let { File(it, "computer.txt").writeText(played.joinToString("\n") { (got, _, left) -> "$got | $left" }) }
         val wrong = all.zip(played).mapNotNull { (e, result) ->
             val (got, said, left) = result
             val question = WakeWord.stripAddress(e.lines.last().second, WakeWord.DEFAULT_NAME)
-            val limit = if (AsksForMore.judge(question)) AsksForMore.SENTENCES_WHEN_ASKED else AsksForMore.SENTENCES
+            val limit = if (AsksForMore.judge(question)) 6 else 2
             when {
                 got != e.computer -> "${e.script}: wanted ${e.computer}, got $got ($said)"
                 left != e.onComputer -> "${e.script}: wanted ${e.onComputer}, got $left"
@@ -182,9 +183,14 @@ internal class Exchange(val area: String, val phone: String, val computer: Strin
     }
 
     companion object {
+        private fun file(): File =
+            generateSequence(File(System.getenv("OPERATOR_REPO") ?: ".").absoluteFile) { it.parentFile }.map { File(it, "docs/eval/exchanges.txt") }.first { it.isFile }
+
+        /** How many the file says there are. */
+        fun counted(): Int = file().readLines().first { it.startsWith("# count: ") }.removePrefix("# count: ").toInt()
+
         fun all(): List<Exchange> {
-            val folder = generateSequence(File(System.getenv("OPERATOR_REPO") ?: ".").absoluteFile) { it.parentFile }.map { File(it, "docs/eval/exchanges.txt") }.first { it.isFile }
-            return folder.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.map { l -> l.split(" | ", limit = 5).map(String::trim).let { Exchange(it[0], it[1], it[2], it[3], it[4]) } }
+            return file().readLines().filter { it.isNotBlank() && !it.startsWith("#") }.map { l -> l.split(" | ", limit = 5).map(String::trim).let { Exchange(it[0], it[1], it[2], it[3], it[4]) } }
         }
     }
 }

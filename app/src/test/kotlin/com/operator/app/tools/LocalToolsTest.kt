@@ -262,7 +262,7 @@ class LocalToolsTest {
     @Test
     fun `however it is taken back`() = runTest {
         val r = reminders(); val t = tools(r)
-        listOf("no, cancel it", "scratch that", "undo", "no").forEach {
+        listOf("no, cancel it", "scratch that", "undo").forEach {
             t.answer("remind me at five to call Dana")
             assertEquals(it, "Cancelled the reminder for 5:00 PM: call Dana.", t.answer(it))
         }
@@ -386,6 +386,26 @@ class LocalToolsTest {
         ).forEach { (asked, said) -> assertEquals(asked, PhoneAnswer(said, private = true), t.respond(asked)) }
         assertEquals("I can only read your calendar, not change it.", t.answer("move my dentist appointment"))
         assertTrue("one day at a time" in t.answer("how does my week look")!!)
+    }
+
+    @Test
+    fun `no answers the last thing said, and what is ringing is stopped before anything is cancelled`() = runTest {
+        val kept = reminders(); var ringing = false; var said: String? = null
+        val t = LocalTools(kept, clock = { start + currentTime }, stopRinging = { ringing.also { ringing = false } }, lastSaid = { said })
+        for (word in listOf("cancel it", "no", "undo", "scratch that", "turn it off")) {
+            said = t.answer("remind me at five to call Dana"); ringing = true
+            assertEquals(word, "Stopped.", t.answer(word))
+            assertEquals(word, 1, kept.all().size)
+        }
+        said = "Do you want the extended forecast?"
+        listOf("no", "wrong", "that's wrong").forEach { assertNull(it, t.answer(it)) }
+        assertEquals(1, kept.all().size)
+        said = t.answer("remind me at six to call Dana")
+        assertTrue(t.answer("no")!!.startsWith("Cancelled"))
+        t.answer("set an alarm"); ringing = true
+        assertNull("somebody else is up", t.answer("I'm up", named = false)); assertTrue(ringing)
+        assertEquals("Stopped.", t.answer("I'm up"))
+        assertTrue("the alarm asked about is still wanted", t.answer("at seven")!!.startsWith("Alarm set"))
     }
 
     @Test

@@ -2,6 +2,8 @@
 #
 # area | phone | computer | state | lines
 #
+# count: 166
+#
 # Lines are separated by " / " and said two seconds after the one before, or after the answer to it.
 # "(20s)" before a line waits that long instead, and "(quick)" half a second. Only the last line is judged.
 #
@@ -169,3 +171,18 @@ memory | ASK | MEMORY | sent=forget that; context=2; told=Forgotten. | Operator,
 memory | ASK | MEMORY | sent=remember that the gate code is; told=Tell me the whole thing, like: remember the gate sticks when it rains. | Operator, remember that the gate code is
 talk | ASK | MODEL | sent=Can you tell me about Michael?; no name; context=2 | Operator, how do vaccines work? / Can you tell me about Michael?
 phone | PHONE | - | says=Changed. I'll remind you at 6:00 PM: call Dana.; set=reminder Thu 6:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / Operator, what time is it? / Operator, make it six
+phone | ASK | MODEL | sent=no; context=4; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, no
+phone | ASK | MODEL | sent=no; context=4; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / what time is it? / Operator, no
+phone | ASK | MODEL | sent=that's wrong; context=4; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, that's wrong
+phone | PHONE | - | says=Cancelled the reminder for 5:00 PM: call Dana. | Operator, remind me at five to call Dana / Operator, no
+phone | PHONE | - | says=Cancelled the reminder for 5:00 PM: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, no, cancel it
+phone | PHONE | - | says=Changed. I'll remind you at 6:00 PM: call Dana.; set=reminder Thu 6:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / Operator, no. Make it six.
+phone | NAME | - | says=Say my name with that.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / I meant six
+phone | SILENT | - | set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / no, make it six / make it seven
+room | SILENT | - | - | Operator, who wrote Moby Dick? / please make it stop
+room | SILENT | - | - | Operator, who wrote Moby Dick? / cancel the reminder email
+room | SILENT | - | - | Operator, who wrote Moby Dick? / No. Make it two.
+room | SILENT | - | - | Operator, who wrote Moby Dick? / wake me when dinner's ready
+room | SILENT | - | - | Operator, who wrote Moby Dick? / snooze button is broken
+room | SILENT | - | set=timer Thu 2:20 PM Your timer for 10 minutes is done. | Operator, set a timer for ten minutes / make it a double
+follow-up | ASK | MODEL | sent=when was he born?; no name; context=2 | Operator, who wrote Moby Dick? / make it two / when was he born?

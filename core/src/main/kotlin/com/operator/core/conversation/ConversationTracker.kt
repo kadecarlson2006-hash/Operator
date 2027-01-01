@@ -188,6 +188,17 @@ class ConversationTracker(
     @Synchronized
     fun expectReply() { awaitingReply = true }
 
+    private var windowBefore = Long.MIN_VALUE
+
+    /** The last question turned out to be somebody else talking. The user may still go on without the name. */
+    @Synchronized
+    fun wasNotForUs() {
+        if (openUnnamed && openQuestion != null && followUpUntil == Long.MIN_VALUE) {
+            followUpUntil = windowBefore
+            openQuestion = null
+        }
+    }
+
     private var keptUntil = Long.MIN_VALUE
 
     /** Something was just remembered for the user, so "forget it" is about that and not the end of a conversation. */
@@ -218,6 +229,7 @@ class ConversationTracker(
         if (isDismissal(text)) return dismiss(text, named = !unnamed && !byEar)
         attentionUntil = Long.MIN_VALUE
         invitedAt = Long.MIN_VALUE
+        windowBefore = followUpUntil
         followUpUntil = Long.MIN_VALUE
         val reply = awaitingReply && words(text).size <= REPLY_WORDS
         awaitingReply = false
@@ -300,7 +312,10 @@ class ConversationTracker(
             WORD.findAll(text.lowercase().replace('’', '\'')).drop(1).take(MANGLED_WORDS).firstOrNull { it.value in REQUEST_OPENERS }?.let { text.substring(it.range.first) }
 
         /** "No, make it six", "cancel my timer": asks for something, without opening as most requests do. */
-        private val TO_THE_PHONE = Regex("""^\W*(?:(?:no|actually|wait|sorry|oops|and|please)\W+)*(?:make (?:it|that)\b|change (?:it|that) to\b|snooze\b|wake me\b|(?:cancel|delete|stop) (?:my|the|all|that)\b.*\b(?:timer|alarm|reminder)s?\b)""")
+        private val TO_THE_PHONE = Regex("""^\W*(?:(?:no|actually|wait|sorry|oops|and|please)\W+)*(?:make (?:it|that)\b|change (?:it|that) to\b|i (?:meant|said)\b|snooze\b|wake me\b|(?:cancel|delete|stop) (?:my|the|all|that)\b.*\b(?:timer|alarm|reminder)s?\b)""")
+
+        /** Nothing in it is a question or a request, so if the phone has nothing to do with it, it was not for Operator. */
+        fun onlyForThePhone(text: String): Boolean = TO_THE_PHONE.containsMatchIn(text.lowercase().replace('’', '\'')) && !soundsLikeARequest(text) && !movesOn(text)
 
         private val WORD = Regex("[\\p{L}\\p{N}']+")
         private fun words(text: String) = WORD.findAll(text.lowercase()).map { it.value }.toList()

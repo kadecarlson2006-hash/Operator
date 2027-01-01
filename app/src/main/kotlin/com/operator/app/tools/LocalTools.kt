@@ -30,6 +30,8 @@ class LocalTools(
     private val canRing: () -> Boolean = { true },
     /** Silences the alarm going off now. False when none is. */
     private val stopRinging: () -> Boolean = { false },
+    /** The last thing Operator said, whoever worked it out. A bare "no" answers that and nothing earlier. */
+    private val lastSaid: () -> String? = { null },
 ) {
     private var calendarUntil = 0L
 
@@ -49,6 +51,8 @@ class LocalTools(
     /** Made by the question a moment ago, which may turn out not to have been finished. */
     private var latest: Reminder? = null
     private var latestAt = 0L
+    /** What was said when it was made. */
+    private var latestSaid: String? = null
 
     /** Whether it has been explained that an answer needs the name too. Once is enough; after that it only sounds like a scolding. */
     private var toldToStartWithName = false
@@ -82,7 +86,8 @@ class LocalTools(
             calendarUntil = clock() + OPEN_MILLIS
             return read(about, calendar)
         }
-        return answerPlainly(question, continues, named)?.let { PhoneAnswer(it) }
+        val was = latest
+        return answerPlainly(question, continues, named)?.let { if (latest !== was) latestSaid = it; PhoneAnswer(it) }
     }
 
     /** [respond], for the words alone. */
@@ -95,8 +100,10 @@ class LocalTools(
         // Somebody else talking does not answer for the user, nor end the wait for their answer.
         if (named) open = null
         val q = question.lowercase().replace('’', '\'').trim { !it.isLetterOrDigit() }
-        if (named && RINGING.matches(q) && stopRinging()) return "Stopped."
-        if (named && (FORGET_THAT.matches(q) || asked == null && NO.matches(q))) {
+        // What is ringing comes first, whatever word is used for stopping it. What was being asked about can wait.
+        if (named && (RINGING.matches(q) || FORGET_THAT.matches(q) || NO.matches(q)) && stopRinging()) { open = asked; return "Stopped." }
+        // "Cancel it" says what it wants. "No" may be the answer to anything said since.
+        if (named && (FORGET_THAT.matches(q) || asked == null && NO.matches(q) && latestSaid != null && lastSaid() == latestSaid)) {
             val last = latest?.takeIf { clock() - latestAt <= FORGET_MILLIS }
             latest = null
             return if (last != null && reminders.remove(last)) cancelled(last) else null
@@ -107,7 +114,9 @@ class LocalTools(
             return if (named) correct(last, m.groupValues[1]) else WITH_NAME
         }
         SNOOZE.matchEntire(q)?.let { m ->
-            if (!named) return NAME_FIRST
+            val length = m.groupValues[1]
+            // "Snooze button is broken."
+            if (!named) return NAME_FIRST.takeIf { length.isEmpty() || TIMELY.containsMatchIn(length) }
             // It would be silenced for good, and called put off.
             if (!canRing()) return CANNOT_RING
             m.groupValues[1].takeIf { it.startsWith("until ") || it.startsWith("till ") }?.let { LocalRequests.time(it.substringAfter(' '), now(), alarm = true) }?.let { at ->
@@ -115,13 +124,13 @@ class LocalTools(
                 set(at, null, null, alarm = true)
                 return "Okay. Again at ${clockTime(at)}.".replace("at tomorrow", "tomorrow")
             }
-            val length = m.groupValues[1].let { if (it.isEmpty()) SNOOZE_MILLIS else LocalRequests.length(it, now()) ?: SNOOZE_MILLIS }
+            val millis = if (length.isEmpty()) SNOOZE_MILLIS else LocalRequests.length(length, now()) ?: SNOOZE_MILLIS
             if (!stopRinging()) return "Nothing is ringing."
-            set(clock() + length, null, null, alarm = true)
-            return "Okay. Again in ${LocalRequests.sayLength(length)}."
+            set(clock() + millis, null, null, alarm = true)
+            return "Okay. Again in ${LocalRequests.sayLength(millis)}."
         }
         val request = LocalRequests.parse(question, now())
-        if (!named && request != null && !request.harmless) return NAME_FIRST
+        if (!named && request != null && !request.harmless) return NAME_FIRST.takeUnless { request is LocalRequest.NeedsTime && WAKE_ME.containsMatchIn(q) }
         val before = latest?.takeIf { continues && named && clock() - latestAt <= UNDO_MILLIS }
         val was = latest
         if (named) latest = null
@@ -401,16 +410,18 @@ class LocalTools(
         const val TOGETHER = "I didn't catch my name. Say it again with the request, or tap and then ask."
         const val WITH_NAME = "Say my name with that."
         const val STILL_SET = "That's still set. To cancel it, say my name first."
-        private val FORGET_THAT = Regex("""(?:(?:no|wait|actually|please),? )*(?:(?:forget|delete|erase|cancel|undo|scratch|remove) (?:that|this|it|(?:the|that) last one)|undo)(?: please)?""")
+        private val FORGET_THAT = Regex("""(?:(?:no|wait|actually|please)[,.!]* )*(?:(?:forget|delete|erase|cancel|undo|scratch|remove) (?:that|this|it|(?:the|that) last one)|undo)(?: please)?""")
         /** Said to an alarm going off. */
         private val RINGING = Regex("""(?:(?:okay|ok|please|yes|alright),? )*(?:turn (?:it|that) off|shut (?:it|that) off|i'm (?:up|awake)|i am (?:up|awake)|stop ringing)(?: now| please)?""")
         private val TIMELY = Regex("""\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|half|quarter|noon|midnight|hours?|minutes?|morning|afternoon|evening|tonight|tomorrow)\b""")
         private const val CHANGED = "Changed. "
+        /** "Wake me when dinner's ready" is asked of somebody in the house. */
+        private val WAKE_ME = Regex("""\bwake me\b""")
         private val NO = Regex("""(?:no|nope|wrong|that's wrong)""")
         private const val FORGET_MILLIS = 60_000L
         private const val WHEN = "When should I remind you?"
         private const val LEFT_AS_IT_WAS = "I've left that set as it was."
-        private val CORRECTION = Regex("""(?:(?:no|actually|wait|sorry|oops),? )*(?:make (?:it|that)|change (?:it|that) to|i (?:meant|said)) (.+)""")
+        private val CORRECTION = Regex("""(?:(?:no|actually|wait|sorry|oops)[,.!]* )*(?:make (?:it|that)|change (?:it|that) to|i (?:meant|said)) (.+)""")
         private val SNOOZE = Regex("""(?:please )?(?:snooze(?: it| that| the alarm)?)(?: for)?(?: (.+))?""")
         /** "Make it six", which is about what the phone has just set, and if it has set nothing is not for Operator. */
         fun corrects(said: String): Boolean = CORRECTION.matches(said.lowercase().replace('’', '\'').trim { !it.isLetterOrDigit() })

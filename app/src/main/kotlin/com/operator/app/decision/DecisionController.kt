@@ -110,6 +110,8 @@ class DecisionController(
     /** Answers a question about what is in view. Null from it means the question is not one. */
     private val look: suspend (question: String, mode: OperatorMode, muted: Boolean, continues: Boolean) -> DecideResponse? = { _, _, _, _ -> null },
     /** The question is no longer wanted, so neither is a picture being taken for it. */
+    /** What was taken for a question was somebody else talking. */
+    private val onNotMeant: () -> Unit = {},
     private val onDropped: () -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -137,6 +139,7 @@ class DecisionController(
     /** What was said to and about memory lately, by the user and back to them. */
     private val forUser = ArrayDeque<String>()
     private var nudgedAt = Long.MIN_VALUE / 2
+    private var nudgedWithAt = Long.MIN_VALUE / 2
 
     /** The reason code of the last thing Operator said that wants an answer. */
     private var wantsAnswer: String? = null
@@ -267,7 +270,12 @@ class DecisionController(
 
     /** "Say my name first" is said once. The room saying more of the same is not told again each time. */
     private fun nudge(decision: DecideResponse, byEar: Boolean): DecideResponse {
-        if (decision.response == LocalTools.WITH_NAME) nudgedAt = clock()
+        if (decision.response == LocalTools.WITH_NAME) {
+            val now = clock()
+            if (now - nudgedWithAt < NUDGE_MILLIS) return DecideResponse(reasonCode = NOT_A_REPLY)
+            nudgedWithAt = now
+            nudgedAt = now
+        }
         if (decision.response != LocalTools.NAME_FIRST) return decision
         // They may well have said it, and it was not written down. Then it is said every time, and how to get past it.
         if (byEar) return decision.copy(reasonCode = ON_PHONE, response = LocalTools.TOGETHER)
@@ -282,7 +290,7 @@ class DecisionController(
 
     /** "When should I remind you?" followed by somebody else's remark, or a remark after what only sounded like the name. */
     private fun notMeant(asked: Asked): DecideResponse? =
-        DecideResponse(reasonCode = NOT_A_REPLY).takeIf { !asked.named && (asked.byEar && !ConversationTracker.soundsLikeARequest(asked.question) || asked.replyTo == ON_PHONE && !ConversationTracker.soundsLikeARequest(asked.question) || LocalTools.corrects(asked.question)) }
+        DecideResponse(reasonCode = NOT_A_REPLY).takeIf { !asked.named && (asked.byEar && !ConversationTracker.soundsLikeARequest(asked.question) || asked.replyTo == ON_PHONE && !ConversationTracker.soundsLikeARequest(asked.question) || LocalTools.corrects(asked.question) || ConversationTracker.onlyForThePhone(asked.question)) }?.also { onNotMeant() }
 
     /**
      * Turns a silent reply to a direct question into an admission. Silence is Operator's default

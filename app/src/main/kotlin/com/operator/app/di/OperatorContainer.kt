@@ -467,7 +467,7 @@ class OperatorContainer(app: Application) {
         if (text == DecisionController.STILL_LOOKING) return cues.sayNow(text)
         conversation.onAnswering()
         firstWord(ResponseTimes.Kind.PHONE)
-        return cues.sayNow(text).also { phoneVoice.drop(text); if (it && text != LocalTools.NAME_FIRST && text != LocalTools.TOGETHER && text != DROPPED_BY_CALL) conversation.onOperatorFinished(System.currentTimeMillis()) }
+        return cues.sayNow(text).also { phoneVoice.drop(text); if (it) lastSpoken = text; if (it && text != LocalTools.NAME_FIRST && text != LocalTools.TOGETHER && text != DROPPED_BY_CALL) conversation.onOperatorFinished(System.currentTimeMillis()) }
     }
 
     /** Until whoever is talking stops, and what they said has come back as words. */
@@ -500,7 +500,11 @@ class OperatorContainer(app: Application) {
         onCalendarWanted = { calendarPermission.want() },
         canRing = reminderNotifier::canRing,
         stopRinging = ::stopRinging,
+        lastSaid = { lastSpoken },
     )
+
+    /** The words of the last thing said in either voice. */
+    @Volatile private var lastSpoken: String? = null
 
     private val responseTimes = ResponseTimes()
 
@@ -516,7 +520,7 @@ class OperatorContainer(app: Application) {
         backend = backendClient,
         transcript = transcript,
         scope = appScope,
-        speak = { text -> glassesAudio.speak(text).also { if (it) conversation.onAnswering() } },
+        speak = { text -> glassesAudio.speak(text).also { if (it) { lastSpoken = text; conversation.onAnswering() } } },
         stateSupplier = { stateManager.current.let { Triple(it.mode, it.wit, silencedForLong()) } },
         awaitSpeechFree = ::speechFree,
         audible = ::heard,
@@ -529,6 +533,7 @@ class OperatorContainer(app: Application) {
         awaitQuiet = ::quiet,
         look = looker::answer,
         onDropped = looker::stop,
+        onNotMeant = conversation::wasNotForUs,
     )
 
     /**

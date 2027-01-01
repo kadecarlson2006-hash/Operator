@@ -13,6 +13,18 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## Round 18
+
+- **F-350 (blocker):** (1) whatever is ringing is stopped first by any named cancelling word ("cancel it", "no", "undo", "scratch that"), nothing else is touched, and an open question stays open. (2) A bare "no",
+  "wrong" or "that's wrong" cancels only when the last thing said in either voice is the very confirmation of that reminder; otherwise it goes on to the computer, as the answer to whatever was said. "No, cancel
+  it", "cancel it", "undo" and "scratch that" keep the minute. Exchanges for the sequences the suite can play, and a unit test with an alarm ringing and a bystander's "I'm up". Your last case (a deletion asked
+  first, then a reminder, then "no") still cancels the reminder: its confirmation was the last thing said.
+- **F-340:** an un-named line of that pattern which the phone has nothing to do with is dropped and never sent, and the follow-up window stays open for the user. The nudge needs a time or length, or "snooze" alone;
+  "wake me when dinner's ready" draws none; "say my name with that" is said once a minute. Any punctuation after "no". "I meant six" without the name is told to use it. Ten exchanges.
+- **F-190, so far:** the file states how many exchanges there are and both halves check it; the limits are written as 6 and 2 in the test. Next: what the engine received, the forecast's town and day, the phone's
+  fake computer returning codes, and a clock in both halves.
+- **Noted, not done yet:** F-250 (a request carried out during the 700 ms, and the rest of your round 18 list).
+
 ## F-213, F-232, F-240 and F-241: what was left
 
 - **F-213:** a question that ends in nothing said ends its measurement (read: the wiring is in the container). "Do you remember the Alamo?" no longer gets the memory wording. A test holds the phone's limit above

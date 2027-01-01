@@ -38,7 +38,7 @@ class ExchangesTest {
     @Test
     fun `every scripted exchange goes where it should`() {
         val all = Exchange.all()
-        assertTrue("${all.size}", all.size >= 100)
+        assertEquals("none may be lost unseen", Exchange.counted(), all.size)
         val got = all.map { e -> var got = ""; runTest { got = play(e) }; got }
         // For writing the expectations of new ones down, which are then to be read and not only copied.
         System.getenv("OPERATOR_GOT")?.let { File(it, "phone.txt").writeText(got.joinToString("\n")) }
@@ -56,6 +56,7 @@ class ExchangesTest {
         var sent: String? = null
         var says: String? = null
         var photos = 0
+        var lastSpoken: String? = null
         val backend = object : OperatorBackend {
             override val configured = true
             override suspend fun ask(prompt: String, tier: String?, sessionId: String?, mode: String?, wit: String?, transcript: List<String>): AskResponse = error("not asked")
@@ -82,15 +83,15 @@ class ExchangesTest {
             override val allowed = true
             override suspend fun between(fromMillis: Long, toMillis: Long) = emptyList<CalendarEvent>()
         }
-        val tools = LocalTools(reminders, clock = now, zone = { ZoneId.of("America/Chicago") }, quietFor = { true }, calendar = calendar)
+        val tools = LocalTools(reminders, clock = now, zone = { ZoneId.of("America/Chicago") }, quietFor = { true }, calendar = calendar, lastSaid = { lastSpoken })
         val glasses = object : GlassesProvider by NoGlassesProvider() { override suspend fun takePhoto(): PhotoResult { photos++; return PhotoResult.Taken(byteArrayOf(1)) } }
         val looker = Looker(glasses, backend, this)
         fun finished() { conversation.onAnswering(); conversation.onOperatorFinished(now()) }
         val decision = DecisionController(
-            backend, transcript, this, speak = { if (it != ANSWER) says = it; finished(); true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) },
+            backend, transcript, this, speak = { lastSpoken = it; if (it != ANSWER) says = it; finished(); true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) },
             onAsked = conversation::expectReply, onKept = { conversation.onKept(now()) }, cues = cues, changes = tools::changes,
             onPhone = { q, more, named -> tools.respond(q, more, named)?.also { did = if (it.text == LocalTools.NAME_FIRST || it.text == LocalTools.WITH_NAME) "NAME" else "PHONE" } },
-            look = { q, mode, muted, more -> looker.answer(q, mode, muted, more)?.also { did = if (photos > 0) "CAMERA" else "PHONE" } }, onDropped = looker::stop,
+            look = { q, mode, muted, more -> looker.answer(q, mode, muted, more)?.also { did = if (photos > 0) "CAMERA" else "PHONE" } }, onDropped = looker::stop, onNotMeant = conversation::wasNotForUs,
         )
         val decider = AmbientDecider(transcript, this, { decision.request(it) }, { true }, conversation = conversation, ask = { decision.ask(it) }, onAddressed = { turn ->
             when (turn) {
@@ -123,6 +124,8 @@ class ExchangesTest {
         decider.attend(false)
         reminders.all().forEach { reminders.remove(it) }
         runCurrent()
+        // It was told a moment ago, and is not told again.
+        if (did == "NAME" && says == null) did = "SILENT"
         return "$did | ${state.joinToString("; ").ifEmpty { "-" }}"
     }
 }
@@ -144,9 +147,14 @@ internal class Exchange(val area: String, val phone: String, val computer: Strin
     }
 
     companion object {
+        private fun file(): File =
+            generateSequence(File(System.getenv("OPERATOR_REPO") ?: ".").absoluteFile) { it.parentFile }.map { File(it, "docs/eval/exchanges.txt") }.first { it.isFile }
+
+        /** How many the file says there are. */
+        fun counted(): Int = file().readLines().first { it.startsWith("# count: ") }.removePrefix("# count: ").toInt()
+
         fun all(): List<Exchange> {
-            val folder = generateSequence(File(System.getenv("OPERATOR_REPO") ?: ".").absoluteFile) { it.parentFile }.map { File(it, "docs/eval/exchanges.txt") }.first { it.isFile }
-            return folder.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.map { l -> l.split(" | ", limit = 5).map(String::trim).let { Exchange(it[0], it[1], it[2], it[3], it[4]) } }
+            return file().readLines().filter { it.isNotBlank() && !it.startsWith("#") }.map { l -> l.split(" | ", limit = 5).map(String::trim).let { Exchange(it[0], it[1], it[2], it[3], it[4]) } }
         }
     }
 }
