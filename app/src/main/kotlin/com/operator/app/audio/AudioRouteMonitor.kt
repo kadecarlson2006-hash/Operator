@@ -30,6 +30,8 @@ data class AudioRoutes(
     val supportsCommunicationDeviceApi: Boolean = false,
     /** Where Android would play an answer that is not sent to a headset by name, when it is not the phone itself. */
     val playsThrough: AudioRoute? = null,
+    /** Before Android 13 it cannot be asked, and then [playsThrough] being null says nothing. */
+    val knowsWhereItPlays: Boolean = true,
 ) {
     val bluetoothInputs: List<AudioRoute> get() = inputs.filter { it.isBluetooth }
     val bluetoothOutputs: List<AudioRoute> get() = outputs.filter { it.isBluetooth }
@@ -114,6 +116,7 @@ class AudioRouteMonitor(
             audioManager.getAudioDevicesForAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()).map(AudioRouteMapper::toRoute)
         } else emptyList()
         _routes.value = AudioRoutes(
+            knowsWhereItPlays = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
             playsThrough = media.firstOrNull { it.kind != AudioRouteKind.BUILTIN_SPEAKER && it.kind != AudioRouteKind.BUILTIN_EARPIECE && it.kind != AudioRouteKind.UNKNOWN },
             inputs = inputs,
             outputs = outputs,

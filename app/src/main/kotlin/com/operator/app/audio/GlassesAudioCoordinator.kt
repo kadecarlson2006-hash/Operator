@@ -81,6 +81,14 @@ class GlassesAudioCoordinator(
         speaking.cancel()
     }
 
+    /** [mute], for a moment: what has been heard is still on its way, and is not thrown away. */
+    @Synchronized
+    fun hold() {
+        resumeJob?.cancel()
+        listening.pause()
+        speaking.cancel()
+    }
+
     @Synchronized
     fun unmute() = openMicrophone()
 

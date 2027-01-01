@@ -59,6 +59,20 @@ class GlassesAudioCoordinatorTest {
     }
 
     @Test
+    fun `a moment without the glasses keeps what was heard, and a mute does not`() = runTest {
+        val listening = FakeListening()
+        val coordinator = GlassesAudioCoordinator(listening, FakeSpeaking(), this, { RouteSelection.Default }, { true })
+        coordinator.startListening()
+        coordinator.hold()
+        assertFalse(listening.listening)
+        assertEquals(1 to 0, listening.pauses to listening.stops)
+        coordinator.unmute()
+        assertTrue(listening.listening)
+        coordinator.mute()
+        assertEquals(1, listening.stops)
+    }
+
+    @Test
     fun `mute revokes pending microphone resume`() = runTest {
         val listening = FakeListening()
         val speaking = FakeSpeaking()

@@ -37,6 +37,8 @@ data class Now(
     val glasses: String? = null,
     /** Without glasses, what answers come out of when it is not the phone: earbuds, or a car. */
     val playsThrough: String? = null,
+    /** With nothing in [playsThrough], whether that means the phone's own speaker or only that it is not known. */
+    val outLoud: Boolean = true,
 ) {
     val face: Face
         get() = when {
@@ -80,7 +82,7 @@ data class Now(
             Face.LISTENING -> when {
                 settling -> "One moment…"
                 reach == Reach.LOOKING || reach == Reach.UNKNOWN -> "Looking for your computer…"
-                glasses == null -> playsThrough?.let { "Using the phone. Answers play through $it." } ?: "Using the phone. Answers are out loud."
+                glasses == null -> playsThrough?.let { "Using the phone. Answers play through $it." } ?: if (outLoud) "Using the phone. Answers are out loud." else "Using the phone."
                 else -> "Say “Hey Operator”"
             }
         }

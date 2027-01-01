@@ -152,6 +152,9 @@ class OperatorContainer(app: Application) {
     fun carryOnWithPhone() = wearing.carryOn()
 
     private fun silenced(): Boolean = stateManager.current.muted || calls.active.value || glassesAway.value
+
+    /** [silenced], and not only for the moment in which the glasses may be back. What is asked then is answered after it. */
+    private fun silencedForLong(): Boolean = silenced() && (stateManager.current.muted || calls.active.value || !pausing.holding.value)
     val bluetoothStatus = BluetoothStatusMonitor(app, bluetoothPermission, routeEventLog)
 
     private val communicationLink = CommunicationLink(app, audioRouteMonitor)
@@ -472,7 +475,7 @@ class OperatorContainer(app: Application) {
         withTimeoutOrNull(TALKER_WAIT_MILLIS) { listen.state.first { it.status != ListenStatus.CAPTURING && it.status != ListenStatus.TRANSCRIBING } }
     }
 
-    private suspend fun speechFree() { withTimeoutOrNull(SPEECH_WAIT_MILLIS) { speech.state.first { !it.busy }; cues.speaking.first { !it } } }
+    private suspend fun speechFree() { withTimeoutOrNull(SPEECH_WAIT_MILLIS) { pausing.holding.first { !it }; speech.state.first { !it.busy }; cues.speaking.first { !it } } }
 
     private val localTools: LocalTools = LocalTools(
         reminders,
@@ -498,7 +501,7 @@ class OperatorContainer(app: Application) {
         transcript = transcript,
         scope = appScope,
         speak = { text -> glassesAudio.speak(text).also { if (it) conversation.onAnswering() } },
-        stateSupplier = { stateManager.current.let { Triple(it.mode, it.wit, silenced()) } },
+        stateSupplier = { stateManager.current.let { Triple(it.mode, it.wit, silencedForLong()) } },
         awaitSpeechFree = ::speechFree,
         audible = speech::audible,
         onAsked = conversation::expectReply,
@@ -520,7 +523,7 @@ class OperatorContainer(app: Application) {
         scope = appScope,
         decide = { trigger -> surelyWorn() && decision.request(trigger = trigger) },
         // Asked again when the pause after a remark is over: Stop may have been pressed in it, and then there is nothing left to stop it with.
-        audioAllowed = { glassesAudio.session.value && !silenced() && stateManager.current.isProcessing },
+        audioAllowed = { glassesAudio.session.value && !silencedForLong() && stateManager.current.isProcessing },
         conversation = conversation,
         ask = { question -> if (isMute(question)) { stateManager.emergencyMute(); true } else decision.ask(question) },
         onAddressed = { turn ->
@@ -555,15 +558,23 @@ class OperatorContainer(app: Application) {
         else pausing.stop(onlyGlasses = glassesAway.value && !stateManager.current.muted && stateManager.current.isProcessing && !calls.active.value)
     }
 
-    private val pausing = Pausing(appScope, quiet = { loopback.cancel(); cues.stop(); glassesAudio.mute() }, forget = ::forgetExchange, resume = ::hearAgain)
+    private val pausing: Pausing = Pausing(
+        appScope,
+        quiet = { briefly -> loopback.cancel(); cues.stop(); if (briefly) glassesAudio.hold() else glassesAudio.mute() },
+        forget = { glassesAudio.mute(); forgetExchange() },
+        resume = ::hearAgain,
+        talking = ::talking,
+    )
 
-    private fun hearAgain() {
+    private fun hearAgain(cut: Boolean) {
         glassesAudio.unmute()
         val dropped = droppedByCall
         droppedByCall = false
         // Not before the glasses' link is up, or it is lost, or comes out of the phone.
         appScope.launch {
             delay(ROUTE_SETTLE_MILLIS)
+            // They heard half of it, and would wait for the rest.
+            if (cut && glassesAudio.session.value && !silenced()) cues.failed()
             reminders.check()?.join()
             if (dropped && glassesAudio.session.value) sayOnPhone(DROPPED_BY_CALL)
         }

@@ -5,6 +5,8 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -42,13 +44,23 @@ class GlassesAwayTest {
     @Test
     fun `the answer stops at once, and the conversation is kept if the glasses come straight back`() = runTest {
         val did = mutableListOf<String>()
-        val pausing = Pausing(backgroundScope, quiet = { did += "quiet" }, forget = { did += "forget" }, resume = { did += "resume" })
+        var talking = false
+        val pausing = Pausing(backgroundScope, quiet = { did += if (it) "hold" else "quiet" }, forget = { did += "forget" }, resume = { did += if (it) "resume, cut" else "resume" }, talking = { talking })
         pausing.stop(onlyGlasses = true)
+        assertTrue("an answer that lands now waits", pausing.holding.value)
         advanceTimeBy(600); pausing.go(); advanceTimeBy(5_000)
-        assertEquals(listOf("quiet", "resume"), did)
+        assertFalse(pausing.holding.value)
+        assertEquals(listOf("hold", "resume"), did)
+        did.clear()
+        talking = true
+        pausing.stop(onlyGlasses = true); talking = false
+        advanceTimeBy(100); pausing.stop(onlyGlasses = true); pausing.go()
+        pausing.stop(onlyGlasses = true); pausing.go()
+        assertEquals("said once that it was cut", listOf("hold", "hold", "resume, cut", "hold", "resume"), did)
         did.clear()
         pausing.stop(onlyGlasses = true); advanceTimeBy(701); runCurrent(); pausing.go()
-        assertEquals(listOf("quiet", "forget", "resume"), did)
+        assertEquals(listOf("hold", "forget", "resume"), did)
+        assertFalse(pausing.holding.value)
         did.clear()
         pausing.stop(onlyGlasses = false)
         assertEquals("mute forgets at once", listOf("quiet", "forget"), did)

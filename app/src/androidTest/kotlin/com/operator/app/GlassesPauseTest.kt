@@ -79,6 +79,16 @@ class GlassesPauseTest {
             Thread.sleep(1_500)
             assertTrue("kept over a short gap", container.transcript.entries().any { "Tulsa" in it.text })
 
+            // A question being answered when that happens still gets its answer.
+            val asked = decisions()
+            val spoken = computer.asked.count { it.first == "/tts/synthesize" }
+            app.runOnUiThread { container.transcript.add("Hey Operator, who painted the Mona Lisa?") }
+            wait(15_000) { decisions() > asked }
+            wear(false)
+            wait(2_000) { container.glassesAway.value }
+            wear(true)
+            wait(15_000) { computer.asked.count { it.first == "/tts/synthesize" } > spoken }
+
             wear(false)
             wait(2_000) { container.glassesAway.value }
             wait(5_000) { container.transcript.entries().isEmpty() }

@@ -124,7 +124,7 @@ internal fun SettingsContent(state: SettingsState, actions: SettingsActions, sti
         }
         section("Memory", state.memories.items?.size?.let { if (it == 0) "Nothing yet" else if (it == 1) "One thing" else "$it things" } ?: if (state.memories.error != null) "Can't be read now" else "Looking…") { Memories(state.memories, actions) }
         section("Connection", if (state.connection.reach == Reach.CONNECTED) "Connected" else "Not connected") {
-            Words(state.glasses?.let { "Listening and speaking through $it." } ?: "No glasses in use, so Operator listens and answers through the phone. Connect them in the Meta AI app, as you would for music.")
+            Words(state.glasses?.let { "Listening and speaking through $it." } ?: "No glasses in use, so Operator listens through the phone. Connect them in the Meta AI app, as you would for music.")
             state.glassesSteps.forEach { step ->
                 Button(onClick = { actions.onGlassesStep(step) }, modifier = Modifier.heightIn(min = 48.dp).padding(bottom = 8.dp)) {
                     Text(if (step.purpose == GlassesAction.Purpose.CAMERA) "Allow the glasses' camera" else "Connect the glasses' camera")

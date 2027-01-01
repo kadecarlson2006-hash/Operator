@@ -15,6 +15,7 @@ class FrontTest {
         Now() to Triple(Face.ASLEEP, "Tap to start", Tap.START),
         on to Triple(Face.LISTENING, "Say “Hey Operator”", Tap.ASK),
         on.copy(glasses = null) to Triple(Face.LISTENING, "Using the phone. Answers are out loud.", Tap.ASK),
+        on.copy(glasses = null, outLoud = false) to Triple(Face.LISTENING, "Using the phone.", Tap.ASK),
         on.copy(glasses = null, playsThrough = "Kitchen") to Triple(Face.LISTENING, "Using the phone. Answers play through Kitchen.", Tap.ASK),
         on.copy(attentive = true) to Triple(Face.HEARD, "Listening…", Tap.CANCEL),
         on.copy(attentive = true, answering = true) to Triple(Face.THINKING, "Thinking…", Tap.CANCEL),

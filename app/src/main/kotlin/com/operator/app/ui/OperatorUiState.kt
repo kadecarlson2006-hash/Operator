@@ -11,6 +11,7 @@ import com.operator.app.decision.DecisionState
 import com.operator.app.front.Now
 import com.operator.app.transcription.ListenState
 import com.operator.app.transcription.ListenStatus
+import com.operator.core.audio.AudioRouteKind
 import com.operator.core.transcription.TranscriptEntry
 import com.operator.core.audio.AudioLoopbackState
 import com.operator.core.audio.HeadsetChoice
@@ -60,7 +61,13 @@ data class OperatorUiState(
     val appVersion: String = "",
 ) {
     /** What Operator listens through, by name, when that is not the phone. Another headset being connected is not enough. */
-    val headset: String? get() = HeadsetChoice.resolve(loopback.selection, routes.inputs, routes.outputs).input?.takeIf { it.usesCommunicationLink && listen.throughHeadset != false }?.name
+    val headset: String? get() = chosenHeadset.takeIf { listen.throughHeadset != false }
+
+    private val chosenHeadset: String? get() = HeadsetChoice.resolve(loopback.selection, routes.inputs, routes.outputs).input?.takeIf { it.usesCommunicationLink }?.name
+
+    /** Where answers come out when the phone is what listens. Glasses whose microphone Android did not give are still spoken to. */
+    private val answersThrough: String?
+        get() = chosenHeadset ?: routes.playsThrough?.let { if (it.kind == AudioRouteKind.WIRED_HEADSET || it.kind == AudioRouteKind.WIRED_HEADPHONES) "your headphones" else it.name }
 
     fun now(microphoneBlocked: Boolean = false) = Now(
         inSession = inSession,
@@ -78,6 +85,7 @@ data class OperatorUiState(
         microphoneTrouble = listen.status == ListenStatus.ERROR,
         reach = connection.reach,
         glasses = headset,
-        playsThrough = routes.playsThrough?.name,
+        playsThrough = answersThrough,
+        outLoud = routes.knowsWhereItPlays,
     )
 }
