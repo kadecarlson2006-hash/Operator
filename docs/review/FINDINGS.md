@@ -1,10 +1,24 @@
 # Review findings
 
-Reviewed up to: 9a25a8e
+Reviewed up to: b216a7d
 Verdict: CHANGES NEEDED
-Round: 7
+Round: 8
 
-Open: 2 BLOCKER, 24 MAJOR, 9 MINOR. Verified: 49. Plus the build requirements in Part 2.
+Open: 1 BLOCKER, 24 MAJOR, 10 MINOR. Verified: 53. Plus the build requirements in Part 2.
+
+## Round 8 summary (82127df, b216a7d)
+
+Core and backend tests pass on b216a7d; CI is green (82127df failed and was fixed). I re-ran the
+camera rules against about a hundred sentences; a sub-review traced the phone-side camera path and
+the whole spending limit.
+
+- **The camera's two blockers are closed** (F-110, F-111, and with them F-044 and F-112). Turning
+  the rules round from "what to stop" to "what to allow" was the right call. **Phase 5 is accepted
+  off the hardware once F-132 is closed**; everything else about it is on the plug-in-day list.
+- **Spending limit (R-53, F-046): not accepted.** The counting is right and nothing paid goes
+  round it. But at the limit Operator can go silent for an hour (F-130, a blocker), hearing is the
+  first thing cut, and it is not a cap (F-131).
+- Weather part 2 (F-120 to F-123) is NOT STARTED by the build agent; unchanged.
 
 ## Round 7 summary, part 2 (9a25a8e): the weather fix
 
@@ -643,7 +657,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   Phase 5 wires the camera.
 
 ### F-044 [MAJOR] "Never identify people" is a sentence in a prompt and nothing else
-- Status: REOPENED
+- Status: VERIFIED
+- Round 8 (b216a7d): through F-110 and F-111.
 - Round 7 (9a25a8e): the rules are now in the path (`asksWho` on the phone and in `/look`, `review` on the reply, `CameraContextPolicy` through `Looker`), which is real progress. They do not hold: see F-110 to F-113. You asked me to attack `review`; it is in F-111.
 - Commit: 25fae9d   File: backend/.../camera/VisionProvider.kt; core/.../camera/CameraContextPolicy.kt
 - What goes wrong (traced): `/look?question=Who is this` passes the question straight through;
@@ -664,7 +679,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: fixed messages outward, status and type only in logs, rethrow cancellation first.
 
 ### F-046 [MAJOR] No spending ceiling, and the cost readout is blind on the voice path
-- Status: OPEN
+- Status: REOPENED
+- Round 8 (b216a7d): the counting is sound: every paid client is wrapped, abandoned calls are counted, real costs replace guesses, "today" keeps a running total and survives a restart. What the limit does to the user, and whether it is a limit, are not: F-130, F-131.
 - Commit: 25fae9d   File: core/.../decision/ConversationPolicy.kt:97-118; backend/.../decision/DecisionRoutes.kt:115-125;
   usage/UsageTracker.kt:93-102
 - What goes wrong (traced): every DIRECT_ADDRESS buys up to three model calls and a search with no
@@ -1216,7 +1232,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 ### K. New in round 7 (77e1539, a4fe47e): Phase 5, the camera
 
 ### F-110 [BLOCKER] The camera takes a photo for sentences that never asked it to look, including other people's
-- Status: OPEN
+- Status: VERIFIED
+- Round 8 (b216a7d): reproduced: every false trigger I and the sub-review listed is now rejected ("what does the fox say", "remind me to read this later", "what do you see in this stock", ...), and the missed ones are now caught ("what's that building", "how much is this", "is this milk expired"). Traced: a follow-up without the name, the remote, ambient and typed paths cannot reach the camera. One window remains by design: for 8 s after a bare "Hey Operator", the next thing anyone says is the question, camera included. Accepted; it is the price of the pause. The line that enforces all this has no test (F-133).
 - Commit: 9a25a8e   File: core/.../camera/LookQuestion.kt:11-19; core/.../conversation/ConversationTracker.kt (follow-up window);
   app/.../decision/DecisionController.kt:139 (`Looker` runs first)
 - What goes wrong:
@@ -1237,7 +1254,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   memory commands, time, and weather before the camera. A distinct sound when a photo is taken.
 
 ### F-111 [BLOCKER] The people filter passes names, appearance, race, health and other people's documents
-- Status: OPEN
+- Status: VERIFIED
+- Round 8 (b216a7d): reproduced with the real class: every name, appearance, health, and private-paper sentence from round 7 is now refused or replaced, including single names ("That's Beyonce.") and lower case; non-English replies are refused; `asksWho` refuses every person question I tried. It now errs the other way in a few places (F-133), which is the right way to err.
 - Commit: 9a25a8e   File: core/.../camera/SceneDescription.kt:46-67 (`ASKS_WHO`, `ABOUT_SOMEONE`, `PERSONAL`)
 - What goes wrong (reproduced by me with the real class; the longer lists are from the sub-review's
   replay): `review` returns these unchanged, so they are spoken:
@@ -1266,7 +1284,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   the phone as well, to the words actually spoken. Add every sentence above as a test.
 
 ### F-112 [MAJOR] What the camera saw is kept and sent on
-- Status: OPEN
+- Status: VERIFIED
+- Round 8 (b216a7d): the look is a placeholder in the transcript, cannot be rated, and the vision call always carries `data_collection: deny` (read; no test reads the request body).
 - Commit: 9a25a8e   File: app/.../decision/DecisionController.kt:201-243; backend/.../feedback/PostgresFeedbackStore.kt:39-47
 - What goes wrong (traced by the sub-review): the spoken description is added to the rolling
   transcript, so it is sent with every later question for the life of the window. If the user
@@ -1278,6 +1297,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-113 [MAJOR] Looking fails badly: wrong fallback line, misleading remainders, no deadline, photos taken when looking cannot work
 - Status: OPEN
+- Round 8 (b216a7d): fallback lines are separate and honest, a dropped sentence is admitted ("There's more, but it may be about a person, so I left it out."), the budget is charged after the photo, and the phone asks first whether looking can work. Left: F-132. The decline (no text-model answer when there are no glasses) is accepted.
 - Commit: 9a25a8e   File: SceneDescription.kt:44,78-80; app/.../decision/Looker.kt:29-40;
   glasses-meta/.../GlassesCamera.kt:30-59; backend/.../camera/VisionRoutes.kt:62-82
 - What goes wrong (first two reproduced by me, the rest traced by the sub-review):
@@ -1323,6 +1343,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-115 [MAJOR] The camera tests pass with the rules removed
 - Status: OPEN
+- Round 8 (b216a7d): the sentences are tests now. Left: see F-133.
 - Commit: 9a25a8e
 - `LookingRulesTest` has no negative case for any sentence in F-110 and one sentence each for the
   e-mail and phone patterns (in the same sentence, so either can be deleted). Most of the word
@@ -1430,6 +1451,94 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Live, ask the owner first: whether the weather service accepts the User-Agent without contact
   details; its real response times against the 4 s and 0.8 s caps; whether the transcriber
   capitalises town names, which changes the result.
+
+
+### M. New in round 8 (82127df spending limit, b216a7d camera)
+
+### F-130 [BLOCKER] At the spending limit, "Hey Operator" can meet an hour of silence
+- Status: OPEN
+- Commit: b216a7d   File: app/.../di/OperatorContainer.kt:188-195 (`onNotHeard`); app/.../decision/DecisionController.kt:163
+- What goes wrong (traced by the sub-review): at the limit the backend refuses transcription, so
+  nothing said is ever written down and the only feedback is `onNotHeard`. When the name gate is
+  not guarding (the user turned on speaking up unasked, or the phone cannot run the name spotter),
+  the "I've reached today's spending limit" line is said once, triggered by whatever is said next
+  in the room, and then nothing for one hour: "Hey Operator, what time is it" gets no words and no
+  tone. The hour is one shared timer, so turning volunteering off within it also silences "I
+  can't reach your computer". Push-to-talk and COMMENT NOW at the limit are refused with no sound
+  at all, because the cue is keyed on having a question.
+- Suggested fix: a separate timer for the spending line; when the phone itself heard the name in
+  the refused clip, always say it (15 s repeat at most); cue on any asked-for trigger. Better:
+  F-131's first point, so the limit never takes hearing away.
+
+### F-131 [MAJOR] The spending limit cuts hearing first, is not a cap, and its warning can be spent unheard
+- Status: OPEN
+- Commit: b216a7d   File: backend/.../usage/SpendMeter.kt:67-96,147-152; tts/ElevenLabsTTSProvider.kt:81-104;
+  decision/DecisionRoutes.kt:155-176; ai/AiRoutes.kt:214
+- What goes wrong (traced; prices are the sub-review's recollection of public lists, not fetched):
+  - No order of sacrifice. Ambient decisions, un-named transcription, search and direct answers
+    draw on one pool, and transcription is refused like the rest. At the shipped guesses $2 is
+    about five and a half hours of transcribed speech, or about fifty spoken answers. A day with
+    volunteering on will plausibly reach it on transcription alone, after which Operator is deaf
+    until midnight.
+  - Not a cap: speech is never refused (2,000 characters a request, $0.40 at the guess, any number
+    of times); the check is made before the cost is known with nothing reserved, so concurrent
+    requests at 99 % all pass; `/ai/respond` takes a caller-chosen output size.
+  - The guesses are "on the high side" only for cheap models. Transcription is exactly one
+    provider's list price, speech is at or below the common plan's effective price, search does
+    not scale with the number of results, and a reported cost of 0 is believed. The request does
+    not ask the provider for its cost accounting.
+  - The once-a-day 80 % warning is marked as given before the reply is sent. If the phone has
+    already dropped that request (a continued question, a timeout, speech refused) it is never
+    heard; if no asked-for `/decide` answer is spoken between 80 % and 100 % it is never given.
+    It is also glued into the answer text, so it enters the transcript and any rating.
+  - A clock or zone step backwards hands the day's money back. `0`, `false`, `unlimited` and
+    `2,50` silently mean $2.
+- Suggested fix: cut in order (search, then volunteering and un-named audio, keep named questions
+  and their speech to the end, with a slice reserved for them); reserve the expected cost when a
+  call is admitted and settle after; refuse speech past a margin over the limit; send the warning
+  as its own field that the phone speaks and acknowledges; raise the hearing and speech guesses
+  and scale search by results; only roll the day forward; warn at startup when the setting is
+  ignored.
+
+### F-132 [MAJOR] Looking: a continued question can take two photos and be told to wait; the pre-check has no timeout; a failed look is a tone
+- Status: OPEN
+- Commit: b216a7d   File: app/.../decision/Looker.kt:34-49; DecisionController.kt:105-113,163;
+  app/.../backend/OperatorBackendClient.kt:341-352
+- What goes wrong (traced by the sub-review):
+  - "Operator, what is this" starts a look; "on the table" within 1.5 s replaces it. If the first
+    photo was already taken the restarted look is refused with "Give me a few seconds before I
+    look again"; if not, two photos are taken and two shutter sounds play for one question.
+  - The "can looking work" call runs before the 20 s deadline and uses the shared client, whose
+    only timeout is a 70 s read. A stalled backend means a working tone and then up to 70 s of
+    nothing. Any non-2xx except 402 is reported as "Looking isn't set up on your computer yet",
+    including an unpaired phone.
+  - A vision-model failure (502, 503, 413 for a large image) is the two-tone failure with no
+    words, the only look failure without a sentence.
+  - After a look, "and what's that next to it?" without the name goes to the text model, which
+    has only the placeholder and cannot see; nothing tells the user to say the name.
+- Suggested fix: do not start a capture until the 1.5 s continuation window has passed, or reuse
+  the photo; put the pre-check inside the deadline with a 2 s timeout and treat only 404 as "not
+  set up"; a spoken line for a failed look; for an un-named look-shaped follow-up, say "Say my
+  name if you want me to look."
+
+### F-133 [MINOR] Smaller items from round 8
+- Status: OPEN
+- Commit: b216a7d
+- The reply filter now refuses harmless things (reproduced): "A menu: burger 12 dollars, fries 4
+  dollars." becomes "I got an answer I couldn't make sense of", which breaks "what's on this
+  menu"; "A bottle of Jack Daniel's." and "The book is Moby Dick by Herman Melville." are refused
+  as people. `asksWho` refuses "who makes this", "how many people are in line" and "is anyone
+  behind me". A number plate still passes ("The plate is ABC 1234.").
+- The shutter sound plays after the picture exists and only in the wearer's ear; a capture that
+  starts the stream and then fails makes no sound. Sound it when the stream starts.
+- The full description stays on the phone's screen after mute, until the next decision.
+- Can be deleted with every test green: `mayLook = !question.unnamed` in the container (the one
+  line that keeps un-named questions from the camera); the shutter sound; the rating block for
+  looks; the wiring that gives every provider the same spend meter (each defaults to a meter with
+  no limit); the 402 on `/ai/respond`, `/transcribe` and `/look`; the forward-only day roll.
+  `LookRouteTest` still runs without the access gate.
+- HW: whether the toolkit's camera stop completes when the look was cancelled, or leaves the
+  stream (and the capture light) on.
 
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
@@ -1675,3 +1784,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 6, e0aedd7: Phase 4 reviewed, not accepted; 4 verified, F-010 reopened, 6 opened (F-100 to F-105).
 - Round 7 part 1, 9a25a8e: Phase 5 camera reviewed, not accepted; F-044 reopened, 6 opened (F-110 to F-115).
 - Round 7 part 2, 9a25a8e: weather re-checked; 4 verified (F-100, F-103, F-105, F-010), F-101 and F-102 reopened, 4 opened (F-120 to F-123).
+- Round 8, b216a7d: camera blockers verified (F-110, F-111, F-044, F-112); F-046 reopened; 4 opened (F-130 to F-133).
