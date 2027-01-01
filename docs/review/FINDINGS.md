@@ -1,10 +1,18 @@
 # Review findings
 
-Reviewed up to: e77b910 for the exchanges; b3f3aab, 510e4a2, 261ee86, 0bcc37e are being checked; 99ac3d1 and later are next
+Reviewed up to: 0bcc37e (99ac3d1 to ede8a4b, the new screens and activation, are under review)
 Verdict: CHANGES NEEDED
 Round: 12
 
-Open: 2 BLOCKER, 27 MAJOR, 13 MINOR. Verified: 72. Plus the build requirements in Part 2.
+Open: 2 BLOCKER, 27 MAJOR, 13 MINOR. Verified: 73. Plus the build requirements in Part 2.
+
+## Round 12 summary, part 4 (261ee86): weather
+
+- On the 158 listed sentences from eight homes: 7 wrong results, all one sentence ("weather at
+  lake tahoe"), down from 28. No forecast for a wrong named town anywhere.
+- **Not accepted yet** (F-220): lower-case places after "at/on/to" and "where we're going" still
+  get home's forecast, and this commit made "Well, what's the weather" and "what's the high
+  temperature today" go to search. Three items in F-220 and Phase 4 is accepted.
 
 ## Round 12 summary, part 3 (b3f3aab, 510e4a2)
 
@@ -1724,7 +1732,8 @@ A sub-review compiled this commit's real `Places`, `WeatherQuestion`, `Conversat
 engine's routing, and ran them against the bundled list from eight home towns.
 
 ### F-150 [MAJOR] The forecast is still given for a town the user did not mean
-- Status: REOPENED
+- Status: VERIFIED
+- Round 12 (261ee86): the rule that missed the bar is fixed: "weather in Normal / Surprise / Hope" are searched from every home, and on the 158 listed sentences from eight homes the only wrong result left is the declared lower-case one ("weather at lake tahoe"). What still stands between this and acceptance is in F-220.
 - Round 11 (eb82016): very close. 158 listed sentences from 7 homes and none: 211 right town, 925 searched, 77 home where home was meant, 15 "which town?", and **no forecast for a wrong named town anywhere**. The bar is missed by one rule: a capitalised word that is also an ordinary word is not treated as a place, so "weather in Normal", "weather in Surprise" and "weather in Hope" get home's forecast from every home (21 of the 28 wrong results; the other 7 are the declared lower-case limit). See F-170.
 - Commit: 8bb67d7   File: backend/.../weather/Places.kt:54-90,150-220
 - What goes wrong (output of the real code; the town is then named aloud as fact):
@@ -1952,6 +1961,7 @@ sentences through the parser myself. "[ran]" is real output.
 
 ### F-170 [MAJOR] What is left before Phase 4 meets the bar
 - Status: OPEN
+- Round 12 (261ee86): fixed (run): capitalised ordinary words after a lead, "New York state", "Denver or here", "Reno" from Dallas, first names after "what about", lower-case names after "for" and before "weather", and the alert ranking is now "first unless on a short list". Left: F-220, and the three which-town items the reply lists as open (two breaths, "what about tomorrow" after the town, no line for an answer that is no town).
 - Commit: eb82016   File: backend/.../weather/Places.kt:145,184-190,221-227,266-267; weather/WeatherService.kt:152,265;
   core/.../conversation/ConversationTracker.kt:94
 - What goes wrong (real output from the sub-review's harness):
@@ -2393,6 +2403,49 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
   from the last word; keep 15 s on the searched path until there are live numbers, and say "still
   looking" at 8 s instead of giving up; a changing command is never retried blind.
 
+
+### V. Round 12, part 4 (261ee86): weather acceptance re-run
+
+### F-220 [MAJOR] Weather: two rules short, and the last fix sends plain home questions to search
+- Status: OPEN
+- Commit: 261ee86   File: backend/.../weather/Places.kt:100,135,140,144,228-235,294,314; weather/WeatherService.kt:140-146,216-222;
+  backend/src/test/.../weather/PlacesTest.kt
+- What goes wrong (real output, 158 listed sentences and about 700 attack inputs from ten homes):
+  - **Still home's forecast for somewhere else** (the bar): a lower-case place after "at", "on" or
+    "to": "weather at lake tahoe", "at yellowstone", "at disney world", "at wrigley field", "on
+    maui", "on the coast", "at the cabin", "at grandma's", "overseas", "abroad", "in the US", "in
+    martha's vineyard". And "where": "what's the weather like where we're going", "where I'm
+    from", "where we're staying". These answer with the home town's forecast as if that were the
+    answer.
+  - **New in this commit, the other way:** a home question that opens with a filler word and a
+    comma is searched instead of forecast: "Well, what's the weather", "Um, ...", "Oh, ...",
+    "Yeah, ...", "No, what's the weather tomorrow". So are "what's the high temperature today",
+    "what's the low tonight", "what's the overnight forecast", "Temperature today?". Searching is
+    allowed by the bar, but these are the commonest weather questions there are, and the search
+    path is the one that misnamed days. They were forecast one commit ago.
+  - Half answers: "what's the weather in Denver versus here", "at home and in Denver": Denver only.
+    "weather in Miami OK" is Miami, Florida; "weather in Salina OK" from Salina is Salina, Kansas.
+  - "weather at my mom's house" goes to the model with search forbidden, so the only possible
+    answer is a refusal.
+  - Alerts: any event ending in "Emergency" is said before a Tornado Warning, which includes
+    Child Abduction Emergency and 911 Telephone Outage Emergency; four are named per line, and a
+    Storm Surge Warning can be the fifth.
+  - The reply says the listed sentences are in `PlacesTest` from eight homes. 61 of the 158 are;
+    74 are not in the file at all, all 19 lower-case ones among them. 24 of the earlier one-line
+    changes and 9 new ones still pass every test.
+- Suggested fix:
+  1. After "at", "on", "to": a word that is not on a short list of things that are where the
+     user is (work, home, school, church, the office, the game, the lake, the park, noon, night)
+     is somewhere else: search. "where ..." unless it ends in "I am / we are / I live": search.
+     "US", "overseas", "abroad", "the coast": search.
+  2. Strip a leading filler and its comma before looking for a place, and let any adjective
+     before "temperature", "forecast" or "weather" through ("high", "low", "overnight").
+  3. "versus here", "and at home", "compared to home": search.
+  4. Only Tornado and Flash Flood Emergency outrank the warnings.
+  5. All 158 listed sentences in the eight-home test, as data, with the expected class
+     (town, search, home, ask).
+  **With 1, 2 and 5 done, Phase 4 is accepted off the hardware.**
+
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
 
@@ -2646,3 +2699,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 12 part 1: R-46 partly met (F-190, with exchanges to paste); first look at the new screens (F-191).
 - Round 12 part 2, 0bcc37e: F-180, F-181 verified; F-200, F-201 opened (blockers); the build agent's question answered.
 - Round 12 part 3: R-43, R-44, calendar, R-45 partly met; F-210 to F-213 opened.
+- Round 12 part 4, 261ee86: F-150 verified; F-220 opened; Phase 4 three items from acceptance.
