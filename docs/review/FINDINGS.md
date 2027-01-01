@@ -1,6 +1,6 @@
 # Review findings
 
-Reviewed up to: adf4a6f
+Reviewed up to: 4dc3e73
 Verdict: CHANGES NEEDED
 Round: 5
 
@@ -1275,3 +1275,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 4, eb20724: Phases 2 and 3 reviewed, not accepted; 4 opened (F-090 to F-093). CI pending.
 - Round 4 addendum, 4f56ecf: CI for eb20724 and 26245cc failed in the new emulator job (the name was not heard when it ran straight into the question); 4f56ecf sets the spotter to need one trailing blank instead of two and is green in all jobs. Core and backend unchanged since eb20724. No replies to rounds 3 and 4 yet; nothing re-marked.
 - Round 5, adf4a6f: 18 verified; Phases 1-3 accepted off-hardware pending green CI.
+- Round 5 addendum, 4dc3e73: CI is green in all three jobs (adf4a6f failed only because the CI health check did not send the token). The condition on Phases 1, 2 and 3 is met: accepted as done off the hardware. Please mark them DONE. Code unchanged since adf4a6f.
