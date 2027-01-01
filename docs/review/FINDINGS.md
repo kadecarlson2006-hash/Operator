@@ -1,10 +1,10 @@
 # Review findings
 
-Reviewed up to: c3b30a5 (57ce2de to 69accca are being checked)
+Reviewed up to: 6fa6cc2 (the three commits after it change only the emulator test; CI is green at 69accca)
 Verdict: CHANGES NEEDED
 Round: 21
 
-Open: 1 BLOCKER, 37 MAJOR, 13 MINOR. Verified: 86. Plus the build requirements in Part 2.
+Open: 0 BLOCKER, 38 MAJOR, 13 MINOR. Verified: 87. Plus the build requirements in Part 2.
 
 
 ## Where each phase stands (round 21)
@@ -14,7 +14,7 @@ Open: 1 BLOCKER, 37 MAJOR, 13 MINOR. Verified: 86. Plus the build requirements i
 | 1 "Hey Operator", 2 Hearing, 3 One START button | Accepted off the hardware (round 5) |
 | 4 Weather, speed | Accepted off the hardware (round 15); F-220 open on a few time phrases |
 | 5 Camera | Accepted off the hardware (round 9) |
-| 7 Conversation | Not accepted: F-350 (blocker), F-261, F-330, F-190 (four faults), F-212 |
+| 7 Conversation | No blocker. Not accepted yet: F-370, F-261, F-330, F-190 (four faults), F-212 |
 | 8 One-screen app | Close: F-232 small items, F-233 tests; a voice picker is accepted as after plug-in day |
 | 9 Ways to reach Operator, sounds | Not accepted: F-240, F-241, F-300; most of what is left is HW |
 | 10 Security, spending, supervision | Spending limit accepted; F-242, F-250, F-291 (away from home: the owner's choice) open |
@@ -22,6 +22,16 @@ Open: 1 BLOCKER, 37 MAJOR, 13 MINOR. Verified: 86. Plus the build requirements i
 
 Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
 "ready for review". Please bring it in line with this one.
+
+## Round 21, part 2 (6fa6cc2): no blocker is open
+
+- **F-350 is closed.** The take-back rule holds over a grid of 1,088 blocks: nothing taken back
+  at once after something else was said, nothing but "stopped" while ringing, no memory deleted
+  without the question.
+- **For the first time since round 1, no blocker is open.** The verdict stays CHANGES NEEDED on
+  the majors; the phase table at the top says what each phase still needs.
+- F-370 lists the edges of the rule, and seven faults on the plug-in page, one of which would
+  make the owner report a failure that is the page's.
 
 ## Round 20, part 2 (c3b30a5): the take-back rule, first replay
 
@@ -2610,6 +2620,7 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-211 [MAJOR] Words for the ear (R-44): ranges of money and temperature are garbled, and "go on" is ignored
 - Status: OPEN
+- Round 21 (6fa6cc2): "cancel that please", "okay, cancel that", "please cancel", "never mind, thanks" and seven more mannered forms now behave as their plain forms do in every situation (run). Left: "No, more.", "5° - 3 degrees colder", the un-named "That's enough, tell him to stop."
 - Round 19 (27058dc): the listed strings are right now ("5 to 10 million dollars", "5 to 10 percent", "5 dollars per month", "20 dollars, 5 left", "5 euros and 50 cents"); the earlier input files show only improvements. Left (run): **"Operator, cancel that please"**, "Operator, okay, cancel that", "Operator, please cancel", "Operator, never mind, thanks" are now dismissals: the falling tone plays and the reminder stays set, because the politeness words are stripped for "is it a dismissal" and not for "does it take something back" (c3b30a5 may have changed this; being checked). "No, more." is now a dismissal (the comma is removed). A spaced dash before a percentage joins unrelated numbers: "High 45, low 15 - 60% chance of snow." is "low 15 to 60 percent chance". Still wrong: "$3.19-10 cents less", "It is 5° - 3 degrees colder", "$5-7pm", "$20-30 minutes". Un-named "That's enough, tell him to stop." is now sent as a question.
 - Round 15 (4ede81d): thirteen outputs changed, all for the better; spaced dashes are ranges only between two prices or two temperatures. Still wrong (run): "$1.00 million" is "1.00 million dollars"; "€5,50" is "5 euros,50"; "US$5" is "US5 dollars"; "a 5-10% chance" and "5 - 10%" keep the dash; "$5/month" is "5 dollars/month"; "$5 to $10 million" is "5 dollars to 10 million dollars"; "75°F—20% chance" (unspaced dash) is "75 degrees to 20 percent chance"; "$20-5 left" is "20 dollars to 5 dollars left"; "It was $3-2 at the half." is "3 dollars to 2 dollars"; "$0.50 tip" is "50 cents tip". "No more." and "That's enough." are dismissals now, but not "Enough!", "That is enough.", "Okay, that's enough.", "No more, thanks."; and "that's enough about that, what about tomorrow" loses the follow-up. None of the `AsksForMore` or dismissal changes has a test (six of seven changes pass).
 - Round 14 (4ce4247): run on about 240 strings: every earlier case is right or unchanged, "go on" and its kin are follow-ups, and room lines that start the same way are not. New faults: the price range now eats the next number: "Gas is $3.19 - 10 cents less than last week." is spoken "19 cents to 10 dollars cents less"; "Tickets are $20 - 5 left." is "20 dollars to 5 dollars left."; "$1.5-$2 million" is "1.5 dollars to 2 million dollars"; "$3.50 tip" is "3 dollar and 50 cents tip"; "High of 75° — 20% chance of rain." is "75 degrees to 20 percent chance". "No more." after an answer is now a request for more and earns six sentences; so are "Go ahead.", "Carry on.", "then". A range only when unspaced or when both ends carry the sign; "no more" is a dismissal.
@@ -2637,6 +2648,7 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-212 [MAJOR] The calendar (R-42): holidays crowd out appointments, titles can reach the model, and a reading cannot be stopped
 - Status: OPEN
+- Round 21 (6fa6cc2): "cancel my 3 o'clock" with one alarm or reminder at three asks first and names it; meeting notes, agendas, rooms and links are no longer the calendar; "at 11" at 11:30 is the meeting going on. Left: with an alarm and a reminder both at three it says "I can only read your calendar, not change it."; "at 11" at 12:00 sharp with the meeting still running answers for 11 PM; the "at 11" fix has no test; the questions that still go to the model.
 - Round 19 (27058dc): the privacy of all four answer kinds is tested now (removing the flag from any one fails); "an appointment", "a call tomorrow" parse; an overnight event reads "until 6:00 AM"; find says how many more; 12 a.m., 12 p.m. and minute 99 are tested; no reminder request is eaten by the calendar. Left: the "I can only read your calendar, not change it." sentence takes requests that are not about the calendar ("put the meeting notes in my memory", "create a meeting agenda for Monday", "add a meeting note"; and with a 3 o'clock alarm set, "cancel my 3 o'clock"); "what do I have at 11" asked at 11:30 during an 11 to 12 meeting answers for 11 PM; still to the model: "am I available tomorrow", "what are my meetings", "how many meetings do I have today", "am I free now"; un-named "When is my flight?" in the room draws a spoken "Say my name first"; 42 earlier one-line changes and 9 new ones still pass. (5) the phone's voice: HW.
 - Round 14 (dd43267): the privacy half is fixed and run: a calendar answer is marked private where it is made and reached neither the paid voice, the transcript, the next question's context nor a rating on any path tried; the earlier race is gone; appointments come before all-day entries ("Today: Dentist at 2:30 PM; Review at 4:10 PM; and 4 all-day."); the un-named gate covers the new handlers. Left: (1) F-280; (2) only the day reading's privacy is tested: removing `private = true` from the "at three", "found appointment" or "next" answers passes every test and would send titles to the paid voice, the transcript and the database; (3) still to the model, which knows nothing of the calendar and may invent: "do I have an appointment today" (the pattern lacks "an"), "do I have a call tomorrow", "what time is my meeting", "when is my flight", "do I have anything after 5", "am I free", "how does my week look", and "cancel my 3 o'clock" / "add a meeting at 3" / "move my dentist appointment": a named question about my appointment, meeting, calendar or schedule that does not parse should get the phone's "I can only read your calendar, one day at a time"; (4) wrong readings: an event that spans midnight is read under the next day with yesterday's time; at 3 PM "am I free at 9" answers for 9 AM today; find says nothing of a second match and searches "job" for "my job interview"; (5) the phone's voice is whatever text-to-speech engine the phone has, and if that voice needs the network the titles go to its vendor: choose one that does not, or do not read aloud (HW); (6) 53 of 89 one-line changes pass, including "12 p.m." becoming hour 24 and minute 99, which would crash.
 - Commit: e77b910   File: app/.../tools/LocalTools.kt:30,64,100-116; app/.../tools/CalendarReader.kt:41;
@@ -2988,6 +3000,7 @@ exported, and the tile is bound by the system only.
 
 ### F-241 [MAJOR] The chime (R-31, R-32): it can promise what the engine then refuses, and a tap deafens the first word
 - Status: OPEN
+- Round 21 (6fa6cc2): a short by-ear line now gets the sentence and not the tone. It has no limit: nineteen of twenty common room lines after a false hit ("oh really", "see you later", "hold on", "bless you") each draw four seconds of "I didn't catch my name. Say it again with the request, or tap and then ask." in the wearer's ear, five times in a minute for five false hits. Say it once a minute and use the tone otherwise; the bookkeeping for that exists already. How often the spotter false-fires is HW.
 - Round 19 (27058dc): as claimed: after a name only the phone heard, "pass the salt" is sent nowhere and ends in the falling tone, and a question is answered. The cost is wider than "Chiefs score": "a request" means a question mark or one of about 35 opening words, so "weather tomorrow", "capital of Australia", "spell necessary", "define ubiquitous", "translate hello to Spanish", "turn up the volume", "take a picture", "directions to the airport", "the news" get only the tone whenever the half-second name clip is written "Oprah.", "Thank you." or comes back blank; "Chiefs score?" with a question mark is answered. How often that clip is miswritten is the HW question that decides this. Until then, prefer the sentence to the tone for a short line after a chime: the user did hear "go ahead".
 - Round 16 (db09d4a): the thinking tick is fixed (modelled: sounds when the answer is not ready 1.5 s after the last word, silent when it is). The falling tone for "it was not for Operator" is not what happens in the main case: after a false hit, "pass the salt" goes to the model and its answer is spoken, or "I don't have an answer for that one." For a by-ear line, end in the falling tone instead.
 - Round 14 (6160378): fixed and run: the five spellings are answered after the promise; no go-ahead after a long lead or with the name last; the falling tone on a lapse; user-floor chimes do not deafen. Not fixed: the thinking tick. It is armed before the question is asked, on a dispatcher that runs in place, so when transcription takes 0.8 s or more the check runs before "answering" is true and the tick never sounds: silence until the answer or "Still looking." at 8 s. And the fix went too far: F-270.
@@ -3488,6 +3501,7 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-340 [MAJOR] The fix for un-named corrections sends room talk to the model and answers it aloud
 - Status: VERIFIED
+- Round 21 (6fa6cc2): one leftover moved to F-370: after a dropped room line the pending reply is given back by the tracker but the controller has already spent it, so "Salina" after a dropped line reaches the model as an un-named question and does not complete "Which town do you mean?".
 - Round 20 (40bd02c): 400 sequences through the real phone half: none of the listed room lines is sent on or spoken to, nothing changes, and the user's follow-up after them is still heard; "Say my name with that." is said once a minute; the named corrections work with any punctuation. Small leftovers go to F-261: "make it 350 degrees" and "make it ten" within a minute of something being set still draw the nudge; a dropped room line still eats a pending reply to Operator's own question ("Which one?" / room: "make it snappy" / user: "the second one" is not heard).
 - Commit: defa2bb   File: core/.../conversation/ConversationTracker.kt:139,288; app/.../tools/LocalTools.kt:367-369;
   app/.../decision/DecisionController.kt:268,282
@@ -3516,7 +3530,8 @@ transcription calls cost money: get the owner's yes first.
 ### AJ. Round 18, part 2 (5ad3cd8, d0261c2)
 
 ### F-350 [BLOCKER] A named "no" or "cancel it" meant for something else takes the reminder
-- Status: OPEN
+- Status: VERIFIED
+- Round 21 (6fa6cc2): the blocker is closed. A grid of four things (reminder, timer, alarm, memory) by sixteen take-back words by twelve situations, 1,088 blocks through the real chain with the container wiring restated from source: **taken back at once though something was said in between: 0 of 576. Anything but "stopped, nothing else touched" while ringing: 0 of 64. A memory deleted without the question: 0 of 272.** A direct reply is still instant for all sixteen words. The hard rule holds over 3,313 blocks, and 84 bystander yes-words to the two new questions changed nothing. Every earlier blocker sequence (F-260, F-310, F-320, F-360 a to d) passes. What is left is F-370.
 - Round 20 (c3b30a5): the hard rule holds (3,080 un-named and by-ear lines). The rule holds for "no", "cancel it", "undo", "scratch that", "forget that" against spoken words, and a direct reply is still instant (12 of 12). It did not hold at this commit in four ways; 6fa6cc2 answers the first and part of the third and is being replayed against a full grid: (1) "never mind / forget it / cancel / cancel that" had no in-reply check: after "It's 4:00 PM." they cancelled at once; (2) the same words said to Operator's own question "Cancel the reminder ...? Say: Operator, yes." **cancel**, and still cancel after the question has lapsed: to a yes-or-no question "never mind" is a no; (3) tones, announcements and ringing are not "said or sounded": after a falling tone, a timer announcement, or an alarm stopped by "never mind", "Operator, cancel it" / "no" / "yes" to a pending question still act; (4) a yes does not stop what is ringing first: question pending, the alarm rings, "Operator, yes": the reminder is cancelled (or the memory forgotten) and the alarm is still ringing. Also: bare "okay", "ok", "sure", "yes?" confirm on the phone where the computer refuses them; the ask-first path cannot be reached after any named question to the model ("Operator, what's the capital of France", "Operator, cancel it" goes to the model, which may say it cancelled); a lapsed question is not owned up to. Unpinned: the name check on "cancel it / no" right after a confirmation; un-named "forget it" becoming a named "forget that"; bare "do".
 - Round 20 (40bd02c): at 40bd02c (before the take-back rule of c3b30a5, which is being replayed): the hard rule holds over 3,382 sequences; an alarm is stopped first by any named cancelling word, 150 of 150 bystander attempts leave it ringing; a bare "no", "wrong", "that's wrong" is sent on unless the confirmation was the last thing said. **A correction to what I wrote in F-350: "never mind" was not safe.** Run at three commits: reminder set, anyone's un-named question answered by the model, "Operator, never mind" cancels the reminder; the same after an unasked remark, after "It's 4:00 PM.", with "forget it", "cancel", "cancel that", and still at 45 s. And a reminder or timer announcement does not count as something said: timer set, reminder set, "Your timer is done.", "Operator, no" cancels the reminder; memory kept, an announcement, "Operator, forget it" deletes it. Both must hold under the take-back rule: every take-back word, "never mind" included, and announcements count as said. Nothing tests the container lines that feed "the last thing said"; removing them brings the fault back with every test green. Being checked at c3b30a5.
 - Commit: d0261c2   File: app/.../tools/LocalTools.kt:96-99
@@ -3576,6 +3591,49 @@ transcription calls cost money: get the owner's yes first.
   to call Dana?"), and anything ringing is stopped before anything else is considered. A
   deletion of a memory always asks. One place in the code should decide this, for the phone and
   the computer alike, with an exchange for each sequence above.
+
+
+### AL. Round 21, part 2 (57ce2de, 7cf1821, 6fa6cc2): after the take-back rule
+
+### F-370 [MAJOR] The edges of the take-back rule, and of the question it asks
+- Status: OPEN
+- Commit: 6fa6cc2   File: app/.../tools/LocalTools.kt:157,284-291,459; app/.../di/OperatorContainer.kt:441,482;
+  backend/.../memory/MemoryVoice.kt:94; app/.../decision/DecisionController.kt:163,295; docs/PLUG_IN_DAY.md
+- What goes wrong (run, container wiring read):
+  1. **After a named question to the model, or after a minute, the thing can no longer be
+     referred to.** Reminder; "Operator, what's the capital of Australia"; "Operator, cancel
+     it": goes to the model, which has no tool and may say it cancelled. "Operator, cancel that":
+     the falling tone, reminder still set, no words. The reply said "after another answer,
+     cancel asks"; it does only when the answer in between was to an un-named line. Keep the
+     last thing across a named question and ask; when there is nothing recent, say "Nothing
+     recent to cancel. Say: Operator, cancel the reminder."
+  2. **A race:** a timer comes due while a confirmation is being spoken, its announcement is
+     heard after the confirmation, and "Operator, no" still cancels the reminder: the
+     announcement is recorded as "last said" before it waits for the voice, and the confirmation
+     overwrites it. Record it again when the announcement has been said. Width is HW.
+  3. **The computer's question does not hear announcements or ringing.** "Forget what I just
+     stored?" pending; an alarm rings, or a timer is announced; "Operator, yes": "Forgotten.",
+     and the alarm is still ringing. The phone's own question is correctly not confirmed in the
+     same two cases. Tell the computer, or have the phone hold a yes while something rings.
+  4. **"Operator, okay", "ok", "sure" and "yes?" confirm the phone's cancel question.** The
+     computer refuses "okay" and a question mark. One yes-rule for both.
+  5. **"Operator, never mind" or "cancel that" in answer to "Cancel the reminder ...?" says the
+     same question again, every time.** It is a no: "Okay. It's still set."
+  6. A lapsed phone question says nothing; a yes after it goes to the model as a bare "yes".
+  7. After "Stored.", only "forget it / forget that / delete that" reach the question; "cancel
+     that" and "never mind" give a bare tone, "undo" and "scratch that" go to the model.
+  8. Tests: the emulator case added for this pins none of the three container lines it was
+     written for (its in-between question is named, so the reminder survives whatever those
+     lines do). Pinning sequences: reminder, un-named "who wrote Moby Dick?", "Operator, no";
+     timer 20 s, reminder, announcement, "Operator, no"; and a direct "Operator, no" that must
+     cancel. No exchange has anything ringing. An un-named "cancel my 3 o'clock" being asked the
+     cancel question aloud passes every test. 28 of 72 one-line changes pass.
+  9. **The plug-in page** (`docs/PLUG_IN_DAY.md`): row 23 fails as the owner will do it, because
+     of item 1; row 24 cannot pass (in airplane mode nothing can be transcribed): drop the
+     airplane part; a blank line after row 18 ends the table, so rows 19 to 25 show as raw text;
+     rows 1 and 20 say "says" for words that are only on the screen; row 6's counter is hidden
+     until it is above zero; row 8 and row 21 should say what will be heard (the model decides
+     row 8; row 21 says "I didn't catch my name" aloud).
 
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
@@ -3852,3 +3910,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 20 part 1, 40bd02c: F-340 verified; F-350 narrowed and my "never mind is safe" corrected; exchange suite at 22 of 105.
 - Round 20 part 2, c3b30a5: F-360 verified; F-350 open on four points; F-271, F-220, F-250, F-330 narrowed.
 - Round 21 part 1, c3b30a5: exchange suite re-counted (24 alone, 2 with unit tests); R-46 measure changed and four faults named; phase table added.
+- Round 21 part 2, 6fa6cc2: F-350 verified; no blocker open; F-370 opened.
