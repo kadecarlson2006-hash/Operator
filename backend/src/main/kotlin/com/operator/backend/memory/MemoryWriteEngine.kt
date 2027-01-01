@@ -1,5 +1,6 @@
 package com.operator.backend.memory
 
+import com.operator.backend.ai.ProviderError
 import com.operator.core.wake.WakeWord
 import com.operator.backend.ai.AIProviderException
 import com.operator.backend.ai.EmbeddingProvider
@@ -122,7 +123,7 @@ class MemoryWriteEngine(
             true
         } catch (e: AIProviderException) {
             // A stored memory without a vector is still findable lexically; never lose the write.
-            log.warn("Stored memory {} without an embedding: {}", memory.id, e.message)
+            log.warn("Stored memory {} without an embedding: {}", memory.id, ProviderError.forLog(e.message))
             false
         }
     }

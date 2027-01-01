@@ -13,6 +13,19 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## F-212 and F-242
+
+- **F-212** Appointments first, then all-day ones, which are only counted when there is no room ("and 4 all-day").
+  An answer is marked private where it is made (`PhoneAnswer.private`): never given to the paid voice, never in the transcript, never rated. If the phone's voice
+  is not ready, the paid voice says only that it is in the calendar on the phone. Every way of stopping ends the phone's own voice too, and it
+  now shows as speaking (which was the open part of F-231). Operator still cannot hear "stop" while either voice is talking. When Android no longer shows the permission
+  question, the app's settings open instead, with a line saying what to tap (UNKNOWN TO VERIFY on the phone). New: "a meeting at 3", "free at 2", "my dentist
+  appointment", "what does tomorrow look like". "The schedule" and "the agenda" are no longer the calendar.
+- **F-242** A running Netty server, over HTTP, with the decide, ask, hear, speak, look, memory and feedback routes: once with providers that answer and once with
+  ones that quote the whole request in their reason. Words, answers, memory, key and token are all looked for. The leak you read was real: eleven log lines now keep only the words failures are
+  described in, and model names. At DEBUG, not TRACE. The phone has a test of its own through Robolectric. Not run: the 102 exchanges through this server. The question is
+  still in the URL of `/look`, which is not logged here.
+
 ## F-190: what happened, and not only which door
 
 - 102 exchanges: yours are all in, the four that failed included, and one of mine. Each has a fifth column with everything the phone did, compared as a whole:
@@ -45,7 +58,7 @@ For re-review. Tested without a phone; every sound is HW.
 - **F-231** The caption keeps its minute by the clock, and is not wiped by a later silent decision, so it can still be rated. A tap while it is thinking or
   waiting means "never mind". Diagnostics warns first in a build that is not for testing. Open: a tap while the phone's own voice is speaking asks instead of stopping.
 
-Next: **F-212**, **F-233**, **F-242**, and the open parts above.
+Next: **F-233** and the open parts above.
 
 ## Round 13: F-230, and most of F-231, F-232 and F-240
 

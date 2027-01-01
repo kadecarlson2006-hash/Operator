@@ -1,5 +1,6 @@
 package com.operator.backend.decision
 
+import com.operator.backend.ai.ProviderError
 import com.operator.backend.usage.SpendLimitException
 import com.operator.backend.ai.AIProviderException
 import com.operator.backend.ai.ContextAssembler
@@ -269,7 +270,7 @@ class ModelDecisionEngine(
             } } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                log.warn("Memory retrieval failed during decision, continuing without it: {}", e.message)
+                log.warn("Memory retrieval failed during decision, continuing without it: {}", ProviderError.forLog(e.message))
                 null
             }
         }
@@ -339,7 +340,7 @@ class ModelDecisionEngine(
         } catch (e: SpendLimitException) {
             return Result(ResponseDecision.silence(SPEND_LIMIT), DecisionOutcome(reasonCode = SPEND_LIMIT, latencyMillis = clock() - startedAt))
         } catch (e: AIProviderException) {
-            log.warn("Decision model unavailable, staying silent (searched={}, after {} ms): {}", searched, clock() - modelStartedAt, e.message)
+            log.warn("Decision model unavailable, staying silent (searched={}, after {} ms): {}", searched, clock() - modelStartedAt, ProviderError.forLog(e.message))
             // Report what was attempted even though it failed. Leaving these at zero made a failed
             // search indistinguishable from a question the gate never searched for, which is the
             // one distinction a live test of search has to be able to see.
@@ -411,7 +412,7 @@ class ModelDecisionEngine(
         val early = withTimeoutOrNull(patienceMillis) { waiting[0].await() }
         early?.onSuccess { return@coroutineScope it }
         early?.let { waiting.clear() }
-        log.warn("Decision model {}, asking {}", early?.exceptionOrNull()?.message ?: "is slow", fallback)
+        log.warn("Decision model {}, asking {}", early?.exceptionOrNull()?.let { ProviderError.forLog(it.message) } ?: "is slow", fallback)
         waiting += async { attempt { second(fallback) } }
 
         var failure: Throwable? = null
@@ -459,7 +460,7 @@ class ModelDecisionEngine(
                 ).text
             }
         } catch (e: AIProviderException) {
-            log.warn("Search query rewrite failed after {} ms, searching on the words as spoken: {}", clock() - startedAt, e.message)
+            log.warn("Search query rewrite failed after {} ms, searching on the words as spoken: {}", clock() - startedAt, ProviderError.forLog(e.message))
             return null
         }
         if (raw == null) {

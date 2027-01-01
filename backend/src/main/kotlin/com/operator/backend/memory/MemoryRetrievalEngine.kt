@@ -1,5 +1,6 @@
 package com.operator.backend.memory
 
+import com.operator.backend.ai.ProviderError
 import com.operator.backend.ai.AIProviderException
 import com.operator.backend.ai.EmbeddingProvider
 import com.operator.core.model.OperatorMode
@@ -97,7 +98,7 @@ class MemoryRetrievalEngine(
                 }
             } catch (e: AIProviderException) {
                 note = "semantic retrieval unavailable: ${e.message}"
-                log.warn("Falling back to lexical retrieval: {}", e.message)
+                log.warn("Falling back to lexical retrieval: {}", ProviderError.forLog(e.message))
             }
         } else {
             note = "no embedding model configured; lexical and structured retrieval only"
@@ -133,7 +134,7 @@ class MemoryRetrievalEngine(
         touchScope?.launch {
             ranked.forEach { scored ->
                 runCatching { store.touch(userId, UUID.fromString(scored.memory.id)) }
-                    .onFailure { log.debug("Could not mark memory {} as used: {}", scored.memory.id, it.message) }
+                    .onFailure { log.debug("Could not mark memory {} as used: {}", scored.memory.id, ProviderError.forLog(it.message)) }
             }
         }
 

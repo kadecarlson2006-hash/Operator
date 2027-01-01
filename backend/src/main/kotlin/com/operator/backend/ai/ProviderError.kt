@@ -5,7 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * What a provider said went wrong, safe to log and to show.
+ * What a provider said went wrong, safe to show to the one who asked. For the log there is [forLog].
  *
  * Only the `error.message` field (`detail.message` at ElevenLabs), never the rest of the body, which can quote what was asked, half
  * an answer, or what a camera saw. Read loosely: the code arrives as a number or as text depending
@@ -24,6 +24,31 @@ internal object ProviderError {
         } ?: return null
         return message.replace(KEY_SHAPE, "[key]").take(MAX_LENGTH)
     }
+
+    /**
+     * The same for the log, where nothing said may be. A provider can quote the question inside its
+     * message, so only the words that failures are described in are kept, and names of models.
+     */
+    fun forLog(message: String?): String {
+        if (message.isNullOrBlank()) return "no reason given"
+        val from = FROM.find(message)?.value.orEmpty()
+        val said = WORD.findAll(message.removePrefix(from)).map { it.value.trimEnd('.', ':', '-') }
+            .map { if (it.lowercase() in PLAIN || MODEL.matches(it)) it else "…" }
+            .fold(mutableListOf<String>()) { kept, word -> kept.apply { if (word != "…" || lastOrNull() != "…") add(word) } }
+        return (from + said.joinToString(" ")).take(MAX_LENGTH)
+    }
+
+    private val FROM = Regex("""^(?:OpenRouter|Embeddings|Vision|Transcription|ElevenLabs) \d{3}: """)
+    private val WORD = Regex("""[\p{L}\p{N}][\p{L}\p{N}'/.:_-]*""")
+    private val MODEL = Regex("""[a-z]+(?:-[a-z]+)?/[a-z]+[a-z0-9.:-]*\d[a-z0-9.:-]*""")
+    private val PLAIN = (
+        "a access account again allowed an and api are at audio authentication available bad balance be busy bytes cannot category choice code connect connection context " +
+            "could credit credits daily data denied down embedding embeddings empty endpoint endpoints error exceeded exhausted expired failed failure finish for forbidden found free from gateway had has " +
+            "image in input insufficient internal invalid is it json key length limit limited lookup matching max maximum method missing mode model models moderation must no not of on or output overloaded " +
+            "parameter payment per policy privacy provider providers quota rate reached reason refused rejected reply request requests required reset response result retention returned returning route routing " +
+            "search server service settings slow spending stopped stream support supported temporarily temporary text that the this time timed timeout to today's token tokens too try unauthorized " +
+            "unavailable unknown unparseable unreachable unreadable unsupported upstream usage user valid vision was while with within without your"
+        ).split(' ').toSet()
 
     private fun JsonPrimitive.text(): String? = content.trim().takeIf { it.isNotEmpty() && it != "null" }
 }

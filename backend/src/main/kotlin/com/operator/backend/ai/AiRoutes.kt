@@ -169,7 +169,7 @@ fun Route.aiRoutes(
             try {
                 retrieval.retrieve(request.prompt, mode = mode, trigger = RetrievalTrigger.DIRECT_REQUEST)
             } catch (e: Exception) {
-                log.warn("Memory retrieval failed, answering without it: {}", e.message)
+                log.warn("Memory retrieval failed, answering without it: {}", ProviderError.forLog(e.message))
                 null
             }
         } else null
@@ -225,7 +225,7 @@ fun Route.aiRoutes(
                 kind = "model", provider = "openrouter", model = decision.modelId, tier = decision.tier.name,
                 latencyMillis = (System.nanoTime() - startedAt) / 1_000_000, sessionId = request.sessionId, failed = true,
             )
-            log.warn("AI request failed: {}", e.message)
+            log.warn("AI request failed: {}", ProviderError.forLog(e.message))
             val status = when {
                 e.status == 401 || e.status == 403 -> HttpStatusCode.BadGateway
                 e.retryable -> HttpStatusCode.ServiceUnavailable

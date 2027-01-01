@@ -257,7 +257,7 @@ class ListenController(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Listening stopped", e)
+                Log.w(TAG, "Listening stopped: ${e::class.simpleName}")
                 _state.update { it.copy(status = ListenStatus.ERROR, listening = false, error = e.message ?: e::class.simpleName) }
             } finally {
                 toFollow.close()

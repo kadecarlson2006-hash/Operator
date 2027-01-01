@@ -1,5 +1,6 @@
 package com.operator.backend.camera
 
+import com.operator.backend.ai.ProviderError
 import com.operator.backend.usage.SpendLimitException
 import com.operator.backend.ai.AIProviderException
 import com.operator.core.tts.SpeakableText
@@ -96,9 +97,9 @@ fun Route.visionRoutes(
             provider.describe(question.take(MAX_QUESTION_CHARS), bytes, mimeType)
         } catch (e: AIProviderException) {
             if (e is SpendLimitException) return@post call.respond(spend.noLooking(), mapOf("error" to e.message))
-            // The question is logged, never the description: what a camera saw is exactly the
-            // thing that should not accumulate in a log file.
-            log.warn("Look failed: {}", e.message)
+            // Neither the question nor the description: what a camera saw is exactly the thing that
+            // should not accumulate in a log file.
+            log.warn("Look failed: {}", ProviderError.forLog(e.message))
             val status = when {
                 e.status == null -> HttpStatusCode.ServiceUnavailable
                 e.status in 400..499 -> HttpStatusCode.UnprocessableEntity

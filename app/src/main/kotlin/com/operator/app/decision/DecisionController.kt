@@ -325,7 +325,7 @@ class DecisionController(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Feedback not recorded", e)
+                Log.w(TAG, "Feedback not recorded: ${e::class.simpleName}")
                 // Put the buttons back rather than claiming a verdict was stored that was not.
                 _state.update { s -> s.copy(feedbackSent = if (s.spoken == comment) null else s.feedbackSent, said = s.said?.let { if (it.spoken == comment) it.copy(feedbackSent = null) else it }) }
             }
