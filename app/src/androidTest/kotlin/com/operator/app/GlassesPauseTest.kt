@@ -62,9 +62,13 @@ class GlassesPauseTest {
             app.runOnUiThread { container.useAddress(computer.address); container.prepareToStart(); assertTrue(container.glassesAudio.startListening()) }
             wait { container.locator.state.value.reach == Reach.CONNECTED }
             app.runOnUiThread { container.transcript.add("Hey Operator, remind me in an hour to call Dana.") }
-            wait(15_000) { container.reminders.all().size == 1 && idle() }
+            // Said, and a pause after it: what follows at once may be the rest of the same request.
+            wait(20_000) { container.reminders.all().size == 1 && container.decision.state.value.spoken?.startsWith("I'll remind you") == true && idle() }
+            Thread.sleep(3_000)
             app.runOnUiThread { container.transcript.add("Hey Operator, who wrote Moby Dick?") }
-            wait(20_000) { container.decision.state.value.spoken == "Herman Melville wrote it." && idle() }
+            runCatching { wait(20_000) { container.decision.state.value.spoken == "Herman Melville wrote it." && idle() } }
+                .onFailure { throw AssertionError("${container.decision.state.value} ${container.voice.value} ${container.transcript.entries()} ${computer.asked.map { it.first }}", it) }
+            Thread.sleep(1_000)
             app.runOnUiThread { container.transcript.add("Operator, never mind.") }
             Thread.sleep(3_000)
             assertEquals("it asks first", 1, container.reminders.all().size)
