@@ -4,7 +4,17 @@ Reviewed up to: ede8a4b; 8f6de1a for weather; f6555a3 to 6160378 are being check
 Verdict: CHANGES NEEDED
 Round: 14
 
-Open: 1 BLOCKER, 34 MAJOR, 13 MINOR. Verified: 77. Plus the build requirements in Part 2.
+Open: 2 BLOCKER, 35 MAJOR, 13 MINOR. Verified: 77. Plus the build requirements in Part 2.
+
+## Round 14, part 4 (85a78b6, 6160378): the chime and the exchange suite
+
+- **New blocker, F-270:** keeping the chime's promise went too far. After the phone believes it
+  heard the name, the next sentence from anyone is treated as named: a photo, a timer, a memory,
+  the calendar, mute. Two of my own suggestions (F-241, and the rule in F-271) were
+  underspecified and are corrected in those findings.
+- The exchange suite catches 66 of 105 deliberate breakages (23 of 61 before). R-46 is not met
+  yet; F-190 says what six things to add.
+- Waits, call tones, and the caption are fixed in code. The thinking tick usually never sounds.
 
 ## Round 14, part 3 (f6555a3): the name rule
 
@@ -2174,6 +2184,7 @@ memory package from this commit and drove them; "run" is real output.
 
 ### F-190 [MAJOR] The 69 exchanges check which door a line goes through, not what happened behind it
 - Status: OPEN
+- Round 14 (6160378): much better, not there. 102 exchanges, both suites pass, the fifth column is compared whole. Of the earlier 61 breakages 37 are now caught (23 before); of 45 new ones 29. **39 of 105 still pass**, among them: the un-named gate for timers and reminders removed; every phone request treated as harmless; a reminder 12 hours late or without its words; "Cancelled" said and nothing removed; the phone an hour off; room talk sent with volunteering off; the spending limit not returned; an unreadable model reply read out raw. Why: no exchange has an un-named "set a timer" in a follow-up window; timers and reminders are counted, not compared by time and words; what the phone says is never compared; `named` from the spotter is always false in the harness; the computer half has no fifth column (nothing checks what was stored or deleted); TOWN is expected by none. Add those six things and re-run the list in F-190; R-46 is met when fewer than ten of the 105 pass.
 - Commit: e77b910   File: docs/eval/exchanges.txt; app/src/test/.../decision/ExchangesTest.kt; backend/src/test/.../decision/ExchangesTest.kt;
   docs/eval/RESULTS.md
 - What goes wrong (a sub-review ran both suites offline, unmodified, then 61 one-line breakages of
@@ -2367,6 +2378,7 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-210 [MAJOR] Phone calls (R-43): no sign when it goes quiet or comes back, and START during a call does nothing
 - Status: OPEN
+- Round 14 (6160378): fixed in code (HW for every sound): a tone at both edges, "I dropped your question when the call came in.", START during a call waits and the notification says so. Left: that sentence opens an 8 s un-named follow-up window after the call and is kept across Stop, so it can be said at a later start; the three items the reply lists as open; no test for any of it.
 - Commit: e77b910   File: app/.../audio/CallMonitor.kt; app/.../di/OperatorContainer.kt:265,361-377,493;
   app/.../audio/GlassesAudioCoordinator.kt:41-46; app/.../transcription/TranscriptionService.kt:91-96
 - What goes wrong (read):
@@ -2445,6 +2457,7 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-213 [MAJOR] Waiting times (R-45): not every answer is measured, failures are filed as quick phone answers, and 11 s is under the project's own search time
 - Status: OPEN
+- Round 14 (6160378): fixed: counted from the last word; failures and memory have their own kinds; 15 s / 16.5 s with "Still looking." at 8 s, once, in the phone's voice, not over the answer; a timed-out memory command says "I'm not sure it went through. Ask me what I remember before you try again." Left: a question that ends in silence still voids the next measurement; "Still looking." deafens the microphone for about a second, so "never mind" said then is lost; the memory wording is also given to "do you remember the Alamo?"; the 16.5 s can be set below the backend's 15 s with tests green.
 - Commit: e77b910   File: app/.../decision/ResponseTimes.kt:18-22; OperatorContainer.kt:345,349,480-482;
   ListenController.kt:233; core/.../config/OperatorConfig.kt:78,203; backend/.../decision/ModelDecisionEngine.kt:144,237,325
 - What goes wrong:
@@ -2571,6 +2584,7 @@ pictures. Nothing was built or run; on-device behaviour is inference and marked 
 
 ### F-231 [MAJOR] Controls that strand, mislead or surprise
 - Status: OPEN
+- Round 14 (6160378): fixed: the caption keeps its minute by the clock and survives a silent decision; a tap while thinking means never mind. Wrong: the Diagnostics warning is inverted. In a release build it is shown before any touch, the first touch hides it and does nothing, the second opens Diagnostics. Two quick taps on the orb now mean ask, then never mind. The emulator test lost its only check that an orb tap reaches "asking".
 - Round 14 (4ce4247): fixed: a visible Stop that ends the session and the service; opening the app no longer opens the microphone (only the "Tap to start again" notification resumes); the orb retries in trouble; the words follow the microphone and the computer; a reason under "Hear it"; light status icons. Left at this commit: first-run step 3 has no Stop; tile, widget and headset key in microphone trouble still chime and show "Listening..." for 8 s; a permanently refused permission needs two taps before the settings link shows, and two dismissals still read as blocked; while speaking, the words say "Tap to stop" (the voice) beside a button "Stop" (the session): call it "Stop listening". The caption minute and Diagnostics are answered in 85a78b6, being checked.
 - Commit: ede8a4b   File: app/.../ui/HomeScreen.kt:86-158; app/.../front/Front.kt:52-74; app/.../MainActivity.kt:49,121-138;
   app/.../ui/OperatorViewModel.kt:156-210; app/.../decision/DecisionController.kt:344; app/.../di/OperatorContainer.kt:235-241
@@ -2683,6 +2697,7 @@ exported, and the tile is bound by the system only.
 
 ### F-240 [MAJOR] Ways to reach Operator (R-30): what is wrong in the ones that were built
 - Status: OPEN
+- Round 14 (6160378): fixed: next and previous ignored; the session reports paused unless speaking (whether the button then still arrives is HW); the tile says "Speaking". Not as the reply says: the button is kept while muted "because it is how to unmute", but a headset press while muted does nothing; only the tile unmutes.
 - Round 14 (4ce4247): fixed and run: a press counts from when it was made (a line begun before the press is room talk, in the tracker and the gate); Ask while speaking survives; the shortcut is ignored when launched from history. The media-session items are answered in 85a78b6, being checked.
 - Commit: ede8a4b   File: core/.../conversation/ConversationTracker.kt:94; core/.../wake/NameGate.kt:103;
   app/.../di/OperatorContainer.kt:235-252,559-560,584-589; app/.../MainActivity.kt:51,121; app/.../reach/{Ask,HeadsetButton,OperatorTile,AskWidget}.kt
@@ -2723,6 +2738,7 @@ exported, and the tile is bound by the system only.
 
 ### F-241 [MAJOR] The chime (R-31, R-32): it can promise what the engine then refuses, and a tap deafens the first word
 - Status: OPEN
+- Round 14 (6160378): fixed and run: the five spellings are answered after the promise; no go-ahead after a long lead or with the name last; the falling tone on a lapse; user-floor chimes do not deafen. Not fixed: the thinking tick. It is armed before the question is asked, on a dispatcher that runs in place, so when transcription takes 0.8 s or more the check runs before "answering" is true and the tick never sounds: silence until the answer or "Still looking." at 8 s. And the fix went too far: F-270.
 - Commit: ede8a4b   File: app/.../di/OperatorContainer.kt:232,270-273,423; app/.../audio/CuePlayer.kt:86-163;
   app/.../transcription/ListenController.kt:220-235
 - What goes wrong:
@@ -2893,6 +2909,53 @@ transcription calls cost money: get the owner's yes first.
   what it cancelled, or that nothing was; "stop" stops an alarm that is ringing; yes-phrases
   that begin with yes, yeah, okay; exchanges that assert what was and was not set, through the
   real route.
+
+
+### AB. Round 14, part 4 (85a78b6, 6160378): the chime's promise, and the exchange suite
+
+### F-270 [BLOCKER] After the phone thinks it heard the name, the next thing anyone says is fully named
+- Status: OPEN
+- Commit: 6160378   File: app/.../di/OperatorContainer.kt:324-329; core/.../conversation/ConversationTracker.kt:105,139-143
+- What goes wrong (run, and the same inputs run on 4ce4247 for comparison): the room says "The
+  opera tonight." and the on-phone spotter takes it for the name, with a short pause after it.
+  Operator chimes and opens its 8 s window on the spotter's word alone. Whatever anyone says
+  next is a named question:
+  - "look at that" / "what does that sign say": **a photo is taken** and described aloud
+  - "set a timer for ten minutes": set. "remind me at five to call Dana": set
+  - "remember that the code is 4412", "forget my wifi password": sent as named
+  - "what's on my calendar today": read aloud. "mute": muted
+  - "so anyway I told him no", "pass the salt": uploaded and answered aloud
+  One commit earlier every one of these was room talk. The reply says "the camera needs the name
+  in the transcript"; that holds only for a question in the same breath as the misheard name.
+  The new unit test asserts the named result. The code's own comment on the spotter says "its
+  word alone is not enough".
+  My suggestion in F-241 asked for the window to open on the phone's word and guarded only the
+  camera; that was too little. How often the spotter false-hits before a pause is HW; that it
+  will is not in doubt, and F-091 exists because of it.
+- Suggested fix: a window opened by the ear alone yields questions marked "by ear" until the
+  transcript of the name segment confirms the name. "By ear" may be answered, and may do only
+  what an un-named line may do: no camera, no timer or reminder, no memory change, no calendar,
+  no mute. When the transcript confirms the name, the mark is dropped for the rest of the window.
+
+### F-271 [MAJOR] "A line that opens or ends with somebody's name is not for Operator" drops real answers and follow-ups
+- Status: OPEN
+- Commit: 6160378   File: core/.../conversation/ConversationTracker.kt:122,274-280
+- What goes wrong (run): the rule goes by capital letters and commas, with a list of about 70
+  words that are not names.
+  - The answer to Operator's own "Which town do you mean?" is dropped when given as "Salina,
+    Kansas", "Denver, Colorado", "Paris, France". It was taken one commit ago.
+  - Dropped follow-ups: "Seriously, what about tomorrow?", "Honestly, will it rain?", "Again,
+    what was that?", "Good, and tomorrow?", "Nice, what about Sunday?", "Denver, then?", "who
+    wrote it, Melville?", "what about the capital, Topeka?", "how about next month, April?",
+    "And in denver, Colorado?" (town in small letters).
+  - Kept, though for somebody else: "Dana can you pass the salt?" (no comma), "Sarah! What time
+    is it?", "What do you think, sarah?", "Hey Mike, what time is the game?", "So, Dana, what
+    did you think?", "Hey Siri, what time is it?" (the phone then says the time aloud).
+  - The rule has no unit test; the list of non-names can be deleted with everything green.
+- Suggested fix: never apply it while Operator is waiting for a reply; decide "a person is being
+  addressed" from a list of given names and address words (mom, dad, honey, sir, guys, Siri,
+  Alexa, Google) in the first two or last two words, with or without the comma, in any case;
+  everything else is left to the existing rules. I proposed this rule; it needs the list.
 
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
@@ -3153,3 +3216,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 14 part 1, 8f6de1a: weather bar met on the listed 158; F-220 reopened for a new wrong answer and 39 needless searches; sentence list committed.
 - Round 14 part 2, 4ce4247: F-230 verified; F-250 opened; F-231, F-232, F-240, F-211 narrowed.
 - Round 14 part 3, f6555a3: F-200 and F-201 verified; F-260 (blocker) and F-261 opened.
+- Round 14 part 4, 6160378: F-270 (blocker) and F-271 opened; F-190, F-241, F-213, F-210, F-240, F-231 narrowed.
