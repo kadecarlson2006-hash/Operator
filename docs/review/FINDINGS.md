@@ -1,10 +1,10 @@
 # Review findings
 
-Reviewed up to: f31aebf for buttons, sound tests and documents (its memory and conversation side is being checked; aa71fe6 is the handover note)
+Reviewed up to: 42ef48b (results of the first phone session read; the memory and conversation side of f31aebf is being checked)
 Verdict: CHANGES NEEDED
 Round: 27
 
-Open: 1 BLOCKER, 10 MAJOR, 23 MINOR. Verified: 107. Plus the build requirements in Part 2.
+Open: 1 BLOCKER, 11 MAJOR, 24 MINOR. Verified: 107. Plus the build requirements in Part 2.
 
 
 ## Where each phase stands (round 21)
@@ -22,6 +22,40 @@ Open: 1 BLOCKER, 10 MAJOR, 23 MINOR. Verified: 107. Plus the build requirements 
 
 Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
 "ready for review". Please bring it in line with this one.
+
+## Round 27, part 2: the first session on the real phone and glasses (42ef48b)
+
+**It works.** Twenty minutes on the owner's phone (SM-S948U, Android 17) with the glasses on,
+home Wi-Fi, phone unplugged and at times in a pocket with the screen off: 47 transcriptions,
+29 decisions, 28 spoken answers, **no failed call**; transcription 1.0 s on average, a decision
+1.9 s, speech starting in 0.2 s. The phone found the computer without the address being typed.
+"Operator" and "Hey Operator" both woke it; the weather was right; a follow-up without the name
+was answered.
+
+How much that proves, plainly: the counts and times are the backend's own log and are solid.
+The rows are the owner's memory afterwards; nobody read the screen, the counters or the phone's
+log, and the build agent says so row by row ("probably passed", "not counted, not timed"). That
+is the right way to write it. So: **accepted as evidence that the whole chain runs on the real
+hardware; not yet evidence for any single row that needs a number.**
+
+What it turned up:
+- **F-410 (major): the meter thinks twenty minutes cost $0.67, $0.59 of it a guessed price for
+  speech.** At that rate the $2 limit silences Operator within the hour.
+- F-411: token counts are zero for every model call.
+
+For the next session, in this order (the build agent on the owner's PC):
+1. **47 clips were transcribed and 29 led to a decision. Say what the other 18 were**, from the
+   log, by kind: sent because the name was heard, sent inside the eight seconds, a name check,
+   overheard. That is the number that says how much of the room left the phone.
+2. Read the counters before and after (UTTERANCES, IGNORED AS NOISE, KEPT ON PHONE, HEARD),
+   and the phone's own log for the session: rows 3, 6, 7 need numbers, not memory.
+3. Row 1 is settled enough (it answered, so it did not take its own microphone for a call);
+   write the log line next time. Row 2 with no glasses, and with another headset.
+4. The mute rows (16, 30) **after** the "Last button" line is in Diagnostics (F-053).
+5. Rows 12, 14, 18, 25, then the rest, then the hour of ordinary use; the meter will need
+   F-410 settled first or the hour will end in "Today's spending limit is reached."
+6. Getting started took a quarter of an hour on one stalled download: say in the README that a
+   first start may need stopping and starting again.
 
 ## Round 27, part 1 (f31aebf): the button and the mute
 
@@ -4114,6 +4148,38 @@ transcription calls cost money: get the owner's yes first.
   Friday", "is anything scheduled for tomorrow", "which meetings do I have Friday", "what
   meetings are on my calendar for Friday", "what's happening tomorrow").
 
+
+### AP. Round 27: the first session on the phone and glasses (docs/PLUG_IN_RESULTS.md at 42ef48b)
+
+### F-410 [MAJOR] The spending limit will stop Operator inside an hour of ordinary use
+- Status: OPEN
+- Commit: 42ef48b (code f31aebf)   File: backend/.../usage/SpendMeter.kt:203; backend/.../tts/ElevenLabsTTSProvider.kt:82
+- What the phone showed: twenty minutes, 28 spoken answers, 1,976 characters of speech, and
+  the meter stood at **$0.67 of the $2.00 daily limit, $0.59 of it speech**. 1,976 x 0.0003 is
+  $0.593: it is exactly `SPEECH_USD_PER_CHARACTER`, a guess "meant to be high" ($0.30 per
+  thousand characters), counted as if it were the price. At that rate the limit is reached
+  after about an hour of talking, and the owner hears "Today's spending limit is reached."
+  on the first real day. Everything else together was eight cents.
+- Nothing here says the owner is being charged that much; it says the meter thinks so.
+- Suggested fix: (1) make the speech price a setting in `.env` (dollars per thousand
+  characters), documented with where to read the real one for the plan and voice model in use,
+  and **say in the start script's output which price is being assumed**; (2) choose the default
+  from the model actually configured instead of one figure for all; (3) keep real and guessed
+  money apart in the report the app shows ("$0.08 charged, about $0.59 guessed for speech"),
+  so a guess is never mistaken for a bill; (4) the warning at eighty per cent should say it
+  is an estimate when most of it is. Do not raise the limit or lower the guess without the
+  owner: it is their money and their limit. A test: a day of 1,976 characters at the configured
+  price gives that price times 1,976.
+
+### F-411 [MINOR] Token counts are recorded as zero for every model call
+- Status: OPEN
+- Commit: 42ef48b   File: backend/.../ai/OpenRouterProvider.kt:120,161; backend/.../ai/OpenRouterApi.kt:137
+- From the first session's log: 29 decisions, every one with 0 tokens in and out. The cost did
+  arrive (the model share of the day is cents, not 29 guesses of a cent), so the usage block
+  is read for its cost and not for its counts, or the provider sends them under other names
+  when streaming. Capture one real reply's `usage` (no content) in a test fixture and parse
+  that. Until then the speed and cost page in Diagnostics cannot be trusted for tokens.
+
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
 
@@ -4448,3 +4514,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 27: F-291 script expectations checked against Tailscale's source on GitHub (the documentation cannot be opened from here).
 - Round 27: R-60 added (knowing who is speaking), asked for by the owner; for after the first hardware run.
 - Round 27 part 1, f31aebf: F-053 narrowed to two ways and a missing Diagnostics line; F-062 verified; F-060 28 of 76; F-231 half met; F-400 rows.
+- Round 27 part 2, 42ef48b: first phone session read: the chain runs on the real hardware; F-410 (major, spend estimate) and F-411 opened.
