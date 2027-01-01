@@ -58,7 +58,8 @@ class GlassesPauseTest {
     fun neverMindAboutAnAnswerDoesNotCancelAReminder() = FakeComputer("Herman Melville wrote it.", seconds = 1).use { computer ->
         fun idle() = !container.voice.value.busy && !container.decision.state.value.answering
         try {
-            wear(true)
+            // Nothing can really be heard through pretended glasses, and this is about what was said last.
+            wear(false)
             app.runOnUiThread { container.useAddress(computer.address); container.prepareToStart(); assertTrue(container.glassesAudio.startListening()) }
             wait { container.locator.state.value.reach == Reach.CONNECTED }
             app.runOnUiThread { container.transcript.add("Hey Operator, remind me in an hour to call Dana.") }
@@ -72,7 +73,7 @@ class GlassesPauseTest {
             Thread.sleep(3_000)
             assertEquals("it asks first", 1, container.reminders.all().size)
         } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
-            throw AssertionError("${container.decision.state.value} ${container.voice.value} ${container.transcript.entries()} ${container.reminders.all()} ${container.listen.state.value} ${computer.asked.map { it.first }}", e)
+            throw AssertionError("${container.decision.state.value.let { listOf(it.spoken, it.error, it.answering, it.asked) }} ${container.voice.value.phase} ${container.voice.value.error} ${container.transcript.entries()} ${container.reminders.all()} ${container.listen.state.value} ${computer.asked.map { it.first }}", e)
         } finally {
             app.runOnUiThread {
                 container.reminders.all().forEach { container.reminders.remove(it) }
