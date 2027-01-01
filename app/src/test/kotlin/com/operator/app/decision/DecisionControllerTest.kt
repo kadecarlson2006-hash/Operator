@@ -593,7 +593,7 @@ class DecisionControllerTest {
         val cues = object : Cues { override fun attention() = Unit; override fun working() = Unit; override fun failed() = Unit; override fun dismissed() { tones++ } }
         val c = DecisionController(SlowBackend(reply = { DecideResponse(reasonCode = "NOT_ADDRESSED") }), RollingTranscript(), this, speak = { said += it; true },
             stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) }, cues = cues)
-        c.ask(com.operator.core.conversation.Turn.Question("pass the salt", byEar = true)); advanceUntilIdle()
+        c.ask(com.operator.core.conversation.Turn.Question("and then she passed me the salt", byEar = true)); advanceUntilIdle()
         assertEquals(1 to 0, tones to said.size)
         c.ask("pass the salt"); advanceUntilIdle()
         assertEquals("somebody who used the name is told", 1 to 1, tones to said.size)
@@ -605,10 +605,12 @@ class DecisionControllerTest {
         val cues = object : Cues { override fun attention() = Unit; override fun working() = Unit; override fun failed() = Unit; override fun dismissed() { tones++ } }
         val c = DecisionController(SlowBackend(reply = { asked++; DecideResponse(shouldSpeak = true, response = "Here is the salt.") }), RollingTranscript(), this, speak = { said += it; true },
             stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) }, cues = cues)
-        c.ask(com.operator.core.conversation.Turn.Question("pass the salt", byEar = true)); advanceUntilIdle()
+        c.ask(com.operator.core.conversation.Turn.Question("and then she passed me the salt", byEar = true)); advanceUntilIdle()
         assertEquals(Triple(1, 0, 0), Triple(tones, asked, said.size))
         c.ask(com.operator.core.conversation.Turn.Question("what's the weather", byEar = true)); advanceUntilIdle()
         assertEquals("a question is still answered", Triple(1, 1, 1), Triple(tones, asked, said.size))
+        c.ask(com.operator.core.conversation.Turn.Question("weather tomorrow", byEar = true)); advanceUntilIdle()
+        assertEquals("short enough to have been meant, so it is told what was wrong", Triple(1, 1, com.operator.app.tools.LocalTools.TOGETHER), Triple(tones, asked, said.last()))
     }
 
     @Test

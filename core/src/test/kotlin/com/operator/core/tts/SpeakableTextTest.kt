@@ -2,6 +2,7 @@ package com.operator.core.tts
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class SpeakableTextTest {
 
@@ -85,5 +86,12 @@ class SpeakableTextTest {
     ).forEach { (written, spoken) ->
         assertEquals(spoken, SpeakableText.clean(written))
         assertEquals(spoken, SpeakableText.clean(spoken))
+    }
+
+    @Test
+    fun `a dash between two things is not a range`() {
+        assertEquals("High 45, low 15 - 60 percent chance of snow.", SpeakableText.clean("High 45, low 15 - 60% chance of snow."))
+        assertEquals("5 to 10 percent", SpeakableText.clean("5-10%"))
+        listOf("It is $5-7pm.", "About $20-30 minutes.").forEach { assertTrue(" to " !in SpeakableText.clean(it), it) }
     }
 }

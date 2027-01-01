@@ -181,7 +181,10 @@ class LocalTools(
             is LocalRequest.Cancel -> if (request.kind == Kind.ALARM && request.about.isEmpty() && stopRinging()) "Stopped." else cancel(request)
             is LocalRequest.Quiet ->
                 if (quietFor(request.millis)) "Okay. For ${LocalRequests.sayLength(request.millis)} I'll only answer to my name." else "I already only speak when I'm asked."
-            is LocalRequest.Remind -> set(request.atMillis, request.text, request.timerMillis, request.alarm)
+            is LocalRequest.Remind -> set(request.atMillis, request.text, request.timerMillis, request.alarm).also {
+                // A timer in between has nothing to do with "when should I remind you?", which still wants its answer.
+                if (request.timerMillis != null && open == null && (asked is Open.Time || asked is Open.Words)) { open = asked; openUntil = clock() + OPEN_MILLIS }
+            }
         }
     }
 
@@ -317,6 +320,8 @@ class LocalTools(
 
     /** "No, make it six." */
     private fun correct(last: Reminder, said: String): String {
+        // Before anything goes: it would be gone, and called changed.
+        if (last.kind == Kind.ALARM && !canRing()) return CANNOT_RING
         latest = last
         if (last.kind == Kind.TIMER) return LocalRequests.length(said, now())?.let { reminders.remove(last); CHANGED + set(clock() + it, null, it, alarm = false) } ?: LEFT_AS_IT_WAS
         val day = Instant.ofEpochMilli(last.atMillis).atZone(zone()).toLocalDate()

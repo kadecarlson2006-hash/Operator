@@ -386,6 +386,7 @@ class LocalToolsTest {
             "what's next on my calendar" to "Next is Dentist, in 1 hour.", "what's on my calendar tomorrow" to "Tomorrow: Night shift until 7:00 AM.",
         ).forEach { (asked, said) -> assertEquals(asked, PhoneAnswer(said, private = true), t.respond(asked)) }
         assertEquals("I can only read your calendar, not change it.", t.answer("move my dentist appointment"))
+        listOf("put the meeting notes in my memory", "create a meeting agenda for Monday", "add a meeting note").forEach { assertNull(it, t.answer(it)) }
         assertTrue("one day at a time" in t.answer("how does my week look")!!)
     }
 

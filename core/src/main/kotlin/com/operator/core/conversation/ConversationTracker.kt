@@ -244,7 +244,7 @@ class ConversationTracker(
 
     private fun dismiss(text: String, named: Boolean): Turn {
         reset()
-        val back = text.lowercase().trim { !it.isLetterOrDigit() } in TAKING_BACK
+        val back = bare(text) in TAKING_BACK
         // Anybody may end the conversation. Undoing what was set takes the one who set it.
         byName = named
         tookBack = back && named
@@ -346,7 +346,11 @@ class ConversationTracker(
         private val ASSISTANTS = setOf("siri", "alexa", "google", "cortana", "bixby")
 
         fun isDismissal(text: String): Boolean =
-            text.lowercase().replace('’', '\'').replace(",", "").trim { !it.isLetterOrDigit() }.let { it in DISMISSALS || it.replace(AROUND_A_DISMISSAL, "") in DISMISSALS }
+            bare(text) in DISMISSALS
+
+        /** Without what is only manners: "cancel that, please" takes back what "cancel that" does. */
+        private fun bare(text: String): String =
+            text.lowercase().replace('’', '\'').replace(",", "").trim { !it.isLetterOrDigit() }.let { if (it in DISMISSALS) it else it.replace(AROUND_A_DISMISSAL, "") }
 
         private val AROUND_A_DISMISSAL = Regex("""^(?:(?:okay|ok|alright|all right|well|yeah|please) )+| (?:please|thanks|thank you|now)$""")
 

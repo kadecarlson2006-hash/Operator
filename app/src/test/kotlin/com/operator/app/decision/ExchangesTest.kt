@@ -99,7 +99,7 @@ class ExchangesTest {
         val looker = Looker(glasses, backend, this)
         fun finished() { conversation.onAnswering(); conversation.onOperatorFinished(now()) }
         val decision = DecisionController(
-            backend, transcript, this, speak = { lastSpoken = it; if (it != ANSWER) says = it; finished(); true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) },
+            backend, transcript, this, speak = { lastSpoken = it; if (it != ANSWER) says = it; if (it == LocalTools.TOGETHER) did = "NAME"; finished(); true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) },
             onAsked = conversation::expectReply, onKept = { conversation.onKept(now()); tools.somethingElseKept() }, cues = cues, changes = tools::changes,
             onPhone = { q, more, named -> tools.respond(q, more, named)?.also { did = if (it.text == LocalTools.NAME_FIRST || it.text == LocalTools.WITH_NAME) "NAME" else "PHONE" } },
             look = { q, mode, muted, more -> looker.answer(q, mode, muted, more)?.also { did = if (photos > 0) "CAMERA" else "PHONE" } }, onDropped = looker::stop, onNotMeant = conversation::wasNotForUs, clock = now,

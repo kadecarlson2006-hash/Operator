@@ -2,7 +2,7 @@
 #
 # area | phone | computer | state | lines
 #
-# count: 177
+# count: 181
 #
 # Lines are separated by " / " and said two seconds after the one before, or after the answer to it.
 # "(20s)" before a line waits that long instead, and "(quick)" half a second. Only the last line is judged.
@@ -198,3 +198,7 @@ memory | ASK | MEMORY | sent=yes; context=4; told=Forgotten. | Operator, remembe
 memory | STOP | - | - | Operator, remember that Dana prefers email / what's the capital of Australia? / Operator, forget it
 memory | ASK | MEMORY | sent=forget that; context=4; set=reminder Thu 5:00 PM Reminder: call Dana.; told=Forget what I just stored? Say: Operator, yes.; kept=Dana prefers email | Operator, remind me at five to call Dana / Operator, remember that Dana prefers email / Operator, forget it
 memory | ASK | MEMORY | sent=forget that; context=4; told=Okay, I'll keep it.; kept=The gate code is 4412; kept=The gate code is 5521 | Operator, remember that the gate code is 5521 / Operator, remember that the gate code is 4412 / Operator, forget it
+phone | STOP | - | says=Cancelled the reminder for 5:00 PM: call Dana. | Operator, remind me at five to call Dana / Operator, cancel that please
+phone | STOP | - | says=Cancelled the reminder for 5:00 PM: call Dana. | Operator, remind me at five to call Dana / Operator, never mind, thanks
+phone | PHONE | - | says=I'll remind you at 5:00 PM: call Dana.; set=timer Thu 2:20 PM Your timer for 10 minutes is done.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me to call Dana / Operator, set a timer for ten minutes / Operator, at five
+ear | NAME | - | says=I didn't catch my name. Say it again with the request, or tap and then ask. | [ear] The opera tonight. / weather tomorrow

@@ -59,7 +59,7 @@ sealed interface CalendarQuestion {
         private val AND = Regex("""(?:and |what about |how about |and what about )?(?:for |on )?(?<day>$DAYS)""")
         /** About the calendar and not one of the above. The model knows nothing of it, and would make something up. */
         private val CHANGE = Regex(
-            """(?:cancel|add|move|put|delete|remove|reschedule|schedule|book|create|make)\b(?!.*\b(?:timers?|alarms?|reminders?)\b)(?:.*\b(?:my|the) (?:calendar|schedule|agenda)| (?:my|an?|the)(?: [\w']+){0,2} (?:meetings?|appointments?))\b.*|""" +
+            """(?:cancel|add|move|put|delete|remove|reschedule|schedule|book|create|make)\b(?!.*\b(?:timers?|alarms?|reminders?)\b)(?:.*\b(?:my|the) (?:calendar|schedule|agenda)| (?:my|an?|the)(?: [\w']+){0,2} (?:meetings?|appointments?)(?! (?:notes?|agenda|minutes|summary|room|link)))\b.*|""" +
                 """(?:cancel|move|delete|reschedule) my $CLOCK(?: $DAYS)?""",
         )
         private val OTHER = Regex(

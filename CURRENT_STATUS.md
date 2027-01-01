@@ -1,5 +1,8 @@
 # CURRENT STATUS — OPERATOR
 
+**January 2027:** Phases 1-9 of [the plan](docs/PLAN_TO_PLUG_IN_DAY.md) are built and under review in `docs/review/`. Nothing since 2026-09-25 has
+run on the phone or the glasses; [docs/PLUG_IN_DAY.md](docs/PLUG_IN_DAY.md) is how that is done. What follows was written in September 2026.
+
 **Current milestone:** 16 — Camera context. Milestones 14, 15 and 16 landed on 2026-09-06 and are
 green in CI. Two of the three are deliberately partial and say so: Milestone 15 has no ring
 hardware to test against (risk 10), and Milestone 16's glasses capture is not wired (risk 57).

@@ -291,6 +291,8 @@ class DecisionController(
 
     /** "When should I remind you?" followed by somebody else's remark, or a remark after what only sounded like the name. */
     private fun notMeant(asked: Asked): DecideResponse? =
+        // "Weather tomorrow", after a chime that said to go ahead: a tone alone does not say what was wrong.
+        if (!asked.named && asked.byEar && !ConversationTracker.soundsLikeARequest(asked.question) && asked.question.trim().split(' ').size <= SHORT_WORDS) done(PhoneAnswer(LocalTools.TOGETHER)) else
         DecideResponse(reasonCode = NOT_A_REPLY).takeIf { !asked.named && (asked.byEar && !ConversationTracker.soundsLikeARequest(asked.question) || asked.replyTo == ON_PHONE && !ConversationTracker.soundsLikeARequest(asked.question) || LocalTools.corrects(asked.question) || ConversationTracker.onlyForThePhone(asked.question)) }?.also { onNotMeant() }
 
     /**
@@ -424,6 +426,7 @@ class DecisionController(
     companion object {
         private const val MEMORY_KEPT = "MEMORY_KEPT"
         private val REFUSALS = setOf(LocalTools.NAME_FIRST, LocalTools.TOGETHER)
+        private const val SHORT_WORDS = 4
         const val STILL_LOOKING = "Still looking."
         private const val FOR_USER_MILLIS = 15 * 60_000L
 

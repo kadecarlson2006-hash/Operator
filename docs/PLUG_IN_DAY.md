@@ -3,6 +3,8 @@
 One page, in order. Stop at the first thing that fails and write down what you saw; what comes after it usually depends on it.
 Nothing here has been seen to work on the phone and glasses since September 25, 2026. That is what the day is for.
 
+This is a test build, and it works on your home Wi-Fi only. Questions cost a little money, up to the daily limit in `.env`.
+
 ## Before you plug in (on the PC)
 
 1. Get the latest version: `cd C:\Users\Vector\Operator; git pull`
@@ -20,7 +22,7 @@ Nothing here has been seen to work on the phone and glasses since September 25, 
 If it says the phone is not paired, do 3 and then 5 again. If it can't find the computer, type the address that the window from 3
 shows; Windows Firewall must allow Java on private networks.
 
-## Does it work (about 40 minutes)
+## Does it work (about an hour)
 
 The numbers below are under Settings, Diagnostics.
 
@@ -44,6 +46,14 @@ The numbers below are under Settings, Diagnostics.
 | 16 | Mute and unmute from the notification on the lock screen | Each has its own sound |
 | 17 | "Hey Meta, what time is it", then "Hey Operator, what time is it" | Operator still hears you, or says that it can't |
 | 18 | "Operator, what's on my calendar?" Allow it in the app when asked, and ask again | It matches your calendar |
+
+| 19 | Press "Stop listening" in the middle of an answer, and again while it reads your calendar | It stops at once |
+| 20 | Start a voice recorder, or the phone's video camera, while Operator listens. Then close it | It says another app has the microphone, and comes back afterwards |
+| 21 | Have somebody say "the operator said so" or "smooth operator", and then "set a timer for ten minutes" | No timer is set |
+| 22 | Ask from the notification on the lock screen, from the quick-settings tile, and from the widget | Each one is answered |
+| 23 | "Operator, remind me at five to call Dana", then "Operator, never mind". Then set it again, ask something else, and say "Operator, cancel it" | The first is cancelled at once. The second time it asks first |
+| 24 | In airplane mode: "Operator, what's on my calendar?" | It is read out. Write down how that voice sounds |
+| 25 | "Hey Operator", wait for the chime, then "weather tomorrow". Ten times | Write down how many are answered, and how many get "I didn't catch my name" |
 
 ## The camera (only if the app was built with Meta's toolkit)
 

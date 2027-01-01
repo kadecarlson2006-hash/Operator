@@ -41,12 +41,12 @@ object SpeakableText {
     private const val SCALES = """(?:\s?(hundred|thousand|million|billion|trillion|[KMB])\b)?"""
     private val MONEY = Regex("""([$€£])($NUMBER)?(?:\.(\d\d)(?!\d)|(\.\d+))?$SCALES(-(?=[A-Za-z])| (?=(?:bill|gift|coupon|fee|fine|ticket|tip)s?\b))?""", RegexOption.IGNORE_CASE)
     /** With spaces round it a dash is a range only between two prices: "$3.19 - 10 cents less" is not one. */
-    private val PRICE_RANGE = Regex("""([$€£])($NUMBER)(\.\d+)?$SCALES(?:\s?[-–—]\s?\1|[-–—]|\sto\s\1(?=[\d.,]+\s?(?:hundred|thousand|million|billion|trillion|[KMB])\b))(?=($NUMBER)(\.\d+)?$SCALES)(?!\d+-\d)""", RegexOption.IGNORE_CASE)
+    private val PRICE_RANGE = Regex("""([$€£])($NUMBER)(\.\d+)?$SCALES(?:\s?[-–—]\s?\1|[-–—]|\sto\s\1(?=[\d.,]+\s?(?:hundred|thousand|million|billion|trillion|[KMB])\b))(?=($NUMBER)(\.\d+)?$SCALES)(?!\d+-\d)(?!\d[\d.,]*\s?(?:[ap]\.?m\b|(?:cent|second|minute|hour|day|mile|degree)s?\b))""", RegexOption.IGNORE_CASE)
     private val AMERICAN = Regex("""\bUS\$(?=[\d.])""")
     private val DECIMAL_COMMA = Regex("""€(\d+),(\d\d)(?![\d,])""")
     /** "$5/month". */
     private val EACH = Regex("""\b(dollars?|cents?|euros?|pounds?|pence|penny)\s?/\s?(?=[A-Za-z])""")
-    private val PERCENT_RANGE = Regex("""(?<![\w.,$€£°-])(\d+(?:\.\d+)?)\s?[-–—]\s?(?=(\d+(?:\.\d+)?)\s?%)""")
+    private val PERCENT_RANGE = Regex("""(?<![\w.,$€£°-])(?<!\b(?:low|high|lows|highs) )(\d+(?:\.\d+)?)\s?[-–—]\s?(?=(\d+(?:\.\d+)?)\s?%)""")
     private val CENTS = Regex("""(?<![\d.])(\d+)\s?¢""")
     private val UNITS = mapOf("$" to listOf("dollar", "dollars", "cent", "cents"), "€" to listOf("euro", "euros", "cent", "cents"), "£" to listOf("pound", "pounds", "penny", "pence"))
     private val SCALE = mapOf("k" to "thousand", "m" to "million", "b" to "billion")

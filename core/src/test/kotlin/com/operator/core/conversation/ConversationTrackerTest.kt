@@ -300,4 +300,16 @@ class ConversationTrackerTest {
         ).forEach { assertEquals(Turn.Question(it, unnamed = true), after(it), it) }
         listOf("Salina, Kansas", "Denver, Colorado", "Paris, France").forEach { assertEquals(Turn.Question(it, unnamed = true, reply = true), after(it, asked = true), it) }
     }
+
+    @Test
+    fun `manners do not stop it from being taken back`() {
+        listOf("cancel that please", "okay, cancel that", "please cancel", "never mind, thanks", "never mind").forEach {
+            val t = ConversationTracker().apply { onOperatorFinished(0) }
+            assertEquals(Turn.Dismissed, t.onHeard("Operator, $it", 1_000, 2_000), it)
+            assertTrue(t.tookBack, it)
+        }
+        val t = ConversationTracker().apply { onOperatorFinished(0) }
+        assertEquals(Turn.Dismissed, t.onHeard("Operator, thank you", 1_000, 2_000))
+        assertTrue(!t.tookBack)
+    }
 }

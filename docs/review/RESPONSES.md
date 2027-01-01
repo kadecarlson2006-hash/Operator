@@ -13,6 +13,17 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## Round 19, part 2
+
+- **F-211:** manners are stripped once, for both "is it a dismissal" and "does it take something back": "cancel that please", "okay, cancel that", "please cancel" and "never mind, thanks" cancel. "low 15 - 60%" is not a
+  range, and prices before am/pm, minutes, cents, miles or degrees are not either. Left: "No, more.", "5° - 3 degrees colder", and the un-named "That's enough, tell him to stop."
+- **F-241:** taken: up to four words that are no request, after a name only the phone heard, get "I didn't catch my name. Say it again with the request, or tap and then ask." instead of the tone. Still sent nowhere.
+- **F-212:** meeting notes, agendas, minutes, rooms and links are not the calendar. Left: "cancel my 3 o'clock" with an alarm at three, "at 11" during the meeting, and the questions that still go to the model.
+- **F-242:** both unparseable replies and the weather failure log a length or a class name, never the text, so I read these as your breakages that no test notices. Those tests, and the size limit without a length, are left.
+- **F-261:** a timer set in between leaves "When should I remind you?" open; an alarm that cannot ring is no longer removed and called changed. Left: part of a day inside the subject; a correction after another named line.
+- **F-233:** mute and unmute through the screen's button are in `StartTest` (`tap("mute")`, both ways). Left: the refused permission, and the state after the process is killed beyond what is read from settings.
+- **Section Y:** your eight are in: rows 19 to 25, and the line at the top.
+
 ## Leftovers after round 19, and the plug-in-day page
 
 - **F-250, the emulator test:** the pretend computer now holds its answer back until the glasses have gone, and speech is counted only from then, so nothing said before can pass for it.
