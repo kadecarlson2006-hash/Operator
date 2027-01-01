@@ -56,7 +56,7 @@ done
 # --- Rule 2: nothing key-shaped anywhere tracked -------------------------------------------
 # Test fixtures deliberately contain fake keys to prove redaction works, so test sources are
 # excluded rather than the patterns being loosened.
-patterns='sk-or-v1-[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{32,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|xi-[A-Za-z0-9]{32,}'
+patterns='sk-or-v1-[A-Za-z0-9]{20,}|sk-(proj|svcacct|ant)-[A-Za-z0-9_-]{24,}|sk-[A-Za-z0-9]{32,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|xi-[A-Za-z0-9]{32,}'
 for file in $(git ls-files); do
     case "$file" in
         */src/test/*|scripts/check-secrets.sh) continue ;;

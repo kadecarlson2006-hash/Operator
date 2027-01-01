@@ -45,8 +45,10 @@ class DecisionRoutesTest {
 
     private class FakeAi(private val reply: String) : AIProvider {
         var calls = 0
+        var last = ""
         override suspend fun generate(request: AIRequest): AIResponse {
             calls++
+            last = "${request.systemPrompt}\n${request.userContent}"
             return AIResponse(reply, request.modelId, latencyMillis = 15)
         }
     }
@@ -231,6 +233,17 @@ class DecisionRoutesTest {
         assertEquals(0, ai.calls)
         assertTrue(code("who won the game", ""","named":false""") != "NOT_A_REPLY")
         assertTrue(code("Lovely day.", "") != "NOT_A_REPLY", "said to Operator by name")
+    }
+
+    @Test
+    fun `a remark nobody asked for is not told what was remembered`() = testApplication {
+        val ai = FakeAi("""{"shouldSpeak":false}""")
+        setup(ai)
+        // The phone calls these named, as nobody in particular asked.
+        decide(client, """{"trigger":"AMBIENT","mode":"ACTIVE","named":true,"transcript":["Someone: Operator, remember that my pin is","Someone: 4417","Operator: Stored.","Someone: the deadline is Thursday"]}""")
+        assertEquals(1, ai.calls)
+        assertTrue("the deadline is Thursday" in ai.last)
+        assertFalse("4417" in ai.last || "my pin" in ai.last)
     }
 
     @Test

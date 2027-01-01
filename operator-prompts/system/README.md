@@ -8,4 +8,4 @@ Versioned personality/system prompts live here, one file per version:
 They are loaded at runtime by the backend (Milestone 6+), never embedded in Kotlin source.
 The prompt version in use is recorded per session for debugging.
 
-No prompt is committed yet; the first version arrives with Milestone 6.
+`operator-system-v1.txt` is the personality, and the newest `operator-decision-*.txt` says when to speak.

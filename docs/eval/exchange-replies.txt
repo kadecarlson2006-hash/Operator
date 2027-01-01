@@ -18,10 +18,12 @@ MEMORY_COMMAND | Forget the one about dana, saved today at 2:10 PM? Say: Operato
 MEMORY_FORGOTTEN | Forgotten. | Operator, remember that Dana prefers email / Operator, what time is it? / Operator, forget that / Operator, forget about Dana / Operator, yes
 MEMORY_COMMAND | Forget the one about dana, saved today at 2:10 PM? Say: Operator, yes. | Operator, remember that Dana prefers email / Operator, what's twelve times nine / Operator, forget about Dana
 MEMORY_FORGOTTEN | Forgotten. | Operator, remember that Dana prefers email / Operator, what's twelve times nine / Operator, forget about Dana / Operator, yes
+NAME_FIRST | Say my name first, and I'll do that. | Operator, remember that Dana prefers email / Operator, who wrote Moby Dick? / so remember that Dana has the keyboard
 NAME_FIRST | Say my name first, and I'll do that. | Operator, remember that Dana prefers email / forget about Dana
 NAME_FIRST | Say my name first, and I'll do that. | Operator, remember that Dana prefers email / forget that
 MEMORY_KEPT | Stored. | Operator, remember that my carpenter is Bob
 MEMORY_COMMAND | I don't have anything about the car. | Operator, remember that my carpenter is Bob / Operator, forget the car
+MEMORY_KEPT | Stored. | Operator, remember that my pin is / (quick) 1234
 MEMORY_KEPT | Stored. | Operator, remember that the garage code is 4417
 MEMORY_COMMAND | I remember one thing, saved today. Ask me about something to hear it, or see the list in the app. | Operator, remember that the garage code is 4417 / Operator, what do you know about me?
 NAME_FIRST | Say my name first, and I'll do that. | Operator, remember that the garage code is 4417 / Operator, who wrote Moby Dick? / forget about the garage code

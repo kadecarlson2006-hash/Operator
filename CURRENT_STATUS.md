@@ -5,7 +5,7 @@ run on the phone or the glasses; [docs/PLUG_IN_DAY.md](docs/PLUG_IN_DAY.md) is h
 
 **Current milestone:** 16 — Camera context. Milestones 14, 15 and 16 landed on 2026-09-06 and are
 green in CI. Two of the three are deliberately partial and say so: Milestone 15 has no ring
-hardware to test against (risk 10), and Milestone 16's glasses capture is not wired (risk 57).
+hardware to test against (risk 10), and Milestone 16's glasses capture was not wired then (it is since ADR-059, and has never run on the glasses).
 Deciding on its own is still off by default: see risk 49.
 
 **`main` contains Milestones 0 through 13.** Milestones 1 and 2 passed on the target Galaxy and

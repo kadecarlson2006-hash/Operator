@@ -2,7 +2,7 @@
 #
 # area | phone | computer | state | lines
 #
-# count: 206
+# count: 209
 #
 # Lines are separated by " / " and said two seconds after the one before, or after the answer to it.
 # "(20s)" before a line waits that long instead, and "(quick)" half a second. Only the last line is judged.
@@ -229,3 +229,6 @@ memory | ASK | MEMORY | sent=yes; context=4; told=Nothing was forgotten. If you 
 phone | STOP | - | set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / Operator, what's the capital of Australia? / (quick) Operator, never mind
 phone | STOP | - | set=timer Thu 2:20 PM Your timer for 10 minutes is done. | Operator, set a timer for ten minutes / Operator, what's the capital of Australia? / (quick) Operator, cancel that
 follow-up | ASK | MODEL | sent=Who wrote Emma?; no name; context=2 | Operator, who wrote Moby Dick? / Thank you. / Who wrote Emma?
+room | ASK | NAME | sent=so remember that Dana has the keyboard; no name; context=2; told=Say my name first, and I'll do that.; kept=Dana prefers email | Operator, remember that Dana prefers email / Operator, who wrote Moby Dick? / so remember that Dana has the keyboard
+ear | STOP | - | - | Operator, remember that Dana prefers email / [ear] okay forget it
+memory | ASK | MODEL | sent=when was he born?; no name; context=2; kept=My pin is 1234 | Operator, remember that my pin is / (quick) 1234 / Operator, who wrote Moby Dick? / when was he born?

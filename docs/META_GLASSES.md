@@ -73,7 +73,7 @@ state and errors, camera-permission check, firmware-update deep link, MockDevice
 The Glasses panel shows all of it plus this capability table; the GLASSES subsystem indicator
 follows `GlassesState.toSubsystemStatus()`.
 
-Not wired yet: camera stream/photo (Milestone 16), thermal state flow, display (not applicable).
+Not wired yet: thermal state flow, display (not applicable).
 
 ## What Operator wires in Milestone 10
 

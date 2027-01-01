@@ -6,6 +6,10 @@ import kotlin.test.assertFalse
 
 class EnvFileTest {
     @Test
+    fun `a comment after quotes, and the mark some editors begin a file with`() =
+        assertEquals(mapOf("A" to "x # y", "B" to "z", "C" to ""), EnvFile.parse("\uFEFFA=\"x # y\" # note\nB='z' # note\nC=\"\""))
+
+    @Test
     fun `parses keys, quotes, exports and comments`() {
         val parsed = EnvFile.parse(
             """

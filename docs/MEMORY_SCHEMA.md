@@ -46,7 +46,6 @@ marked-incorrect twins do not block a fresh memory.
 CREATED, UPDATED, USED, DISABLED, ENABLED, MARKED_INCORRECT, DELETED, EMBEDDED — one row each,
 with a small `details` object (source type, reason, embedding model/dimensions).
 
-## Not yet
+## Built since
 
-Embedding generation, semantic retrieval and ranking, permission policies per mode, explicit
-"remember that…" parsing (all Milestone 7). Authentication (later).
+Embeddings, retrieval by meaning, scopes for each mode, "remember that…" and "forget…" by voice, and the access token (ADR-055).

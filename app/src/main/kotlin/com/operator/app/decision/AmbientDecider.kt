@@ -63,6 +63,9 @@ class AmbientDecider(
     private var attending = false
     private var lastSeq = 0L
 
+    /** The line being handled, or handled last. */
+    val line: Long get() = lastSeq
+
     /** Whether Operator may volunteer. Answering to its name does not depend on this. */
     val enabled: Boolean get() = _state.value.enabled
 

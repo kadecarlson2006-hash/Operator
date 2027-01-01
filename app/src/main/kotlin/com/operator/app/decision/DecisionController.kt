@@ -124,7 +124,7 @@ class DecisionController(
     /** Asked while another question was being answered. One, the newest: older ones have gone stale. */
     private var pending: Asked? = null
 
-    private class Asked(val question: String, val mayLook: Boolean, val continues: Boolean, val named: Boolean, val replyTo: String?, val turn: Long, val byEar: Boolean = false, val chain: Int = 0)
+    private class Asked(val question: String, val mayLook: Boolean, val continues: Boolean, val named: Boolean, val replyTo: String?, val turn: Long, val byEar: Boolean = false, val chain: Int = 0, /** Which lines of the transcript it was said in. */ val lines: Set<Long> = emptySet())
 
     /**
      * Counts what was said to Operator by name, what the phone said to anyone, and what ended a conversation. The computer does not
@@ -138,6 +138,13 @@ class DecisionController(
     private var phoneHadChain = -1
     /** What was said to and about memory lately, by the user and back to them. */
     private val forUser = ArrayDeque<Pair<Long, String>>()
+
+    /** The same, as the lines themselves: of "my pin is" and "123", neither can be known again by its words. */
+    private val linesForUser = mutableSetOf<Long>()
+    private var lastLines = emptySet<Long>()
+    /** After "tell me the whole thing" what comes next is likely the other half. From which line, and until when. */
+    private var halfAfter = Long.MAX_VALUE
+    private var halfUntil = Long.MIN_VALUE
     private var nudgedAt = Long.MIN_VALUE / 2
     private var nudgedWithAt = Long.MIN_VALUE / 2
 
@@ -160,8 +167,9 @@ class DecisionController(
      * out not to be finished: the half already sent is abandoned. [mayLook] is for one that used
      * Operator's name: without it nothing said, by anyone, can reach the camera.
      */
-    fun ask(question: String, replaces: Boolean = false, mayLook: Boolean = false, named: Boolean = true, reply: Boolean = false, byEar: Boolean = false): Boolean {
-        val asked = Asked(question, mayLook, replaces, named, wantsAnswer.takeIf { reply }, if (named) ++turn else turn, byEar, if (replaces) chain else ++chain)
+    fun ask(question: String, replaces: Boolean = false, mayLook: Boolean = false, named: Boolean = true, reply: Boolean = false, byEar: Boolean = false, line: Long = transcript.latestSeq): Boolean {
+        lastLines = if (replaces) lastLines + line else setOf(line)
+        val asked = Asked(question, mayLook, replaces, named, wantsAnswer.takeIf { reply }, if (named) ++turn else turn, byEar, if (replaces) chain else ++chain, lastLines)
         wantedBefore = wantsAnswer
         wantsAnswer = null
         if (job?.isActive == true) {
@@ -176,7 +184,7 @@ class DecisionController(
     }
 
     /** Only a question that used Operator's name may reach the camera. */
-    fun ask(turn: Turn.Question): Boolean = ask(turn.text, replaces = turn.continues, mayLook = !turn.unnamed && !turn.byEar, named = !turn.unnamed && !turn.byEar, reply = turn.reply, byEar = turn.byEar)
+    fun ask(turn: Turn.Question, line: Long = transcript.latestSeq): Boolean = ask(turn.text, replaces = turn.continues, mayLook = !turn.unnamed && !turn.byEar, named = !turn.unnamed && !turn.byEar, reply = turn.reply, byEar = turn.byEar, line = line)
 
     /** "Never mind." Drops the question in flight and anything queued behind it. True when the phone had already dealt with it, so that there may be something to undo. */
     fun cancelQuestion(): Boolean {
@@ -207,7 +215,7 @@ class DecisionController(
         }
         val (mode, wit, muted) = stateSupplier()
         // What the user had remembered is not handed to whoever speaks next without the name.
-        val window = transcript.entries().filter { e -> asked?.named == true || forUser.none { (at, kept) -> at >= clock() - FOR_USER_MILLIS && sameWords(kept, e.text) } }
+        val window = transcript.entries().filter { e -> asked?.named == true || e.seq !in linesForUser && !(e.seq > halfAfter && e.atMillis <= halfUntil) && forUser.none { (at, kept) -> at >= clock() - FOR_USER_MILLIS && sameWords(kept, e.text) } }
         answeringQuestion = question != null
         _state.update { it.copy(inFlight = true, answering = wanted, error = null) }
         lateinit var started: Job
@@ -257,7 +265,7 @@ class DecisionController(
                 val notForUs = asked?.byEar == true && (decision.response.isNullOrBlank() || !decision.shouldSpeak) && decision.reasonCode !in FAILED
                 if (notForUs) cues.dismissed()
                 val said = if (question != null && !notForUs) sayable.orAdmission(question) else sayable
-                apply(said, trigger, question, saidHere)
+                apply(said, trigger, question, saidHere, asked?.lines.orEmpty())
                 // Something was said to whoever that was, so a "yes" after it is not about what the computer asked before.
                 if (asked?.named == false && said.reasonCode != ON_PHONE && said.reasonCode != PRIVATE && said.shouldSpeak && !said.response.isNullOrBlank() && said.response !in REFUSALS) turn++
             } catch (e: CancellationException) {
@@ -372,10 +380,12 @@ class DecisionController(
         }
     }
 
-    private fun apply(decision: DecideResponse, trigger: String, question: String?, saidHere: Boolean) {
+    private fun apply(decision: DecideResponse, trigger: String, question: String?, saidHere: Boolean, lines: Set<Long>) {
         // Forgotten there, and so here: the thing itself was just being talked about.
         if (decision.reasonCode == "MEMORY_FORGOTTEN") transcript.clear()
         val text = decision.response?.takeIf { decision.shouldSpeak && it.isNotBlank() }
+        // At once, and not when it has been said: somebody may ask something meanwhile.
+        if (decision.reasonCode?.startsWith("MEMORY_") == true || text in REFUSALS) linesForUser += lines
         // Speech can still be refused downstream — muted, already speaking, no TTS configured — so
         // a decision to speak is not the same as having spoken.
         val actuallySpoke = text != null && (saidHere || speak(listOfNotNull(text, decision.notice).joinToString(" ")))
@@ -389,13 +399,16 @@ class DecisionController(
             val kept = if (looked) Looker.PLACEHOLDER else if (decision.reasonCode == PRIVATE) LocalTools.CALENDAR_PLACEHOLDER else text!!
             if (decision.expectsReply) { wantsAnswer = decision.reasonCode; onAsked() }
             transcript.add(kept, Speaker.OPERATOR)
+            if (decision.reasonCode?.startsWith("MEMORY_") == true) linesForUser += transcript.latestSeq
+            if (kept.startsWith(WHOLE_THING)) { halfAfter = transcript.latestSeq; halfUntil = clock() + HALF_MILLIS }
             if (decision.reasonCode == MEMORY_KEPT) onKept()
             val memory = decision.reasonCode?.startsWith("MEMORY_") == true
             // What was refused for want of the name may be the same secret. It is asked for again, whole.
             val refused = text in REFUSALS
             if (memory || refused) {
                 val now = clock()
-                forUser += listOfNotNull(question, kept).map { now to it }
+                // "Stored." alone is anybody's word.
+                forUser += listOfNotNull(question, kept.takeIf { it.trim().split(' ').size > SHORT_WORDS }).map { now to it }
                 // For as long as the line itself is kept, and not by how many have come since.
                 while (forUser.first().first < now - FOR_USER_MILLIS) forUser.removeFirst()
             }
@@ -438,6 +451,8 @@ class DecisionController(
 
     companion object {
         private const val MEMORY_KEPT = "MEMORY_KEPT"
+        private const val WHOLE_THING = "Tell me the whole thing"
+        private const val HALF_MILLIS = 15_000L
         private val REFUSALS = setOf(LocalTools.NAME_FIRST, LocalTools.TOGETHER)
         private const val SHORT_WORDS = 4
         const val STILL_LOOKING = "Still looking."

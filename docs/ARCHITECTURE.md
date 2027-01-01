@@ -95,5 +95,5 @@ OperatorViewModel ──recordTest()──▶ AudioLoopbackController ──▶ 
 - **Mute is absolute**: `OperatorState.status` reports MUTED regardless of mode; the
   ViewModel cancels any playback on `EmergencyMuteEngaged`.
 - **Nothing hard-coded**: model IDs, voice IDs, providers are nullable config values.
-- **Privacy**: PCM lives in memory only; no files, no uploads.
+- **Privacy**: sound and pictures live in memory only, never in a file. What is sent to the computer, and from there to be written down, is an utterance in which the phone heard the name, or one right after it. Everything else stays on the phone unless Active Operator is on.
 - **Testability**: every Android side effect sits behind a `core` port with a fake in tests.

@@ -13,6 +13,14 @@
 | 10 Security, spend, supervision | Spending limit accepted; F-242, F-250, F-291 open | round 21 |
 | 6 Freeze (last) | not started | |
 
+## Round 23, part 2: the two leaks, and the exchange suite
+
+- **F-330, a memory in two breaths: fixed on both sides.** The phone now withholds the transcript lines a memory question was made of, by line and not by words, from the moment the reply comes. What is said within 15 s of "Tell me the whole thing" is withheld as well. The computer joins a half command to the line after it. Exchange added ("my pin is" / "1234" / a question / an un-named "when was he born?"): 2 lines of context, 4 when the phone does not know it was a memory.
+- **F-330, unasked remarks sent as named: fixed.** The computer filters unless the request is a named question. Taking either filter out fails a test (`DecisionRoutesTest`, `MemoryVoiceTest`).
+- **F-330, small:** "Stored." alone no longer withholds the room's own "stored"; "forget about it, we are late" is not a memory line. Not done: a missing time zone still silently uses the computer's. The join errs towards leaving out: an un-named line directly after a memory command goes too, when no reply of Operator's is between them.
+- **F-190:** the by-ear row is now "remember that Dana prefers email" / "[ear] okay forget it". I have not checked that it fails without the by-ear check. "So remember that Dana has the keyboard" is sent, and answered "Say my name first". The computer's filter is exercised by the two unit tests above and not by more exchanges, so `shown=` still has one row. Left: computer tags on a phone row, an unknown call answered in silence, and a zone whose date differs from UTC.
+- **From the stock-take:** `.env` may begin with a byte-order mark and may have a comment after quotes; the secret check knows `sk-proj-`, `sk-svcacct-` and `sk-ant-`; ARCHITECTURE, README, the prompts README, MEMORY_SCHEMA, CURRENT_STATUS and META_GLASSES no longer contradict the code where you listed it.
+
 ## Rounds 22 and 23: the blocker, Tailscale, loud rooms
 
 - **F-380 (blocker): fixed.** The phone counts as having answered only when it did, so "never mind", "cancel" and the rest, said to a question still being answered, drop that question and nothing else. "Still looking." counts as something said. Two exchanges pin it, one with a reminder and one with a timer; taking the fix out fails them.

@@ -131,11 +131,20 @@ class MemoryVoice(
      * this does not depend on that.
      */
     fun withoutMemory(lines: List<String>): List<String> {
+        fun own(line: String) = line.startsWith("${Speaker.OPERATOR.label}: ")
+        fun words(line: String) = WakeWord.stripAddress(line.substringAfter(": "), WakeWord.DEFAULT_NAME)
+        fun command(said: String) = isCommand(plain(said), said) || engine.saysTooLittle(said)
         var dropped = false
-        return lines.filter { line ->
-            if (!line.startsWith("${Speaker.OPERATOR.label}: ")) {
-                val said = WakeWord.stripAddress(line.substringAfter(": "), WakeWord.DEFAULT_NAME)
-                dropped = isCommand(plain(said), said)
+        var half = false
+        return lines.filterIndexed { i, line ->
+            if (!own(line)) {
+                val said = words(line)
+                val next = lines.getOrNull(i + 1)?.takeIf { !own(it) }
+                // "Remember that my pin is" ... "123": the second half by itself is nobody's command.
+                val second = half
+                val whole = command(said)
+                half = !second && (whole || next != null && command("${said.trimEnd('.', ' ')} ${words(next)}")) && said.trimEnd().lastOrNull() !in listOf('!', '?') && next != null && WakeWord.isAddressed(next.substringAfter(": "), WakeWord.DEFAULT_NAME).not()
+                dropped = whole || half || second
             }
             !dropped
         }
@@ -237,7 +246,7 @@ class MemoryVoice(
         val DATE = Regex("""\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}\b|\b\d{1,2}(?:st|nd|rd|th)?(?: of)? (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|^(?:next |this )?(?:mon|tues|wednes|thurs|fri|satur|sun)day\b""", RegexOption.IGNORE_CASE)
         val EVERYTHING = Regex("""(?:forget|delete|erase) (?:everything|all of it|it all|all (?:my |the |your )?memor(?:y|ies))(?: .*)?""")
         val THAT = Regex("""(?:forget|delete|erase) (?:that|this|(?:what|that thing) i just (?:said|told you)|(?:the|that) last (?:one|thing|memory))(?: please)?""")
-        val ABOUT = Regex("""forget (?!to\b|it$|about it$)(?:about |that |(?:what|everything|anything) (?:i|you) (?:said|told you|know|remember|have)(?: about| on)? |the memory (?:about|of) )?(.+)""")
+        val ABOUT = Regex("""forget (?!to\b|it$|about it\b)(?:about |that |(?:what|everything|anything) (?:i|you) (?:said|told you|know|remember|have)(?: about| on)? |the memory (?:about|of) )?(.+)""")
         val WHAT_DO_YOU_KNOW = Regex("""what (?:do|all do) you (?:know|remember|have)(?: (?:about|on) me)?|what have i (?:told you|asked you to remember)(?: to remember)?|tell me what you (?:know|remember) about me""")
         val IS = Regex("""(.+?) (?:is now|is|are) (.+)""", RegexOption.IGNORE_CASE)
         val ONLY_ONE = setOf("code", "password", "pin", "combination", "number", "address", "birthday", "anniversary", "appointment", "size", "deadline", "spot", "plate", "passcode", "username")

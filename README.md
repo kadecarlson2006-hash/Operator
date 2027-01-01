@@ -122,7 +122,7 @@ allow cleartext HTTP, release builds do not).
 ### Hearing (Milestone 8)
 
 The phone opens the microphone, runs voice-activity detection locally, and uploads only complete
-utterances — silence never leaves the device. The backend holds the speech credential and posts
+utterances — silence never leaves the phone, and nor does speech without Operator's name near it, unless Active Operator is on. The backend holds the speech credential and posts
 the audio to an OpenAI-compatible `/audio/transcriptions` endpoint.
 
 ```

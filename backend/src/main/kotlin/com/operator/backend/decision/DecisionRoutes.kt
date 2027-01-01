@@ -161,8 +161,8 @@ fun Route.decisionRoutes(
         }
 
         val keptMemory = memory?.takeLeft() == true
-        // What the user had remembered is not for whoever speaks next without the name.
-        fun open(lines: List<String>) = if (body.named || memory == null) lines else memory.withoutMemory(lines)
+        // What the user had remembered is not for whoever speaks next without the name, nor for a remark nobody asked for.
+        fun open(lines: List<String>) = if (body.named && question != null || memory == null) lines else memory.withoutMemory(lines)
         val request = DecisionRequest(
             trigger = trigger,
             recentTranscript = open(transcript).joinToString("\n"),

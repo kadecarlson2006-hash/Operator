@@ -8,9 +8,13 @@ import java.io.File
  * no interpolation, no surprises.
  */
 object EnvFile {
+    /** In quotes, and perhaps a comment after them. */
+    private val QUOTED = Regex("""(?:"([^"]*)"|'([^']*)')(?:\s+#.*)?""")
+
     fun parse(text: String): Map<String, String> {
         val out = LinkedHashMap<String, String>()
-        text.lineSequence().forEach { raw ->
+        // Windows editors may begin a file with an invisible mark, which would become part of the first name.
+        text.removePrefix("\uFEFF").lineSequence().forEach { raw ->
             val line = raw.trim()
             if (line.isEmpty() || line.startsWith("#")) return@forEach
             val body = line.removePrefix("export ").trim()
@@ -19,8 +23,7 @@ object EnvFile {
             val key = body.substring(0, eq).trim()
             var value = body.substring(eq + 1).trim()
             value = when {
-                value.length >= 2 && value.first() == '"' && value.last() == '"' -> value.substring(1, value.length - 1)
-                value.length >= 2 && value.first() == '\'' && value.last() == '\'' -> value.substring(1, value.length - 1)
+                QUOTED.matches(value) -> QUOTED.matchEntire(value)!!.groupValues.let { it[1] + it[2] }
                 else -> value.substringBefore(" #").trim()
             }
             out[key] = value

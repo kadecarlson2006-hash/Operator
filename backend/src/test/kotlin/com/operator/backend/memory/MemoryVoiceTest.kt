@@ -22,6 +22,16 @@ class MemoryVoiceTest {
     private val ask = "Forget the one about the garage code, saved today? Say: Operator, yes."
 
     @Test
+    fun `what was said about memory is left out, in one breath or two`() {
+        fun left(vararg lines: String) = voice.withoutMemory(lines.toList())
+        assertEquals(listOf("Someone: nice day"), left("Someone: Operator, remember that my pin is", "Someone: 123", "Operator: Stored.", "Someone: nice day"))
+        assertEquals(listOf("Someone: nice day"), left("Someone: Operator, remember that the garage code is 4417", "Operator: Stored.", "Someone: nice day"))
+        assertEquals(listOf("Someone: nice day"), left("Someone: Operator, forget the garage code", "Operator: Forget the one about the garage code?", "Someone: nice day"))
+        val talk = listOf("Someone: forget about it, we are late", "Operator: It is ten past two.", "Someone: who wrote Moby Dick?", "Operator: Herman Melville.")
+        assertEquals(talk, left(*talk.toTypedArray()), "and nothing else is")
+    }
+
+    @Test
     fun `without the name nothing is stored, forgotten or read out`() = runTest {
         say("remember that the garage code is 4417")
         listOf("remember that Dave owes me fifty bucks", "forget that", "forget the garage code", "what do you know about me", "forget everything").forEach {

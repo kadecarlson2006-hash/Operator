@@ -585,14 +585,14 @@ class OperatorContainer(app: Application) {
      * Milestone 13: decides on its own when to consider speaking. Off until switched on, and the
      * backend's decision budget is what actually bounds what it can spend.
      */
-    val ambient = AmbientDecider(
+    val ambient: AmbientDecider = AmbientDecider(
         transcript = transcript,
         scope = appScope,
         decide = { trigger -> surelyWorn() && decision.request(trigger = trigger) },
         // Asked again when the pause after a remark is over: Stop may have been pressed in it, and then there is nothing left to stop it with.
         audioAllowed = { glassesAudio.session.value && !silencedForLong() && stateManager.current.isProcessing },
         conversation = conversation,
-        ask = { question -> if (isMute(question)) { stateManager.emergencyMute(); true } else decision.ask(question) },
+        ask = { question -> if (isMute(question)) { stateManager.emergencyMute(); true } else decision.ask(question, ambient.line) },
         onAddressed = { turn ->
             // The last word, and not the end of the pause that showed it was the last.
             val saidAt = transcript.entries().lastOrNull { it.speaker != Speaker.OPERATOR }?.let { it.atMillis - ListenController.HANGOVER_MILLIS }
