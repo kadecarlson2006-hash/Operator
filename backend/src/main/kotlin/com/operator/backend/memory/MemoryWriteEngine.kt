@@ -43,9 +43,6 @@ class MemoryWriteEngine(
     /** "Remember it", "note that down": a command with nothing in it worth keeping. */
     fun saysTooLittle(input: String): Boolean = read(input)?.let { !isWhole(it.content) } ?: false
 
-    /** Not even what it is about: "remember this for me". */
-    fun saysNothing(input: String): Boolean = read(input)?.let { NOTHING_SAID.containsMatchIn(it.content.trimEnd('.')) } ?: false
-
     private fun read(input: String): ExplicitMemoryCommand? {
         // "Remember: buy milk" looks like a speaker's label, and lost the very word that matters.
         val said = input.trim().takeIf { i -> MemoryTalk.TRIGGERS.any { i.startsWith(it, ignoreCase = true) } } ?: WakeWord.stripAddress(input)
@@ -61,7 +58,7 @@ class MemoryWriteEngine(
         if (rest.firstOrNull()?.isLetterOrDigit() == true) return null
         // "Remember when we went to Paris?" is reminiscing, and "remember what I said?" is a question.
         if (trimmed.endsWith("?") || (phrase == "remember" && QUESTION_AFTER_REMEMBER.containsMatchIn(rest))) return null
-        if (REMINISCING.containsMatchIn(rest) && !IS.containsMatchIn(rest)) return null
+        if (REMINISCING.containsMatchIn(rest) && !MemoryTalk.IS.containsMatchIn(rest)) return null
         // Something to do is a reminder, which the phone keeps. Stored here it would never be said.
         if (TO_DO.containsMatchIn(rest) && (phrase == "remember" || phrase.endsWith("forget"))) return null
         val content = normalise(rest)
@@ -75,9 +72,9 @@ class MemoryWriteEngine(
         // "The gate code is", and then a pause. The code alone would come next, as a line of its own.
         val last = words.last().trimEnd('.', ',')
         // "Where the car is" and "vitamin A" are whole.
-        if (last in LEFT_HANGING && !(last == "is" && WH.containsMatchIn(content)) && !content.trimEnd('.').endsWith(" A")) return false
-        if (words.last() in NEEDS_A_VALUE && !IS.containsMatchIn(content)) return false
-        return !NOTHING_SAID.containsMatchIn(content) && (words.size > 2 || words.size == 2 && words[0] !in setOf("the", "a", "my", "our", "that", "this"))
+        if (last in MemoryTalk.LEFT_HANGING && !(last == "is" && WH.containsMatchIn(content)) && !content.trimEnd('.').endsWith(" A")) return false
+        if (words.last() in MemoryTalk.NEEDS_A_VALUE && !MemoryTalk.IS.containsMatchIn(content)) return false
+        return !MemoryTalk.NOTHING_SAID.containsMatchIn(content) && (words.size > 2 || words.size == 2 && words[0] !in setOf("the", "a", "my", "our", "that", "this"))
     }
 
     suspend fun write(
@@ -174,13 +171,9 @@ class MemoryWriteEngine(
 
         /** "Remember that time we went to Paris": a story starting, not a fact to keep. */
         val REMINISCING = Regex("""^\s+(the |that )?(time|day|night|trip|summer|winter|guy|girl|man|woman|lady|place|song|movie|one)\s+(we|i|you|he|she|they|when|in|at|from|with|who|that)\b""", RegexOption.IGNORE_CASE)
-        val IS = Regex("""\b(is|are|was|has|needs|likes)\b""", RegexOption.IGNORE_CASE)
         val TO_DO = Regex("""^,?\s+to\s""", RegexOption.IGNORE_CASE)
-        val NOTHING_SAID = Regex("""^(for (me|us|later|next time)|down|it|this|that|me|everything|all of (it|that))( please| for me| down| later)*$""", RegexOption.IGNORE_CASE)
         /** "My wife's birthday" says nothing until it says when. */
         val WH = Regex("""\b(?:where|what|who|when|how|which)\b""", RegexOption.IGNORE_CASE)
-        val LEFT_HANGING = setOf("is", "was", "were", "at", "the", "a", "an", "my", "our", "of", "and", "or", "because")
-        val NEEDS_A_VALUE = setOf("birthday", "anniversary", "code", "password", "pin", "number", "address", "appointment", "name", "size")
         const val EXPLICIT_CONFIDENCE = 0.95f
 
 

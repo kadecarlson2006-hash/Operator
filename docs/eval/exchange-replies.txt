@@ -22,19 +22,21 @@ MODEL | - | Operator, is Costco open today?
 MODEL | - | Operator, is there a tornado warning?
 MODEL | - | Operator, note: buy milk
 MEMORY_COMMAND | Tell me the whole thing, like: remember the gate sticks when it rains. | Operator, remember my wife's birthday
-MEMORY_KEPT | Stored. | Operator, remember my wife's birthday / Operator, it's May third
+MEMORY_KEPT | Stored: Your wife's birthday is May third. | Operator, remember my wife's birthday / Operator, it's May third
 MODEL | - | Operator, remember my wife's birthday / Operator, it's May third / Operator, who wrote Moby Dick?
 MODEL | - | Operator, remember my wife's birthday / Operator, it's May third / Operator, who wrote Moby Dick? / when was he born?
+MEMORY_KEPT | Stored: Your wife's birthday is May third. | Operator, remember my wife's birthday / Operator, my wife's birthday is May third
+MODEL | I've dropped that memory. | Operator, remember my wife's birthday / Operator, text Sarah I'm running late
 MEMORY_KEPT | Stored. | Operator, remember that Dana prefers email
 MEMORY_COMMAND | Forget what I just stored? Say: Operator, yes. | Operator, remember that Dana prefers email / Operator, cancel that
 MEMORY_COMMAND | Forget the one about dana, saved today at 2:10 PM? Say: Operator, yes. | Operator, remember that Dana prefers email / Operator, forget about Dana
 MEMORY_COMMAND | Nothing was forgotten. If you still want it gone, ask me again. | Operator, remember that Dana prefers email / Operator, forget about Dana / (40s) Operator, yes
 MEMORY_COMMAND | Okay, I'll keep it. | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, no
-MODEL | - | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, what time is it? / Operator, who wrote Moby Dick?
+MODEL | I've kept that memory. | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, what time is it? / Operator, who wrote Moby Dick?
 MEMORY_FORGOTTEN | Forgotten. | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes
 MEMORY_COMMAND | I don't have anything about dana. | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes / Operator, forget about Dana
 MODEL | - | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes / Operator, forget about Dana / Operator, yes
-MODEL | - | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes or no, will it rain tonight?
+MODEL | I've kept that memory. | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes or no, will it rain tonight?
 MEMORY_COMMAND | Forget what I just stored? Say: Operator, yes. | Operator, remember that Dana prefers email / Operator, forget it
 MEMORY_FORGOTTEN | Forgotten. | Operator, remember that Dana prefers email / Operator, forget it / Operator, yes
 MEMORY_COMMAND | Forget what I just stored? Say: Operator, yes. | Operator, remember that Dana prefers email / Operator, forget that
@@ -57,6 +59,11 @@ MODEL | - | Operator, remember that Dana prefers email / what's the capital of A
 MEMORY_KEPT | Stored. | Operator, remember that my carpenter is Bob
 MEMORY_COMMAND | I don't have anything about the car. | Operator, remember that my carpenter is Bob / Operator, forget the car
 MODEL | - | Operator, remember that my carpenter is Bob / Operator, forget the car / Operator, yes
+MEMORY_COMMAND | Tell me the whole thing, like: remember the gate sticks when it rains. | Operator, remember that my pin
+MEMORY_KEPT | Stored: Your pin is 123. | Operator, remember that my pin / Operator, is 123
+MODEL | - | Operator, remember that my pin / Operator, is 123 / Operator, who wrote Moby Dick?
+MODEL | - | Operator, remember that my pin / Operator, is 123 / Operator, who wrote Moby Dick? / when was he born?
+MODEL | - | Operator, remember that my pin / is 123
 MEMORY_COMMAND | Tell me the whole thing, like: remember the gate sticks when it rains. | Operator, remember that my pin is
 MEMORY_KEPT | Stored. | Operator, remember that my pin is / (1s) 123 / Operator, remember that my pin is 123
 MODEL | - | Operator, remember that my pin is / (1s) 123 / Operator, remember that my pin is 123 / Operator, who wrote Moby Dick?
@@ -64,6 +71,8 @@ MODEL | - | Operator, remember that my pin is / (1s) 123 / Operator, remember th
 MEMORY_KEPT | Stored. | Operator, remember that my pin is / (quick) 1234
 MODEL | - | Operator, remember that my pin is / (quick) 1234 / Operator, who wrote Moby Dick?
 MODEL | - | Operator, remember that my pin is / (quick) 1234 / Operator, who wrote Moby Dick? / when was he born?
+MODEL | I've dropped that memory. | Operator, remember that my pin is / Operator, explain how a jet engine works
+MODEL | - | Operator, remember that my pin is / Operator, explain how a jet engine works / (1s) 123 / when was he born?
 MEMORY_KEPT | Stored. | Operator, remember that my pin is 123
 MODEL | - | Operator, remember that my pin is 123 / (1s) Did you feed the dog?
 MODEL | - | Operator, remember that my pin is 123 / (1s) Did you feed the dog? / Operator, who wrote Moby Dick?
@@ -83,6 +92,8 @@ MEMORY_KEPT | Stored. I also have an older gate code. To drop the old one, say: 
 MEMORY_COMMAND | Okay, I'll keep it. | Operator, remember that the gate code is 5521 / Operator, remember that the gate code is 4412 / Operator, forget it
 MEMORY_KEPT | Stored. | Operator, remember that the gate sticks when it rains
 MEMORY_COMMAND | Forget what I just stored? Say: Operator, yes. | Operator, remember that the gate sticks when it rains / Operator, forget it
+MODEL | - | Operator, remember the Alamo?
+MODEL | - | Operator, remember the Alamo? / what year was that?
 MODEL | - | Operator, remind me at five / Operator, tell me a joke
 MODEL | - | Operator, remind me at five to call Dana / Operator, I meant to ask how far away the moon is
 MODEL | - | Operator, remind me at five to call Dana / Operator, no
@@ -170,3 +181,5 @@ MODEL | - | [ear] Smooth operator. Look at that.
 NAME_FIRST | Say my name first, and I'll do that. | [ear] The opera tonight. / remember that the code is 4412
 MODEL | - | operator whats the capital of australia
 MODEL | - | operator whats the whether in salina today
+MODEL | - | the safe is behind the painting / Operator, who wrote Moby Dick?
+MODEL | - | the safe is behind the painting / Operator, who wrote Moby Dick? / pass the salt / when was he born?

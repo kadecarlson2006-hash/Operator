@@ -41,7 +41,7 @@ sealed interface CalendarQuestion {
             Regex("""(?:do i have|have i got) (?:anything|something) (?:(?:on|going on|scheduled|planned|to do) )?(?:for )?(?<day>$DAYS)"""),
             Regex("""(?:what do i have|what have i got) (?:(?:on|going on|scheduled|planned) )?(?:for )?(?<day>$DAYS)"""),
             Regex("""am i (?:free|busy|available) (?<day>$DAYS)"""),
-            Regex("""(?:how many|what) (?:meetings|appointments)(?: (?:do i have|have i got|are there))?(?: (?:on|scheduled|planned))?(?: (?:for )?(?<day>$DAYS|(?:this|next) week(?:end)?))?"""),
+            Regex("""(?:how many|what) (?:meetings|appointments)(?: (?:do i have|have i got|are there|are))?(?: (?:on|scheduled|planned))?(?: (?:for )?(?<day>$DAYS|(?:this|next) week(?:end)?))?"""),
             Regex("""(?:how many (?=.*\b(?:do i have|have i got)\b)|what are my )(?:meetings|appointments|events)(?: (?:do i have|have i got))?(?: (?:on|scheduled|planned))?(?: (?:for )?(?<day>$DAYS|(?:this|next) week(?:end)?))?"""),
             Regex("""what does (?:my )?(?<day>$DAYS) look like"""),
             Regex("""(?:what does|how does|what's|how's) my day (?:look(?: like)?|like|looking)(?: (?<day>$DAYS))?"""),

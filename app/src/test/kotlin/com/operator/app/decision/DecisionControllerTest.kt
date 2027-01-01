@@ -744,48 +744,6 @@ class DecisionControllerTest {
     }
 
     @Test
-    fun `a memory said in any number of pieces is kept from others until it was replied to`() = runTest {
-        var now = 0L
-        var reply = DecideResponse(shouldSpeak = true, response = "Tell me the whole thing, like: remember the gate sticks when it rains.", reasonCode = "MEMORY_COMMAND")
-        var seen = emptyList<String>()
-        val backend = object : OperatorBackend by FakeBackend() {
-            override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean, turn: Long?): DecideResponse { seen = transcript + conversation; return reply }
-        }
-        val lines = RollingTranscript(clock = { now })
-        val c = DecisionController(backend, lines, this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) }, clock = { now })
-        fun others(): List<String> {
-            val was = reply
-            reply = DecideResponse(shouldSpeak = true, response = "In 1899.", reasonCode = "MODEL")
-            c.ask("when was he born?", named = false); advanceUntilIdle()
-            val un = seen
-            c.request("AMBIENT"); advanceUntilIdle()
-            reply = was
-            return un + seen
-        }
-        // The value is a line of its own, and comes before the reply.
-        lines.add("Operator, remember that my pin is"); c.ask("remember that my pin is"); lines.add("123"); advanceUntilIdle()
-        assertFalse("Someone: 123" in others())
-        now += 5_000
-        lines.add("Operator, remember that my pin is 123"); reply = DecideResponse(shouldSpeak = true, response = "Stored.", reasonCode = "MEMORY_KEPT")
-        c.ask("remember that my pin is 123"); advanceUntilIdle()
-        assertFalse("also when it was stored", others().any { "123" in it })
-        // Three pieces.
-        now += 20_000
-        lines.add("Operator, remember that"); c.ask("remember that"); lines.add("my tag"); c.ask("remember that my tag", replaces = true); lines.add("is 77"); advanceUntilIdle()
-        assertFalse(others().any { "77" in it || "my tag" in it })
-        // And then no more.
-        now += 1_000; lines.add("lovely day")
-        assertTrue("Someone: lovely day" in others())
-        // An answer to it that the computer made nothing of.
-        now += 40_000; reply = DecideResponse(shouldSpeak = true, response = "Tell me the whole thing, like: remember the gate sticks when it rains.", reasonCode = "MEMORY_COMMAND")
-        lines.add("Operator, remember my wife's birthday"); c.ask("remember my wife's birthday"); advanceUntilIdle()
-        now += 3_000; reply = DecideResponse(shouldSpeak = true, response = "What a day.", reasonCode = "MODEL")
-        lines.add("Operator, it's May third"); c.ask("it's May third"); advanceUntilIdle()
-        now += 20_000
-        assertFalse(others().any { "May third" in it })
-    }
-
-    @Test
     fun `a sentence or a tone to somebody else counts as something said in between`() = runTest {
         val turns = mutableListOf<Long?>()
         val said = mutableListOf<String>()
@@ -806,7 +764,8 @@ class DecisionControllerTest {
         c.ask("forget that", named = false); advanceUntilIdle()
         reply = speaks
         c.ask("five"); advanceUntilIdle()
-        assertEquals("not after: say my name first", listOf<Long?>(1, 3, 5, 5, 7, 7, 8), turns)
+        c.somethingSounded(); c.ask("six"); advanceUntilIdle()
+        assertEquals(listOf<Long?>(1, 3, 5, 5, 7, 7, 9, 11), turns)
     }
 
     @Test
@@ -833,54 +792,82 @@ class DecisionControllerTest {
         assertTrue(c.cancelQuestion())
     }
 
+    /** Everything a request carries. */
+    private class Seen(var reply: DecideResponse) : OperatorBackend by FakeBackend() {
+        var all = emptyList<String>()
+        override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean, turn: Long?): DecideResponse { all = transcript + conversation + recentComments + listOfNotNull(question); return reply }
+    }
+    private val whole = DecideResponse(shouldSpeak = true, response = "Tell me the whole thing, like: remember the gate sticks when it rains.", reasonCode = "MEMORY_COMMAND")
+    private val model = DecideResponse(shouldSpeak = true, response = "In 1899.", reasonCode = "MODEL")
+
     @Test
-    fun `a memory said in two breaths is kept from others as the lines it was`() = runTest {
+    fun `without the name a question carries what it follows and nothing of the room`() = runTest {
         var now = 0L
-        val backend = FakeBackend(DecideResponse(shouldSpeak = true, response = "Stored.", reasonCode = "MEMORY_KEPT"))
+        val backend = Seen(model)
         val lines = RollingTranscript(clock = { now })
         val c = DecisionController(backend, lines, this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) }, clock = { now })
+        lines.add("the safe is behind the painting"); now += 20_000
+        lines.add("Operator, who wrote Emma?"); c.ask("who wrote Emma?"); advanceUntilIdle()
+        assertTrue("its user may bring the room", backend.all.any { "safe" in it }); now += 2_000
+        lines.add("Operator, who wrote Moby Dick?"); c.ask("who wrote Moby Dick?"); advanceUntilIdle(); now += 2_000
+        lines.add("pass the salt"); lines.add("when was he born?"); c.ask("when was he born?", named = false); advanceUntilIdle()
+        assertEquals(listOf("Someone: when was he born?", "Someone: who wrote Moby Dick?", "Operator: In 1899.", "when was he born?"), backend.all)
+    }
+
+    @Test
+    fun `a remark nobody asked for gets the room, without what was said to Operator and back`() = runTest {
+        var now = 0L
+        val backend = Seen(DecideResponse(shouldSpeak = true, response = "Stored.", reasonCode = "MEMORY_KEPT"))
+        val lines = RollingTranscript(clock = { now })
+        val c = DecisionController(backend, lines, this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) }, clock = { now })
+        fun room(): List<String> { c.request("AMBIENT"); advanceUntilIdle(); return backend.all }
+        lines.add("the deadline is Thursday"); now += 10_000
+        lines.add("4417"); now += 3_000
         lines.add("Operator, remember that my pin is"); c.ask("remember that my pin is"); runCurrent()
-        lines.add("123"); c.ask("remember that my pin is 123", replaces = true); advanceUntilIdle()
-        lines.add("the shop stored it for us, all 123 of them"); now += 1_000
-        c.ask("when was he born?", named = false); advanceUntilIdle()
-        assertEquals("only what was the user's", listOf("Someone: the shop stored it for us, all 123 of them"), backend.lastTranscript.filter { "born" !in it })
-        c.request("AMBIENT"); advanceUntilIdle()
-        assertFalse("nor for a remark nobody asked for", backend.lastTranscript.any { "pin" in it || it == "Someone: 123" })
-        c.ask("what did I say?", named = true); advanceUntilIdle()
-        assertTrue("its own user may", "Someone: 123" in backend.lastTranscript)
+        lines.add("that"); c.ask("remember that my pin is that", replaces = true); lines.add("so 4417"); advanceUntilIdle()
+        now += 1_000; lines.add("lovely day")
+        backend.reply = silent
+        assertEquals(listOf("Someone: the deadline is Thursday", "Someone: lovely day"), room())
+        // While the rest is waited for, and however slow the computer is.
+        backend.reply = whole
+        now += 2_000; lines.add("Operator, remember that my tag"); c.ask("remember that my tag"); advanceUntilIdle()
+        now += 29_000; lines.add("is 77"); backend.reply = silent
+        assertFalse(room().any { "77" in it || "tag" in it })
+        now += 2_000; lines.add("nice hat")
+        assertTrue("Someone: nice hat" in room())
     }
 
     @Test
-    fun `the half that came too late to be stored is kept from others too`() = runTest {
-        var now = 0L
-        val backend = FakeBackend(DecideResponse(shouldSpeak = true, response = "Tell me the whole thing, like: remember the gate sticks when it rains.", reasonCode = "MEMORY"))
+    fun `the rest of a memory goes nowhere without the name`() = runTest {
+        var now = 100_000L
+        val said = mutableListOf<String>()
+        val backend = Seen(whole)
         val lines = RollingTranscript(clock = { now })
-        val c = DecisionController(backend, lines, this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) }, clock = { now })
-        lines.add("Operator, remember that the gate code is"); c.ask("remember that the gate code is"); advanceUntilIdle()
-        now += 3_000; lines.add("4412")
-        now += 20_000; lines.add("nice day")
+        val c = DecisionController(backend, lines, this, speak = { said += it; true }, sayOnPhone = { said += it; true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) }, clock = { now })
+        c.ask("remember that my pin"); advanceUntilIdle()
+        backend.all = emptyList(); now += 3_000
+        c.ask("is 123", named = false); advanceUntilIdle()
+        assertEquals(emptyList<String>() to LocalTools.NAME_FIRST, backend.all to said.last())
+        c.ask("should be 123", named = false); advanceUntilIdle()
+        assertEquals("said once", emptyList<String>() to 2, backend.all to said.size)
+        // By name it goes, and is nobody else's afterwards.
+        backend.reply = model
+        lines.add("Operator, it's 123"); c.ask("it's 123"); advanceUntilIdle()
+        assertTrue("it's 123" in backend.all); now += 3_000
         c.ask("when was he born?", named = false); advanceUntilIdle()
-        assertFalse("Someone: 4412" in backend.lastTranscript); assertTrue("Someone: nice day" in backend.lastTranscript)
+        assertFalse(backend.all.any { "123" in it || "pin" in it }); assertTrue("when was he born?" in backend.all)
+        // Nobody finished it, and it lapses.
+        backend.reply = whole; c.ask("remember that my pin"); advanceUntilIdle(); now += 31_000
+        c.ask("who won?", named = false); advanceUntilIdle()
+        assertTrue("who won?" in backend.all)
     }
 
     @Test
-    fun `what was remembered is kept from whoever speaks without the name, by whole words, for as long as it is held`() = runTest {
-        var now = 0L
-        val backend = FakeBackend(DecideResponse(shouldSpeak = true, response = "Noted.", reasonCode = "MEMORY_KEPT"))
-        val lines = RollingTranscript(clock = { now })
-        val c = DecisionController(backend, lines, this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) }, clock = { now })
-        fun sentWith(line: String, named: Boolean): Boolean {
-            lines.add(line, atMillis = now)
-            c.ask("who wrote it", named = named); advanceUntilIdle()
-            return backend.lastTranscript.any { line in it }
-        }
-        c.ask("remember that ann has the key"); advanceUntilIdle()
-        now = 14 * 60_000L
-        assertFalse("nearly the whole time", sentWith("so remember that ann has the key", named = false))
-        assertTrue("its own user may", sentWith("yes, remember that ann has the key", named = true))
-        assertTrue("whole words", sentWith("so remember that ann has the keyboard", named = false))
-        assertTrue("other words are not it", sentWith("we planned to remember that annual key", named = false))
-        now = 16 * 60_000L
-        assertTrue("and then no longer", sentWith("oh, remember that ann has the key", named = false))
+    fun `remembering the Alamo is for anybody to go on with`() = runTest {
+        val backend = Seen(model)
+        val c = DecisionController(backend, RollingTranscript(), this, speak = { true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) })
+        c.ask("remember the Alamo?"); advanceUntilIdle()
+        c.ask("what year was that?", named = false); advanceUntilIdle()
+        assertTrue("Someone: remember the Alamo?" in backend.all)
     }
 }

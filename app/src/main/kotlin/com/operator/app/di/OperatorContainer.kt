@@ -266,9 +266,9 @@ class OperatorContainer(app: Application) {
 
     /** Sounds for an assistant worn rather than watched. */
     private val phoneVoice = PhoneVoice(app)
-    internal val cues = CuePlayer(appScope, audioRouteMonitor, selectionSupplier = ::audioSelection, line = phoneVoice::line, inaudible = { voiceLink ->
+    internal val cues: CuePlayer = CuePlayer(appScope, audioRouteMonitor, selectionSupplier = ::audioSelection, line = phoneVoice::line, inaudible = { voiceLink ->
         app.getSystemService(AudioManager::class.java)?.getStreamVolume(if (voiceLink) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_MUSIC) == 0
-    }, onVerdict = { lastSpoken = null }, unreachable = { if (locator.tunnelMissing()) CuePlayer.UNREACHABLE_TUNNEL else CuePlayer.UNREACHABLE })
+    }, onVerdict = { lastSpoken = null; decision.somethingSounded() }, unreachable = { if (locator.tunnelMissing()) CuePlayer.UNREACHABLE_TUNNEL else CuePlayer.UNREACHABLE })
 
     /** What is being said, in either voice. */
     val voice: StateFlow<SpeechState> = combine(speech.state, cues.speaking) { paid, own -> if (own && !paid.busy) paid.copy(phase = SpeechPhase.PLAYING) else paid }
@@ -561,7 +561,7 @@ class OperatorContainer(app: Application) {
      * Milestone 12: whether Operator says anything at all. Speech goes through the coordinator so
      * a decision cannot barge in while Operator is already speaking, or while muted.
      */
-    val decision = DecisionController(
+    val decision: DecisionController = DecisionController(
         backend = backendClient,
         transcript = transcript,
         scope = appScope,

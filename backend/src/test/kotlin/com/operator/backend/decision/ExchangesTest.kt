@@ -104,7 +104,7 @@ class ExchangesTest {
                 got != e.computer -> "${e.script}: wanted ${e.computer}, got $got ($said)"
                 "sent=$sent" !in e.state.split("; ") -> "${e.script}: the phone sends something else than $sent"
                 left != e.onComputer -> "${e.script}: wanted ${e.onComputer}, got $left"
-                got in setOf("MODEL", "SEARCH", "WEATHER") && (said.removePrefix("I've kept that memory. ").count { it == '.' } != limit || said.any { it in "*[]" }) -> "${e.script}: not fit to be said: $said"
+                got in setOf("MODEL", "SEARCH", "WEATHER") && (said.removePrefix("$KEPT ").removePrefix("$DROPPED ").count { it == '.' } != limit || said.any { it in "*[]" }) -> "${e.script}: not fit to be said: $said"
                 else -> null
             }
         }
@@ -176,7 +176,7 @@ class ExchangesTest {
                     if (reason == "NAME_FIRST" || reason == "NOT_A_REPLY" || reason == ModelDecisionEngine.WHICH_TOWN || reason.startsWith("MEMORY_")) {
                         // Which of the four it is goes by chance.
                         replies[e.upTo(i)] = "$reason | ${MemoryWriteEngine.CONFIRMATIONS.firstOrNull(said::startsWith)?.let { "Stored." + said.removePrefix(it) } ?: said.ifEmpty { "-" }}"
-                    } else replies[e.upTo(i)] = "MODEL | -"
+                    } else replies[e.upTo(i)] = "MODEL | ${listOf(KEPT, DROPPED).firstOrNull(said::startsWith) ?: "-"}"
                     stored = said in MemoryWriteEngine.CONFIRMATIONS
                     wants = reason.takeIf { reply["expectsReply"]?.jsonPrimitive?.booleanOrNull == true }
                     got = when {
@@ -197,7 +197,7 @@ class ExchangesTest {
                 if (wants != null) tracker.expectReply()
                 tracker.onOperatorFinished(now)
             }
-            val told = "told=${got.second}".takeIf { got.first in setOf("MEMORY", "TOWN", "NAME") && !stored } ?: KEPT.takeIf { got.second.startsWith(it) }?.let { "told=$it" }
+            val told = "told=${got.second}".takeIf { got.first in setOf("MEMORY", "TOWN", "NAME") && !stored } ?: listOf(KEPT, DROPPED).firstOrNull { got.second.startsWith(it) }?.let { "told=$it" }
             val seen = given?.let { Json.parseToJsonElement(it).jsonObject["messages"]!!.jsonArray.map { m -> m.jsonObject["content"]!!.jsonPrimitive.content } }
             val asked = seen?.last()?.let { if (HEADING in it) it.substringAfter(HEADING).lineSequence().first() else it.trim() }
             val town = seen?.first()?.let { Regex("""forecast for (.+?)\. It is""").find(it)?.groupValues?.get(1) }
@@ -214,6 +214,7 @@ private const val EAR = "[ear] "
 /** An alarm starts ringing just before this is said. */
 private const val RINGS = "[rings] "
 private const val KEPT = "I've kept that memory."
+private const val DROPPED = "I've dropped that memory."
 private const val HEADING = "What was said to you:\n"
 
 private data class Played(val got: String, val said: String, val left: String, val sent: String)

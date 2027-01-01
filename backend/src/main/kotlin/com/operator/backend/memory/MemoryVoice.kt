@@ -46,6 +46,12 @@ class MemoryVoice(
     /** "Remember my wife's birthday", and until when what it is may still be said. */
     private var half: Pair<String, Long>? = null
 
+    /** What was begun was given up for something else, and the user has not heard so yet. */
+    private var dropped = false
+
+    /** True once, when a memory was begun and something else was asked for. */
+    fun takeDropped(): Boolean = dropped.also { dropped = false }
+
     private var left = false
 
     /** A deletion that lapsed because Operator said something else, and the user has not heard so yet. */
@@ -84,6 +90,7 @@ class MemoryVoice(
         val q = plain(question)
         if (!named) return if (isCommand(q, question)) MemoryReply(NAME_FIRST) else null
         left = owed
+        dropped = false
         owed = false
         val asked = pending
         // The phone answered something itself since, or the user said never mind. "That" is no longer this.
@@ -101,6 +108,7 @@ class MemoryVoice(
         justStored = null
         val begun = half?.takeIf { clock() <= it.second }?.first
         half = null
+        if (begun != null && (Answers.no(q) || THAT.matches(q))) return MemoryReply("Okay, I've dropped that.")
         if (waiting != null) {
             // The whole of it has to be a yes: "right now, what's the temperature" is not one.
             if (isYes(q, question) && !question.trim().endsWith("?")) return if (waiting.outdated) setAside(waiting.memory) else forget(waiting.memory)
@@ -126,24 +134,19 @@ class MemoryVoice(
         }
         if (WHAT_DO_YOU_KNOW.matches(q)) return MemoryReply(summary(mode, zone))
 
-        val command = engine.detect(question) ?: begun?.let { completed(it, question) } ?: return if (engine.saysTooLittle(question)) {
-            half = (if (engine.saysNothing(question)) "remember that" else question) to clock() + ANSWER_MILLIS
-            MemoryReply("$WHOLE_THING, like: remember the gate sticks when it rains.")
-        } else null
+        val rest = begun?.takeIf { engine.detect(question) == null }?.let { MemoryTalk.completed(it, question) }?.let(engine::detect)
+        val command = rest ?: engine.detect(question) ?: return if (engine.saysTooLittle(question)) {
+            half = question to clock() + MemoryTalk.REST_MILLIS
+            MemoryReply("${MemoryTalk.WHOLE_THING}, like: remember the gate sticks when it rains.")
+        } else { dropped = begun != null; null }
         val done = engine.write(command, mode = mode, sourceReference = sourceReference)
         if (done.updatedExisting) return MemoryReply(done.confirmation)
         justStored = Held(done.memory, clock() + RECENT_MILLIS)
-        val old = outdatedBy(done.memory, mode) ?: return MemoryReply(done.confirmation, kept = true)
+        // Put together from two halves, it may be wrong, and is heard at once. Otherwise it was just said, and is not said again.
+        val confirmed = if (rest != null) "Stored: ${SecondPerson.of(done.memory.content)}." else done.confirmation
+        val old = outdatedBy(done.memory, mode) ?: return MemoryReply(confirmed, kept = true)
         pending = Held(old, clock() + ANSWER_MILLIS, outdated = true)
-        return MemoryReply("${done.confirmation} I also have an older ${fact(old.content)!!.first}. To drop the old one, say: Operator, yes.", kept = true)
-    }
-
-    /** "It's May third", after "remember my wife's birthday". */
-    private fun completed(begun: String, rest: String): ExplicitMemoryCommand? {
-        val q = plain(rest)
-        if (ConversationTracker.soundsLikeARequest(rest) || MemoryTalk.begins(rest) || Answers.yes(q) || Answers.no(q) || Answers.unsure(q)) return null
-        val start = begun.trimEnd('.', ' ')
-        return engine.detect("$start ${rest.trim().replace(IT_IS, if (start.endsWith(" is", ignoreCase = true)) "" else "is ")}")
+        return MemoryReply("$confirmed I also have an older ${fact(old.content)!!.first}. To drop the old one, say: Operator, yes.", kept = true)
     }
 
     /**
@@ -161,7 +164,7 @@ class MemoryVoice(
         var asked = false
         return lines.filterIndexed { i, line ->
             if (own(line)) {
-                if (soFar != null || dropped) asked = line.substringAfter(": ").startsWith(WHOLE_THING)
+                if (soFar != null || dropped) asked = line.substringAfter(": ").startsWith(MemoryTalk.WHOLE_THING)
                 soFar = null
                 return@filterIndexed !dropped
             }
@@ -262,8 +265,6 @@ class MemoryVoice(
         .filter { it.length > 1 && it !in SMALL_WORDS }.map { it.removeSuffix("'s").let { w -> if (w.length > 3 && !w.endsWith("ss")) w.removeSuffix("s") else w } }.distinct()
 
     internal companion object {
-        const val WHOLE_THING = "Tell me the whole thing"
-        private val IT_IS = Regex("""^(?:it['’]?s|it is|that['’]s|that is)\s+""", RegexOption.IGNORE_CASE)
         val log = LoggerFactory.getLogger(MemoryVoice::class.java)
         const val ANSWER_MILLIS = 30_000L
         const val RECENT_MILLIS = 60_000L

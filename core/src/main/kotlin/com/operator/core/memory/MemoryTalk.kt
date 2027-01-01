@@ -1,5 +1,7 @@
 package com.operator.core.memory
 
+import com.operator.core.conversation.ConversationTracker
+
 /** How "remember that ..." begins, for the computer, which stores it, and the phone, which keeps it from everybody else. */
 object MemoryTalk {
     val POLITELY = Regex("""^(?:(?:please|okay|ok|hey|and|so|now|also|(?:can|could|would|will) you(?: please)?|i (?:want|need) you to|i'd like you to),?\s+)+""", RegexOption.IGNORE_CASE)
@@ -16,4 +18,54 @@ object MemoryTalk {
         val said = request.trim().replace(POLITELY, "").lowercase().replace('’', '\'')
         return TRIGGERS.any { said.startsWith(it) && said.getOrNull(it.length)?.isLetterOrDigit() != true }
     }
+
+    val IS = Regex("""\b(is|are|was|has|needs|likes)\b""", RegexOption.IGNORE_CASE)
+    val NOTHING_SAID = Regex("""^(for (me|us|later|next time)|down|it|this|that|me|everything|all of (it|that))( please| for me| down| later)*$""", RegexOption.IGNORE_CASE)
+    val LEFT_HANGING = setOf("is", "was", "were", "at", "the", "a", "an", "my", "our", "of", "and", "or", "because")
+    val NEEDS_A_VALUE = setOf("birthday", "anniversary", "code", "password", "pin", "number", "address", "appointment", "name", "size")
+
+    const val WHOLE_THING = "Tell me the whole thing"
+
+    /** How long the rest of a memory is waited for, on the phone and on the computer. */
+    const val REST_MILLIS = 30_000L
+
+    /** "My pin is", without the "remember that". */
+    private fun about(request: String): String {
+        val said = request.trim().replace(POLITELY, "")
+        val lower = said.lowercase().replace('’', '\'')
+        val trigger = TRIGGERS.firstOrNull { lower.startsWith(it) } ?: return ""
+        return said.substring(trigger.length).trim(' ', ',', ':', '.')
+    }
+
+    /** Whether the command stops before it has said anything to keep, so that the next breath is likely more of it. */
+    fun hangs(request: String): Boolean {
+        val words = about(request).lowercase().split(' ').filter { it.isNotEmpty() }
+        return words.size <= 2 || words.last() in LEFT_HANGING || words.last() in NEEDS_A_VALUE && !IS.containsMatchIn(about(request))
+    }
+
+    /**
+     * The whole command, when [rest] is what was missing from [begun]: "it's May third", or "123" where a value was next. Null for anything
+     * else, which is something else the user wants. Taking whatever came next stored "my wife's birthday text Sarah I'm running late".
+     */
+    fun completed(begun: String, rest: String): String? {
+        val start = begun.trim().trimEnd('.', ',', ' ')
+        val said = rest.trim().trimEnd('.', ' ')
+        val about = about(begun)
+        if (about.isBlank() || NOTHING_SAID.containsMatchIn(about) || said.endsWith("?") || begins(said)) return null
+        if (said.startsWith("$about ", ignoreCase = true)) return "remember that $said"
+        val last = about.lowercase().substringAfterLast(' ')
+        val verb = last in setOf("is", "are", "was", "were")
+        IT_IS.find(said)?.let { m ->
+            val value = said.substring(m.range.last + 1)
+            val joint = m.groupValues[1].lowercase().takeIf { it in setOf("are", "was", "were") } ?: "is"
+            return if (value.isBlank()) null else if (verb) "$start $value" else "$start $joint $value"
+        }
+        if (last !in LEFT_HANGING && last !in NEEDS_A_VALUE) return null
+        if (said.split(' ').size > MOST_WORDS_IN_A_VALUE || NO_VALUE.containsMatchIn(said) || ConversationTracker.soundsLikeARequest(said)) return null
+        return if (last in LEFT_HANGING) "$start $said" else "$start is $said"
+    }
+
+    private const val MOST_WORDS_IN_A_VALUE = 4
+    private val IT_IS = Regex("""^(it['’]?s|it is|that['’]s|that is|is|are|was|were)\s+""", RegexOption.IGNORE_CASE)
+    private val NO_VALUE = Regex("""^(?:i|i['’]\w+|we|you|he|she|they|the|hold|hang|wait|not|no|nope|yes|yeah|yep|okay|ok|alright|sure|good|let|never|text|send|email|turn|open|stop|thanks|thank|hello|hey|hi|one (?:sec|second|moment|minute)|just|later|sorry|actually|please|forget|don['’]t|cancel|undo)\b""", RegexOption.IGNORE_CASE)
 }

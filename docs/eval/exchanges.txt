@@ -2,7 +2,7 @@
 #
 # area | phone | computer | state | lines
 #
-# count: 214
+# count: 221
 #
 # Lines are separated by " / " and said two seconds after the one before, or after the answer to it.
 # "(20s)" before a line waits that long instead, and "(quick)" half a second. Only the last line is judged.
@@ -233,7 +233,14 @@ room | ASK | NAME | sent=so remember that Dana has the keyboard; no name; contex
 ear | STOP | - | - | Operator, remember that Dana prefers email / [ear] okay forget it
 memory | ASK | MODEL | sent=when was he born?; no name; context=2; kept=My pin is 1234 | Operator, remember that my pin is / (quick) 1234 / Operator, who wrote Moby Dick? / when was he born?
 memory | ASK | MODEL | sent=when was he born?; no name; context=2; kept=My pin is 123 | Operator, remember that my pin is / (1s) 123 / Operator, remember that my pin is 123 / Operator, who wrote Moby Dick? / when was he born?
-memory | ASK | MODEL | sent=when was he born?; no name; context=4; kept=My pin is 123 | Operator, remember that my pin is 123 / (1s) Did you feed the dog? / Operator, who wrote Moby Dick? / when was he born?
-memory | ASK | MEMORY | sent=it's May third; context=2; kept=My wife's birthday is May third | Operator, remember my wife's birthday / Operator, it's May third
+memory | ASK | MODEL | sent=when was he born?; no name; context=2; kept=My pin is 123 | Operator, remember that my pin is 123 / (1s) Did you feed the dog? / Operator, who wrote Moby Dick? / when was he born?
+memory | ASK | MEMORY | sent=it's May third; context=2; told=Stored: Your wife's birthday is May third.; kept=My wife's birthday is May third | Operator, remember my wife's birthday / Operator, it's May third
 memory | ASK | MODEL | sent=when was he born?; no name; context=2; kept=My wife's birthday is May third | Operator, remember my wife's birthday / Operator, it's May third / Operator, who wrote Moby Dick? / when was he born?
 memory | ASK | MEMORY | sent=yes; context=4; told=Nothing was forgotten. If you still want it gone, ask me again.; kept=The garage code is 4417 | Operator, remember that the garage code is 4417 / Operator, forget that / [ear] Hey. / pass the salt / Operator, yes
+memory | NAME | - | says=Say my name first, and I'll do that. | Operator, remember that my pin / is 123
+memory | ASK | MODEL | sent=when was he born?; no name; context=2; kept=My pin is 123 | Operator, remember that my pin / Operator, is 123 / Operator, who wrote Moby Dick? / when was he born?
+memory | ASK | MODEL | sent=when was he born?; no name; context=2 | Operator, remember that my pin is / Operator, explain how a jet engine works / (1s) 123 / when was he born?
+memory | ASK | MODEL | sent=text Sarah I'm running late; context=2; told=I've dropped that memory. | Operator, remember my wife's birthday / Operator, text Sarah I'm running late
+memory | ASK | MEMORY | sent=my wife's birthday is May third; context=2; told=Stored: Your wife's birthday is May third.; kept=My wife's birthday is May third | Operator, remember my wife's birthday / Operator, my wife's birthday is May third
+memory | ASK | MODEL | sent=what year was that?; no name; context=2 | Operator, remember the Alamo? / what year was that?
+room | ASK | MODEL | sent=when was he born?; no name; context=2 | the safe is behind the painting / Operator, who wrote Moby Dick? / pass the salt / when was he born?

@@ -13,6 +13,19 @@
 | 10 Security, spend, supervision | Spending limit accepted; F-242, F-250, F-291 open | round 21 |
 | 6 Freeze (last) | not started | |
 
+## Round 25, part 2: the blocker, by structure
+
+- **F-330, A. What an un-named request carries:** its own line, and the last question and answer that were not for the user alone. No transcript window. Unasked remarks and the button get the window without everything from five seconds before a line said by name (or heard by ear) to the end of the reply to it. This goes by line and not by words, so it does not depend on knowing what begins as a memory. The word lists on the phone are gone; the computer keeps its own second check.
+- **F-330, B. While the rest of a memory is waited for:** one number, `MemoryTalk.REST_MILLIS` (30 s), on both sides. A line without the name is sent nowhere and gets the name-first sentence once. By name, it completes the memory only when it has the shape of the missing part. Otherwise it is an ordinary request, and the answer begins "I've dropped that memory."
+- **Saying it back:** I did this for memories put together from two halves ("Stored: Your wife's birthday is May third."), and not for every store as you asked. The owner was told earlier that confirmations do not read private details aloud, and a memory said whole has just been said. Tell me if you disagree.
+- **Joined by a bystander:** a line is added to a memory command only if the command ends hanging or the line begins mid-sentence. "My pin is 123" / "she said yes" stays two things.
+- **Item 5:** "Remember the Alamo?" can be followed up by anybody again.
+- **Cost of A:** an un-named follow-up no longer sees more than one exchange back.
+- **F-370 item 2:** the phone's own tones and sentences count as a turn, so a later "yes" deletes nothing. Also after "Say my name first".
+- **R-46:** the recorded replies now carry "I've kept that memory." and "I've dropped that memory.". Seven exchanges added (221). On the phone, removing any of five parts of this fails a test: the un-named window, the cut around named lines, the five seconds before, the wait for the rest, the turn for a tone. I did not break the computer's side on purpose this time.
+- Calendar: "what meetings are scheduled for Friday" works.
+- Not done: "no / undo" while a memory is being stored, the unpinned items you list under F-370, "Thanks a lot, Operator", and the two minus-sign sentences.
+
 ## Round 25, part 1, and leftovers
 
 - **F-020:** agreed, and thank you for the sketch. It waits for the real microphone. Recording through the glasses needs the owner's yes first, which I have not asked for yet. Row 25 of the plug-in page says what is known: up to 20 s late, and the chime may not sound.

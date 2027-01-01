@@ -200,6 +200,15 @@ class ConversationTrackerTest {
     }
 
     @Test
+    fun `what somebody says after a whole memory is not added to it`() {
+        listOf("she said yes" to false, "and the shed code is 5" to true).forEach { (next, joined) ->
+            val t = ConversationTracker()
+            t.onHeard("Operator, remember that my pin is 123", 0, 1_000)
+            assertEquals(joined, (t.onHeard(next, 1_500, 2_000) as? Turn.Question)?.continues == true, next)
+        }
+    }
+
+    @Test
     fun `a memory heard by ear alone keeps its first word`() {
         val t = ConversationTracker()
         t.nameHeard(500)

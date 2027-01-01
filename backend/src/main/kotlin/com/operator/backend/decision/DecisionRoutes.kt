@@ -162,6 +162,7 @@ fun Route.decisionRoutes(
         }
 
         val keptMemory = memory?.takeLeft() == true
+        val droppedMemory = memory?.takeDropped() == true
         // What the user had remembered is not for whoever speaks next without the name, nor for a remark nobody asked for.
         fun open(lines: List<String>) = if (body.named && question != null || memory == null) lines else memory.withoutMemory(lines)
         val request = DecisionRequest(
@@ -208,7 +209,7 @@ fun Route.decisionRoutes(
                 shouldSpeak = decision.shouldSpeak,
                 category = decision.category.name,
                 reasonCode = decision.reasonCode,
-                response = decision.response?.let { if (keptMemory && decision.shouldSpeak) "$KEPT $it" else it },
+                response = decision.response?.let { if (!decision.shouldSpeak) it else if (keptMemory) "$KEPT $it" else if (droppedMemory) "$DROPPED $it" else it },
                 notice = if (decision.shouldSpeak && trigger != DecisionTrigger.AMBIENT) spend?.warning() else null,
                 confidence = decision.confidence,
                 urgency = decision.urgency,
@@ -235,4 +236,5 @@ fun Route.decisionRoutes(
 private const val MAX_CONVERSATION_LINES = 8
 /** Said before the next answer, so nobody thinks that what they did not confirm was done. */
 private const val KEPT = "I've kept that memory."
+private const val DROPPED = "I've dropped that memory."
 private val DEFAULT_MODE = OperatorMode.STANDBY

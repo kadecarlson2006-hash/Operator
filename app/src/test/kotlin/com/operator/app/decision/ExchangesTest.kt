@@ -70,13 +70,13 @@ class ExchangesTest {
             override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?, overheard: Boolean): TranscribeResponse = error("not asked")
             override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean, turn: Long?): DecideResponse {
                 did = "ASK"
-                sent = "sent=$question" + (if (named) "" else "; no name") + (if (conversation.isEmpty()) "" else "; context=${conversation.size}")
+                sent = "sent=$question" + (if (named) "" else "; no name") + (if (conversation.isEmpty()) "" else "; context=${conversation.size}") + (if (!named && transcript.size > 1) "; room=${transcript.size}" else "")
                 val at = heard
                 // About as long as a real one, so that what is said meanwhile is said meanwhile.
                 delay(1_500)
                 // What the computer's own half of these really says.
                 val (reason, text) = replies[at] ?: error("the computer was never asked this")
-                if (reason == "MODEL") return DecideResponse(shouldSpeak = true, response = ANSWER)
+                if (reason == "MODEL") return DecideResponse(shouldSpeak = true, response = if (text == "-") ANSWER else "$text $ANSWER".also { computerSaid = it })
                 computerSaid = text.takeIf { it != "-" }
                 return DecideResponse(shouldSpeak = computerSaid != null, response = computerSaid, reasonCode = reason, expectsReply = reason == "WHICH_TOWN")
             }
@@ -101,7 +101,7 @@ class ExchangesTest {
         val looker = Looker(glasses, backend, this)
         fun finished() { conversation.onAnswering(); conversation.onOperatorFinished(now()) }
         val decision = DecisionController(
-            backend, transcript, this, speak = { lastSpoken = it; if (it != ANSWER && it != computerSaid) says = it; if (it == LocalTools.TOGETHER) did = "NAME"; finished(); true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) },
+            backend, transcript, this, speak = { lastSpoken = it; if (it != ANSWER && it != computerSaid) says = it; if (it == LocalTools.TOGETHER || it == LocalTools.NAME_FIRST && did == "SILENT") did = "NAME"; finished(); true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) },
             onAsked = conversation::expectReply, onKept = { conversation.onKept(now()); tools.somethingElseKept() }, cues = cues, changes = tools::changes,
             onPhone = { q, more, named -> tools.respond(q, more, named)?.also { did = if (it.text == LocalTools.NAME_FIRST || it.text == LocalTools.WITH_NAME) "NAME" else "PHONE" } },
             look = { q, mode, muted, more -> looker.answer(q, mode, muted, more)?.also { did = if (photos > 0) "CAMERA" else "PHONE" } }, onDropped = looker::stop, onNotMeant = conversation::wasNotForUs, clock = now,

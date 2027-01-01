@@ -15,7 +15,7 @@ class CalendarQuestionTest {
     private fun parse(said: String) = CalendarQuestion.parse(said, thursday)
 
     @Test
-    fun `meetings and appointments are the user's own`() = listOf("what appointments have I got on Monday", "what meetings are there tomorrow", "how many meetings").forEach {
+    fun `meetings and appointments are the user's own`() = listOf("what appointments have I got on Monday", "what meetings are there tomorrow", "how many meetings", "what meetings are scheduled for Friday").forEach {
         kotlin.test.assertNotNull(CalendarQuestion.parse(it, thursday), it)
     }
 

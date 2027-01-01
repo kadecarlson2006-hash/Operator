@@ -22,18 +22,23 @@ class MemoryVoiceTest {
     private val ask = "Forget the one about the garage code, saved today? Say: Operator, yes."
 
     @Test
-    fun `the other half completes a memory, if the user says it and soon`() = runTest {
+    fun `the other half completes a memory, if the user says it and soon, and is said back`() = runTest {
         val whole = "Tell me the whole thing, like: remember the gate sticks when it rains."
         assertEquals(whole, say("remember my wife's birthday"))
         assertNull(say("it's May third", named = false))
-        assertTrue(say("it's May third")!!.let { said -> MemoryWriteEngine.CONFIRMATIONS.any(said::startsWith) })
-        assertEquals(whole, say("remember that my pin is"))
-        say("4417")
-        assertEquals(2, kept().size); assertTrue(kept().any { "birthday is May third" in it } && kept().any { "pin is 4417" in it }, "${kept()}")
-        say("remember my dentist's number"); assertNull(say("what time is it in Paris"))
-        say("remember my dentist's number"); now += 31_000; assertNull(say("it's 5551234"))
-        say("remember my dentist's number"); assertNull(say("no"))
-        assertEquals(2, kept().size)
+        assertEquals("Stored: Your wife's birthday is May third.", say("it's May third"))
+        assertEquals(whole, say("remember that my pin is")); assertEquals("Stored: Your pin is 4417.", say("4417"))
+        val both = listOf("My pin is 4417", "My wife's birthday is May third")
+        assertEquals(both, kept())
+        // Something else was wanted, and the user hears that the other is dropped.
+        for (other in listOf("text Sarah I'm running late", "what time is it in Paris", "good morning")) {
+            say("remember my dentist's number"); assertNull(say(other), other)
+            assertTrue(voice.takeDropped(), other); assertTrue(!voice.takeDropped(), "once")
+            assertNull(say("it's 5551234"), "and it is gone")
+        }
+        say("remember my dentist's number"); assertEquals("Okay, I've dropped that.", say("no"))
+        say("remember my dentist's number"); now += 31_000; assertNull(say("it's 5551234")); assertTrue(!voice.takeDropped())
+        assertEquals(both, kept())
     }
 
     @Test

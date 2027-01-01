@@ -136,7 +136,8 @@ class ConversationTracker(
             // Once, and only if one half shows it belongs to the other. Taking whatever came next
             // let a table of people keep adding to a question, so the answer never started.
             // Nor is somebody's question the rest of what is to be remembered.
-            if ((isUnfinished(open) || startsMidSentence(text)) && !(MemoryTalk.begins(open) && asksSomething(text))) {
+            // Nor is anything else they say, once it has said something: "my pin is 123" ... "she said yes" was stored as one.
+            if (if (MemoryTalk.begins(open)) (MemoryTalk.hangs(open) || startsMidSentence(text)) && !asksSomething(text) else isUnfinished(open) || startsMidSentence(text)) {
                 openQuestion = null
                 return Turn.Question("$open $text", continues = true, unnamed = openUnnamed, byEar = openByEar)
             }
