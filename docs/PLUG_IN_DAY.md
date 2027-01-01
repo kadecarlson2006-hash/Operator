@@ -28,14 +28,14 @@ The numbers below are under Settings, Diagnostics.
 
 | # | Do this | It works when |
 |---|---|---|
-| 1 | Start it with the glasses on, and wait ten seconds | It does not say "On a call. I'll be back after it." If it does, stop here: nothing else can work until that is fixed |
+| 1 | Start it with the glasses on, and wait ten seconds | The screen does not show "On a call. I'll be back after it." If it does, stop here: nothing else can work until that is fixed |
 | 2 | Look at ACTUAL INPUT. Then with another headset, then with none | It names what you are wearing |
 | 3 | Say "Hey Operator" ten times, in a quiet room, then ten with a television on | A chime each time. Write down how many, and how long it takes |
 | 4 | "Hey Operator, what's the weather today" in one breath | The first word is not lost, the town and the day are right |
 | 5 | "Hey Operator", pause, "who do the Chiefs play next?" Then "and after that?" without the name | Both are answered |
-| 6 | Ask something that takes ten seconds to say | It is answered. IGNORED AS NOISE does not go up |
+| 6 | Ask something that takes ten seconds to say | It is answered. IGNORED AS NOISE does not go up (it is only listed once it is above zero) |
 | 7 | Say nothing for thirty seconds, and have the phone buzz | UTTERANCES does not go up |
-| 8 | Talk to somebody else right after an answer: "can you pass the salt, Dana" | It says nothing |
+| 8 | Talk to somebody else right after an answer: "can you pass the salt, Dana" | It says nothing. This one is the model's judgement: try it five times and write down how many it answered |
 | 9 | Screen off, phone in a pocket, ask again. Then again after ten minutes | Both are answered |
 | 10 | Tap the temple: while idle, while it speaks, with music playing, with music paused | Write down what each does |
 | 11 | Take the glasses off and put them back on, once between questions and once during an answer | It waits while they are off, says nothing out loud, and works after without touching the phone |
@@ -46,13 +46,12 @@ The numbers below are under Settings, Diagnostics.
 | 16 | Mute and unmute from the notification on the lock screen | Each has its own sound |
 | 17 | "Hey Meta, what time is it", then "Hey Operator, what time is it" | Operator still hears you, or says that it can't |
 | 18 | "Operator, what's on my calendar?" Allow it in the app when asked, and ask again | It matches your calendar |
-
 | 19 | Press "Stop listening" in the middle of an answer, and again while it reads your calendar | It stops at once |
-| 20 | Start a voice recorder, or the phone's video camera, while Operator listens. Then close it | It says another app has the microphone, and comes back afterwards |
-| 21 | Have somebody say "the operator said so" or "smooth operator", and then "set a timer for ten minutes" | No timer is set |
+| 20 | Start a voice recorder, or the phone's video camera, while Operator listens. Then close it | The screen shows that another app has the microphone, and comes back afterwards |
+| 21 | Have somebody say "the operator said so" or "smooth operator", and then "set a timer for ten minutes" | No timer is set. It may say "I didn't catch my name", at most once a minute |
 | 22 | Ask from the notification on the lock screen, from the quick-settings tile, and from the widget | Each one is answered |
 | 23 | "Operator, remind me at five to call Dana", then "Operator, never mind". Then set it again, ask something else, and say "Operator, cancel it" | The first is cancelled at once. The second time it asks first |
-| 24 | In airplane mode: "Operator, what's on my calendar?" | It is read out. Write down how that voice sounds |
+| 24 | "Operator, what's on my calendar?" once more, and listen to the voice | It is the phone's own voice and not the usual one. Write down how it sounds |
 | 25 | "Hey Operator", wait for the chime, then "weather tomorrow". Ten times | Write down how many are answered, and how many get "I didn't catch my name" |
 
 ## The camera (only if the app was built with Meta's toolkit)

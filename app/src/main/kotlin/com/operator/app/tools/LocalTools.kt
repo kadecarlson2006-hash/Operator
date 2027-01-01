@@ -97,7 +97,9 @@ class LocalTools(
         // "Cancel my three o'clock" with an alarm at three, which is the phone's to cancel, where the calendar is not.
         if (named && about == CalendarQuestion.Change) MY_TIME.matchEntire(question.lowercase().trim().trimEnd('.', '!'))?.let { m ->
             val at = LocalRequests.time(m.groupValues[1], now(), alarm = true) ?: return@let
-            reminders.all().filter { it.kind != Kind.TIMER && (it.atMillis - at) % HALF_A_DAY == 0L }.singleOrNull()?.let { return PhoneAnswer(askToCancel(it).also { said -> answered = said }) }
+            reminders.all().filter { it.kind != Kind.TIMER && (it.atMillis - at) % HALF_A_DAY == 0L }.let { those ->
+                if (those.isNotEmpty()) return PhoneAnswer((if (those.size == 1) askToCancel(those[0]) else list(those, null) + " Tell me which one to cancel.").also { said -> answered = said })
+            }
         }
         if (about != null && calendar != null) {
             if (!named) return PhoneAnswer(NAME_FIRST)
@@ -125,6 +127,8 @@ class LocalTools(
         val q = question.lowercase().replace('’', '\'').trim { !it.isLetterOrDigit() }
         // What is ringing comes first, whatever word is used for stopping it. What was being asked about can wait.
         if (named && (RINGING.matches(q) || FORGET_THAT.matches(q) || NO.matches(q) || YES.matches(q)) && stopRinging()) { open = asked; return "Stopped." }
+        // Whatever it was a yes to, here or on the computer, was asked before that.
+        if (named && YES.matches(q) && inReplyTo(announced)) return CAME_BETWEEN
         if (named && asked is Open.Cancelling && inReplyTo(asked.question)) {
             // "Yes?" is somebody who did not hear.
             val doubtful = question.trim().endsWith("?")
@@ -138,7 +142,7 @@ class LocalTools(
             val last = latest?.takeIf { clock() - latestAt <= FORGET_MILLIS && it in reminders.all() }
             if (last != null && inReplyTo(latestSaid)) { latest = null; reminders.remove(last); return cancelled(last) }
             // "No" may be the answer to anything said since. "Cancel it" is about something, and this may be it.
-            return if (FORGET_THAT.matches(q) && last != null) askToCancel(last) else null
+            return if (FORGET_THAT.matches(q) && last != null) askToCancel(last) else if (asked == null && q.startsWith("cancel")) nothingRecent() else null
         }
         // "I meant to ask about the weather" corrects nothing that was set.
         CORRECTION.matchEntire(q)?.takeIf { TIMELY.containsMatchIn(it.groupValues[1]) }?.let { m ->
@@ -292,8 +296,16 @@ class LocalTools(
         // To "cancel the reminder?", "never mind" is a no.
         if (pending != null && !cancels) return Ended(said = STILL_SET_THEN.also { answered = it })
         if (pending != null && inTime) return Ended(said = cancelNow(pending.reminder).also { answered = it })
-        return if (takesBack) undo().let { Ended(said = it, asked = open is Open.Cancelling) } else Ended()
+        return if (takesBack) (undo() ?: if (cancels) nothingRecent() else null).let { Ended(said = it, asked = open is Open.Cancelling) } else Ended()
     }
+
+    /** Something is set, but not lately, and a tone would leave it open whether that is gone now. */
+    private fun nothingRecent(): String? = reminders.all().firstOrNull()?.let { "Nothing recent to cancel. Say: Operator, cancel the ${name(it.kind)}." }
+
+    private var announced: String? = null
+
+    /** A reminder that came due is being said, which answers nothing and is now the last thing heard. */
+    fun announced(line: String) { announced = line }
 
     private fun cancelNow(reminder: Reminder): String {
         latest = null
@@ -489,6 +501,7 @@ class LocalTools(
         private val OKAY = Regex("sure|okay|ok|alright")
         private val CANCEL_IT = Regex("""(?:please )?(?:delete|erase|cancel|undo|remove) (?:that|this|it|(?:the|that) last one)(?: please)?""")
         private const val STILL_SET_THEN = "Okay. It's still set."
+        private const val CAME_BETWEEN = "A reminder came in between, so I haven't done anything. Ask me again."
         private const val GONE = "That's already gone."
         private const val FORGET_MILLIS = 60_000L
         private const val WHEN = "When should I remind you?"

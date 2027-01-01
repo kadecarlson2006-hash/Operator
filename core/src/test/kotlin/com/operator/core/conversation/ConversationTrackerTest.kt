@@ -281,7 +281,8 @@ class ConversationTrackerTest {
             t.onKept(0); t.onAnswering(); t.onOperatorFinished(1_000)
             assertEquals(Turn.Dismissed, t.onHeard("Operator, forget it.", 2_000, 2_500), "something else was said since")
         }
-        assertEquals(Turn.Dismissed, after("Operator, never mind"), "only the word for it")
+        listOf("never mind", "cancel that", "undo", "scratch that").forEach { assertEquals(Turn.Question("forget that"), after("Operator, $it"), "$it: it is asked about before anything goes") }
+        assertEquals(Turn.Dismissed, after("never mind"), "anybody")
         assertEquals(Turn.Dismissed, after("Operator, forget it", atMillis = 60_000), "a minute later it is about something else")
     }
 

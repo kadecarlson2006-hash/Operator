@@ -271,7 +271,7 @@ class ConversationTracker(
             "thank you", "thanks", "no thanks", "no more", "no more thanks", "that's enough", "that is enough", "enough", "that is all", "stop talking", "stop it", "cancel that", "stop that", "nothing", "be quiet", "quiet", "shut up", "go away",
         )
 
-        private val FORGET_IT = setOf("forget it", "forget about it")
+        private val FORGET_IT = setOf("forget it", "forget about it", "never mind", "nevermind", "cancel that", "cancel it", "undo", "undo that", "scratch that")
         private const val KEPT_MILLIS = 45_000L
 
         private val TAKING_BACK = setOf("never mind", "nevermind", "cancel", "cancel that", "forget it")

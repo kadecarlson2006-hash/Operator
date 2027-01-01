@@ -66,12 +66,18 @@ class GlassesPauseTest {
             // Said, and a pause after it: what follows at once may be the rest of the same request.
             wait(20_000) { container.reminders.all().size == 1 && container.decision.state.value.spoken?.startsWith("I'll remind you") == true && idle() }
             Thread.sleep(3_000)
-            app.runOnUiThread { container.transcript.add("Hey Operator, who wrote Moby Dick?") }
+            app.runOnUiThread { container.transcript.add("Who wrote Moby Dick?") }
             wait(20_000) { container.decision.state.value.spoken == "Herman Melville wrote it." && idle() }
             Thread.sleep(1_000)
-            app.runOnUiThread { container.transcript.add("Operator, never mind.") }
+            app.runOnUiThread { container.transcript.add("Operator, no.") }
             Thread.sleep(3_000)
-            assertEquals("it asks first", 1, container.reminders.all().size)
+            assertEquals("not what the no was to", 1, container.reminders.all().size)
+            wait(20_000) { idle() }
+            app.runOnUiThread { container.transcript.add("Operator, remind me in an hour to eat.") }
+            wait(20_000) { container.reminders.all().size == 2 && container.decision.state.value.spoken?.startsWith("I'll remind you") == true && idle() }
+            Thread.sleep(2_000)
+            app.runOnUiThread { container.transcript.add("Operator, no.") }
+            wait(20_000) { container.reminders.all().size == 1 }
         } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
             throw AssertionError("${container.decision.state.value.let { listOf(it.spoken, it.error, it.answering, it.asked) }} ${container.voice.value.phase} ${container.voice.value.error} ${container.transcript.entries()} ${container.reminders.all()} ${container.listen.state.value} ${computer.asked.map { it.first }}", e)
         } finally {

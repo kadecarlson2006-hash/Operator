@@ -464,9 +464,13 @@ class LocalToolsTest {
         asked(); assertEquals(Ended(), t.dismissed(byName = false, takesBack = true, cancels = true)); assertEquals(2, kept.all().size)
         asked(); ringing = true; assertEquals("Stopped.", t.answer("yes")); assertEquals(2, kept.all().size)
         asked(); said = null; assertNull("a tone came in between", t.answer("yes")); assertEquals(2, kept.all().size)
+        asked(); t.announced("Your timer is done."); said = "Your timer is done."
+        assertEquals("A reminder came in between, so I haven't done anything. Ask me again.", t.answer("yes")); assertEquals(2, kept.all().size)
         asked(); testScheduler.advanceTimeBy(40_000); assertEquals("said once more", said, t.answer("yes")); assertEquals(2, kept.all().size)
         asked(); assertEquals("Cancelled the reminder for 5:00 PM: call Dana.", t.answer("cancel it")); assertEquals(1, kept.all().size)
         asked(); assertEquals("Cancelled the reminder for 5:00 PM: call Dana.", t.dismissed(byName = true, takesBack = true, cancels = true).said)
+        assertEquals("the other one is not recent", "Nothing recent to cancel. Say: Operator, cancel the reminder.", t.answer("cancel it")); assertEquals(1, kept.all().size)
         kept.all().forEach { kept.remove(it) }
+        assertNull("and nothing is set", t.answer("cancel it"))
     }
 }

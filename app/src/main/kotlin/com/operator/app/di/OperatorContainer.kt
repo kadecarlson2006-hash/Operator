@@ -435,11 +435,16 @@ class OperatorContainer(app: Application) {
 
     private suspend fun announce(reminder: Reminder): Boolean = tell(reminder).also { if (it) alreadyShown -= reminder }
 
+    private fun saidReminder(reminder: Reminder) {
+        lastSpoken = reminder.line
+        localTools.announced(reminder.line)
+        conversation.onAnnounced()
+    }
+
     /** Shown always and said where only the wearer hears it. True when it reached them in either way. */
     private suspend fun tell(reminder: Reminder): Boolean {
         // It counts as something said: a "no" or "forget it" after it is not about what was confirmed before it.
-        lastSpoken = reminder.line
-        conversation.onAnnounced()
+        saidReminder(reminder)
         val late = System.currentTimeMillis() - reminder.atMillis
         // One that had to wait is not news from now.
         val line = if (late < LATE_MILLIS) reminder.line else "${reminder.line} That was ${LocalRequests.sayAgo(late)}.".also { phoneVoice.prepare(listOf(it)) }
@@ -462,7 +467,10 @@ class OperatorContainer(app: Application) {
         // The app may have been started for this, and the words are then still being recorded.
         withTimeoutOrNull(RECORDING_WAIT_MILLIS) { while (phoneVoice.line(line) == null) delay(100) }
         // Better without how late it is than not at all.
-        return (cues.announce(if (phoneVoice.line(line) != null) line else reminder.line) || shown).also { if (line != reminder.line) phoneVoice.drop(line) }
+        val heard = cues.announce(if (phoneVoice.line(line) != null) line else reminder.line)
+        // Once more: a confirmation may have been said while this waited for its turn.
+        if (heard) saidReminder(reminder)
+        return (heard || shown).also { if (line != reminder.line) phoneVoice.drop(line) }
     }
 
     /** What the phone did by itself is confirmed by itself. */

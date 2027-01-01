@@ -5,13 +5,29 @@
 | 1 "Hey Operator" | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
 | 2 Hearing | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
 | 3 One START button | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
-| 4 Speed, right day at night | READY FOR RE-REVIEW, except what needs live runs | the commit that adds "Round 9 responses, part 2" |
+| 4 Speed, right day at night | DONE off the hardware, accepted in round 15; F-220 open on time phrases | round 21 |
 | 5 Glasses camera | DONE off the hardware, accepted in round 9 | `4543a6c` |
-| 7 Conversation engine | IN PROGRESS: R-40, R-41 and R-42 (but the calendar) READY FOR RE-REVIEW; R-43 and R-44 READY FOR REVIEW; calendar, R-45 and R-46 READY FOR REVIEW (live runs not done) | the commit that adds "Round 10 responses" |
-| 8 One-screen app | READY FOR REVIEW, with the gaps listed in "Phases 8 and 9" | `7fa86d9` |
-| 9 Activation and tools | READY FOR REVIEW, with the gaps listed in "Phase 9, part 2" | `9aa8fd9` and the commit after it |
-| 10 Security, spend, supervision | F-040 to F-045 done early | |
+| 7 Conversation engine | NOT ACCEPTED: F-370, F-261, F-330, F-190 (four faults), F-212 | round 21 |
+| 8 One-screen app | NOT ACCEPTED: small items of F-232, tests of F-233 | round 21 |
+| 9 Activation and tools | NOT ACCEPTED: F-240, F-241, F-300; mostly hardware | round 21 |
+| 10 Security, spend, supervision | Spending limit accepted; F-242, F-250, F-291 open | round 21 |
 | 6 Freeze (last) | not started | |
+
+## Round 21
+
+The phase table above now follows yours. 69eaf0b was pushed as you wrote, and has F-370 items 4, 5 and 6 and most of 1.
+
+- **F-370:**
+  - 1: "cancel it" or "cancel that" with something set, but not in the last minute: "Nothing recent to cancel. Say: Operator, cancel the reminder."
+  - 2: an announcement is recorded as the last thing said when it starts waiting and again when it has been heard.
+  - 3: a yes while something rings stops the ringing, on the phone, before the computer is asked. A yes straight after an announcement gets "A reminder came in between, so I haven't done anything. Ask me again.", whoever had asked.
+  - 7: after "Stored.", "cancel that", "cancel it", "never mind", "undo" and "scratch that" reach the question too.
+  - 8: the emulator case is now reminder, un-named question, "Operator, no" (still set), then a reminder and a direct "Operator, no" (gone). The timer sequence is not in it. Ringing in the exchanges: not yet.
+  - 9: the page is corrected as you list.
+- **F-330, by ear:** "I didn't catch my name" for what does not sound like a request is said once a minute; otherwise the tone.
+- **F-340's leftover:** the controller gives the pending question back as well, so "Salina" still answers "Which town?" after somebody else's remark.
+- **F-212:** two things at three are both named, and it asks which.
+- **F-190, the four faults:** agreed, and next: the scripted clock and the phone's zone for `MemoryVoice`, no memory lines in an un-named request's conversation, tests for the withheld list and for ringing, and the fake computer's table.
 
 ## Round 20, part 2
 

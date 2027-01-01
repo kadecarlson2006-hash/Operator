@@ -32,6 +32,7 @@ class CalendarQuestionTest {
 
     @Test
     fun `nine is tonight once this morning has gone`() {
+        assertEquals(LocalTime.of(11, 0), (CalendarQuestion.parse("am I free at 11", thursday, LocalTime.of(11, 30)) as At).time, "the meeting going on")
         fun at(said: String, hour: Int) = (CalendarQuestion.parse(said, thursday, LocalTime.of(hour, 0)) as At).time.hour
         assertEquals(listOf(21, 9, 9, 9, 15), listOf(at("am I free at 9", 15), at("am I free at 9", 8), at("am I free at 9 a.m.", 15), at("am I free tomorrow at 9", 15), at("am I free at 3", 16)))
     }

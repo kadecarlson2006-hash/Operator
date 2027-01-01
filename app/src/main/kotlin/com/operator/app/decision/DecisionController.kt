@@ -143,6 +143,8 @@ class DecisionController(
 
     /** The reason code of the last thing Operator said that wants an answer. */
     private var wantsAnswer: String? = null
+    private var wantedBefore: String? = null
+    private var togetherAt = Long.MIN_VALUE / 2
 
     /** Returns false when a decision is already in flight or the backend is not configured. */
     fun request(trigger: String): Boolean {
@@ -160,6 +162,7 @@ class DecisionController(
      */
     fun ask(question: String, replaces: Boolean = false, mayLook: Boolean = false, named: Boolean = true, reply: Boolean = false, byEar: Boolean = false): Boolean {
         val asked = Asked(question, mayLook, replaces, named, wantsAnswer.takeIf { reply }, if (named) ++turn else turn, byEar, if (replaces) chain else ++chain)
+        wantedBefore = wantsAnswer
         wantsAnswer = null
         if (job?.isActive == true) {
             // What it completes is the newest question, which may be the one still waiting.
@@ -237,7 +240,11 @@ class DecisionController(
                     turn = asked?.turn,
                 ) } ?: DecideResponse(reasonCode = TOO_SLOW).also { if (wanted && question == null) cues.failed() }).let { nudge(it, byEar = asked?.byEar == true) }
                 // The model may be wrong about that too, so the user may still go on without the name.
-                if (decision.reasonCode == NOT_A_REPLY) onNotMeant()
+                if (decision.reasonCode == NOT_A_REPLY) {
+                    onNotMeant()
+                    // Somebody else's remark does not answer "Which town?" either.
+                    if (asked?.named == false && pending == null && wantsAnswer == null) wantsAnswer = wantedBefore
+                }
                 // Two words already being said are finished.
                 if (begun) patience?.join() else patience?.cancelAndJoin()
                 if (question != null) awaitSpeechFree()
@@ -294,7 +301,7 @@ class DecisionController(
     /** "When should I remind you?" followed by somebody else's remark, or a remark after what only sounded like the name. */
     private fun notMeant(asked: Asked): DecideResponse? =
         // "Weather tomorrow", after a chime that said to go ahead: a tone alone does not say what was wrong.
-        if (!asked.named && asked.byEar && !ConversationTracker.soundsLikeARequest(asked.question) && asked.question.trim().split(' ').size <= SHORT_WORDS) done(PhoneAnswer(LocalTools.TOGETHER)) else
+        if (!asked.named && asked.byEar && !ConversationTracker.soundsLikeARequest(asked.question) && asked.question.trim().split(' ').size <= SHORT_WORDS && clock() - togetherAt >= NUDGE_MILLIS) done(PhoneAnswer(LocalTools.TOGETHER)).also { togetherAt = clock() } else
         DecideResponse(reasonCode = NOT_A_REPLY).takeIf { !asked.named && (asked.byEar && !ConversationTracker.soundsLikeARequest(asked.question) || asked.replyTo == ON_PHONE && !ConversationTracker.soundsLikeARequest(asked.question) || LocalTools.corrects(asked.question) || ConversationTracker.onlyForThePhone(asked.question)) }
 
     /**
