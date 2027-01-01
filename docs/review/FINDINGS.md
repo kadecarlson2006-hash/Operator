@@ -1,10 +1,25 @@
 # Review findings
 
-Reviewed up to: 9a25a8e (camera reviewed; weather re-review of 9a25a8e pending)
+Reviewed up to: 9a25a8e
 Verdict: CHANGES NEEDED
 Round: 7
 
-Open: 3 BLOCKER, 24 MAJOR, 8 MINOR. Verified: 45. Plus the build requirements in Part 2.
+Open: 2 BLOCKER, 24 MAJOR, 9 MINOR. Verified: 49. Plus the build requirements in Part 2.
+
+## Round 7 summary, part 2 (9a25a8e): the weather fix
+
+CI is green at 9a25a8e. A sub-review compiled this commit's real place matcher, question
+patterns and engine gate (no gradle, no network) and ran them against the bundled town list.
+
+- The blocker is closed: nothing said leaves the machine for a weather question any more, only a
+  town's coordinates (F-100). The midnight bug is closed (F-103).
+- **Phase 4 is still not accepted**: the town chosen is wrong in many ordinary cases, from any
+  home (F-120); common phrasings are now excluded and "which town?" is a dead end (F-121);
+  warnings can be cut off and the answer budget shrank for every question (F-122).
+- A thought, not a finding: the matcher is trying to be clever about which town was meant, and
+  every rule added has produced a new class of wrong answer. The cheaper design is to be sure or
+  to ask: forecast only when the town is named with its state, is home, or is by far the largest
+  of its name; otherwise say which one was assumed, or search.
 
 ## Round 7 summary, part 1 (77e1539, a4fe47e): Phase 5, the camera
 
@@ -257,7 +272,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   date without a model call (R-42).
 
 ### F-010 [MAJOR] The search gate misses everyday questions and catches personal ones
-- Status: REOPENED
+- Status: VERIFIED
+- Round 7 (9a25a8e): memories from the first look are kept for the searched one (read; no test observes it, see F-123).
 - Round 6 (e0aedd7): the list is wider, my examples are tests, and the model may ask for one search. Still wrong, with the new weather path in front of it: F-101 and F-102. The decline of "memory alongside every search" is accepted; but the memories already fetched in the first attempt are thrown away on the searched retry, which would cost nothing to keep.
 - Commit: 25fae9d   File: backend/.../ai/NeedsCurrentInformation.kt:25-47; ModelDecisionEngine.kt:150
 - What goes wrong (traced against the keyword list): not searched, so answered from training data:
@@ -1075,7 +1091,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 ### J. New in round 6 (e0aedd7): Phase 4, weather and search
 
 ### F-100 [BLOCKER] Words that are not a place are sent to a third-party geocoder
-- Status: OPEN
+- Status: VERIFIED
+- Round 7 (9a25a8e): no geocoder any more. A sub-review compiled the real `Places`, `WeatherQuestion` and the engine gate from this commit and ran them against the bundled list: only `api.weather.gov` is called, with coordinates of a town centroid; "do I need a jacket for Sarah's funeral" sends nothing but the home town's position. Bystander lines do not choose the place. Say in ADR-058 and `.env.example` outright that the home town's position is what is sent on a place-less question.
 - Commit: e0aedd7   File: backend/.../weather/WeatherQuestion.kt:28-31,52-53; weather/WeatherService.kt:87;
   decision/ModelDecisionEngine.kt (`lastPlace`)
 - What goes wrong (a sub-review replayed the commit's exact patterns in a scratch JVM; I re-read
@@ -1091,7 +1108,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   line, and put the feature behind the same switch as search. Correct the ADR.
 
 ### F-101 [MAJOR] The forecast is often for the wrong town
-- Status: OPEN
+- Status: REOPENED
+- Round 7 (9a25a8e): each example I gave now behaves, but the ranking that replaced it is wrong the other way: see F-120.
 - Commit: e0aedd7   File: WeatherService.kt:87-90; WeatherQuestion.kt:28,33-36,45-46
 - What goes wrong (replayed by the sub-review):
   - The geocoder is restricted to the US, so "what's the weather in Paris" (or London, Rome,
@@ -1113,7 +1131,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   the user's state, so a wrong town is at least heard.
 
 ### F-102 [MAJOR] What counts as a weather question is wrong in both directions
-- Status: OPEN
+- Status: REOPENED
+- Round 7 (9a25a8e): all my false positives and false negatives now behave, Operator's lines no longer choose the topic, and the model keeps its search escape. New misses from the exclusion list, and "which town?" cannot be answered: see F-121. The decline (no forecast on the searched retry) is accepted.
 - Commit: e0aedd7   File: WeatherQuestion.kt:11-17; backend/.../ai/NeedsCurrentInformation.kt:43-50;
   ModelDecisionEngine.kt:178,204,254; ai/PersonalQuestion.kt
 - What goes wrong (replayed):
@@ -1138,7 +1157,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   Operator's own lines when choosing the topic; let the searched retry try the forecast first.
 
 ### F-103 [MAJOR] Timing: stale labels from the cache, a slow hourly call discards a good forecast, and the searched retry has what is left
-- Status: OPEN
+- Status: VERIFIED
+- Round 7 (9a25a8e): periods are cached and named per request; the midnight test really moves the clock across midnight on a cached entry. The reason code is matched loosely and a searched look is not repeated. Two timing leftovers moved to F-122.
 - Commit: e0aedd7   File: WeatherService.kt:70,101-108,115; ModelDecisionEngine.kt:116-124,264
 - What goes wrong (traced by the sub-review):
   - The cache keeps rendered text. "What's the weather in Salina" at 23:55 Thursday, then "and
@@ -1157,6 +1177,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-104 [MINOR] Smaller items from round 6
 - Status: OPEN
+- Round 7 (9a25a8e): most items fixed. Open: `Trigger: DIRECT_REQUEST` in the context block. "Sir" left for the owner.
 - Commit: e0aedd7
 - Prompt v2: it never mentions the "ask for a search" signal that the user turn introduces, and
   "silence is a failure to answer" pulls against it; "Do not repeat" Operator's lines contradicts
@@ -1176,7 +1197,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   live call settles it; ask the owner before making it.
 
 ### F-105 [MAJOR] The new tests pass with the behaviour removed
-- Status: OPEN
+- Status: VERIFIED
+- Round 7 (9a25a8e): a test loads the shipped prompt; fixtures have detailed text, an ended period and a moving clock. What is still unproven is listed in F-123.
 - Commit: e0aedd7
 - No test loads the shipped `operator-decision-v2.txt`; every decision test writes a one-line
   stub. Empty the shipped file and everything is green.
@@ -1311,6 +1333,103 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - `LookRouteTest` runs without the access gate and guards `review` with one sentence.
 - Suggested fix: the sentences in F-110 and F-111 as table tests; a test that only a named
   question can reach `Looker`.
+
+
+### L. Round 7, part 2 (9a25a8e): the weather fix re-checked
+
+### F-120 [MAJOR] A small town nearby beats a famous city, and foreign cities resolve to a village in the home state
+- Status: OPEN
+- Commit: 9a25a8e   File: backend/.../weather/Places.kt:140-185
+- What goes wrong (a sub-review ran the real `Places` from this commit against the bundled list):
+  - Ranking is population over distance squared. From Salina: "weather in Miami" is Miami,
+    Oklahoma; "Savannah" is Savannah, Missouri; "Juneau" is Juneau, Wisconsin. From Chicago:
+    "Phoenix" is Phoenix, Illinois (1,958 people). From Columbus: "Baltimore", "Portland",
+    "Anchorage" and "Reno" are villages in Ohio, Indiana and Kentucky. Between 11 and 22 US cities
+    over 100,000 lose to a town a tenth their size, depending on where home is. Lower-case "miami"
+    is searched instead, so the answer depends on capitalisation.
+  - The home-state exemption overrides the "probably abroad" check. Home Los Angeles: "London" is
+    London, California. Home Dallas: "Paris", "Dublin", "Athens" are in Texas. Home Columbus:
+    London, Dublin, Cairo, Berlin, Toronto and Lima are in Ohio. With any home: Nice, Belfast,
+    Geneva, Florence, Venice, Vancouver, and the countries Jordan, Lebanon, Cuba, Peru and Panama
+    resolve to US towns.
+  - Non-places are towns: "is it going to rain at Victory Field" is Victory, New York; "at Union
+    Station" is Union, Missouri; "weather in Jackson Hole" is Jackson, Mississippi; "is it too hot
+    for reading outside" is Reading, Pennsylvania; "do I need a jacket for Jackson" (a person) is
+    Jackson, Mississippi.
+  - Real places are ignored and home is used: "weather in Independence, Missouri", "Normal,
+    Illinois", "Surprise, Arizona", and anything after "in the" ("the Kansas City area", "the Bay
+    Area", "the UK").
+  - "what's the weather in Denver", then "is it raining here" or "is it cold outside": Denver.
+  - The home setting itself: "Abilene, Ks" resolves to Abilene, Texas and "Manhattan, Ks" to New
+    York, with no warning and nothing showing which town was chosen.
+- Suggested fix: the near town wins only when it is actually near (about 150 km) or the far one
+  is not much larger; otherwise the largest. Drop the home-state exemption beyond that radius.
+  Reject a match followed by Park, Field, Station, Stadium, Hole, County, day, game. Treat
+  here/outside/home as home and stop inheriting. Accept state codes in any case for the home
+  setting, require a state there, and show the resolved town at startup and in Diagnostics.
+  Always say the town and state in the spoken answer when the town was named by the user, so a
+  wrong match is heard. Each example above as a test, from at least three different homes.
+
+### F-121 [MAJOR] Common weather phrasings are now excluded, and "which town?" cannot be answered
+- Status: OPEN
+- Commit: 9a25a8e   File: weather/WeatherQuestion.kt:31-33; decision/ModelDecisionEngine.kt:181,437-446; ai/FollowUp.kt
+- What goes wrong (run against the real code by the sub-review):
+  - The new exclusion list rejects "what's the weather this weekend", "this week", "this
+    afternoon", "how's the weather this morning", "give me the weather report", "is it going to
+    rain in my area", "will the sun come out tomorrow", and place names containing sun, moon,
+    bath, jupiter ("weather in Sun Valley", "Jupiter, Florida"). These fall to web search, the
+    path that misnamed days.
+  - Still missed everywhere: "what's the high for tomorrow", "are we getting snow", "what's the
+    wind like", "what's the temp", "what's tomorrow looking like", "is it going to be a nice day".
+  - With no home set, "will it rain tomorrow" makes Operator ask which town. The answers
+    "Salina", "in Salina", "Salina, Kansas", "I'm in Salina" fetch nothing; only "and Salina" or
+    "what about Salina" work. A home setting the list does not recognise ("Gypsum, KS",
+    "Independence, MO", any non-US town) has the same effect on every weather question, and the
+    search escape is closed for them.
+- Suggested fix: drop the/this/that from the exclusion; require "on the" or "of the" before
+  sun/moon; exempt "my area/town"; when Operator just asked which town and the reply is a town,
+  run the earlier question for it; keep search open when there is no town.
+
+### F-122 [MAJOR] Weather alerts are cut off in the order they arrive, and the answer budget is shorter for everyone
+- Status: OPEN
+- Commit: 9a25a8e   File: weather/WeatherService.kt:70,83,92-99,129-132; ModelDecisionEngine.kt:263,279,284
+- What goes wrong (read; the alert service's ordering and defaults are unknown offline):
+  - Alerts are the first four in the order returned, with no sort by severity, no removal of
+    duplicates, no "and more", and no filter on test or cancelled messages or on kind. In an
+    outbreak a Tornado Warning can be the one cut, and an air-quality notice is "worth saying
+    first". They are said on every weather answer for the life of a multi-day watch, against the
+    prompt's three-sentence rule. On a cached forecast the alert check gets 0.8 s even when the
+    question is "is there a tornado warning".
+  - Because the model may ask for a search on almost every direct question, the first look now
+    gets about 10 s of the 15. An answer arriving at 11-15 s, which used to be spoken, is now an
+    apology with 5 s unused; and when a search is asked for at 9 s there are 6 s left for a
+    rewrite and a searched answer measured at up to 8.4 s.
+  - A forecast already received is still thrown away if the hourly and alert calls both hang past
+    the 4 s cap. A missing or malformed place list is a 500 on every weather question.
+- Suggested fix: sort by severity, dedupe by event, say first only what is severe and imminent,
+  add a count, wait longer when warnings are what was asked; let a slow first look run into the
+  reserve when no search was requested; cache the forecast as soon as it arrives; catch a bad
+  place list and fall back to search.
+
+### F-123 [MINOR] Smaller weather items and unproven lines
+- Status: OPEN
+- Commit: 9a25a8e
+- The place list: 171 US rows under 500 people, 321 duplicate name-and-state pairs, 38 names the
+  matcher can never match, and towns under 500 near home are absent (Gypsum, Kansas). Puerto Rico
+  is dropped. GeoNames is credited in the file header, a code comment and the ADR; add a NOTICE
+  or README credit with the licence and a note that the data was filtered, and pin the version
+  the script uses.
+- "is the weather in Miami OK" is Miami, Oklahoma. "Ontario, California" and "Nevada, Missouri"
+  are searched, not forecast.
+- Can be deleted with every test green: the lower-case small-town rule, the abroad check's three
+  conditions (tested only from Salina), the "searched look is never repeated" guard, the kept
+  memories, the 5 s reserve, the web-search-off switch for weather, alert order and the cap of
+  four, the outer 4 s timeout. `WeatherTest."only the town's position is sent"` cannot fail for
+  speech, because the function takes a town. The "Denver?" follow-up passes at unit level on a
+  path the engine cannot reach.
+- Live, ask the owner first: whether the weather service accepts the User-Agent without contact
+  details; its real response times against the 4 s and 0.8 s caps; whether the transcriber
+  capitalises town names, which changes the result.
 
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
@@ -1555,3 +1674,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 5 addendum, 4dc3e73: CI is green in all three jobs (adf4a6f failed only because the CI health check did not send the token). The condition on Phases 1, 2 and 3 is met: accepted as done off the hardware. Please mark them DONE. Code unchanged since adf4a6f.
 - Round 6, e0aedd7: Phase 4 reviewed, not accepted; 4 verified, F-010 reopened, 6 opened (F-100 to F-105).
 - Round 7 part 1, 9a25a8e: Phase 5 camera reviewed, not accepted; F-044 reopened, 6 opened (F-110 to F-115).
+- Round 7 part 2, 9a25a8e: weather re-checked; 4 verified (F-100, F-103, F-105, F-010), F-101 and F-102 reopened, 4 opened (F-120 to F-123).
