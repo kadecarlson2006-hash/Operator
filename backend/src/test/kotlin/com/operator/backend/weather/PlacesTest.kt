@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class PlacesTest {
     private val salina = assertNotNull(Places.town("Salina, Kansas"))
@@ -18,96 +19,79 @@ class PlacesTest {
     private fun check(cases: Map<String, String?>, near: Town? = salina, followUp: Boolean = false) =
         assertEquals(cases, cases.mapValues { (said, _) -> find(said, near, followUp) })
 
-    @Test
-    fun `what is not a place is never taken for one`() = check(
-        listOf(
-            "do I need a jacket for Sarah's funeral", "what's the weather forecast for Dave's chemo appointment", "weather near me",
-            "will it rain at noon", "will it rain in two hours", "will it snow for Christmas",
-            "what's the weather today", "weather for the weekend", "will it rain in an hour", "is it going to rain on my daughter's game tonight",
-        ).associateWith { null },
-    )
-
-    @Test
-    fun `a town is found wherever it is in the sentence`() = check(
-        mapOf(
-            "what's the weather in Salina today" to "Salina, KS", "what's the forecast for the weekend in Denver" to "Denver, CO",
-            "the weather for tomorrow in Kansas City" to "Kansas City, MO", "for Friday in Wichita" to "Wichita, KS",
-            "forecast for St. Louis" to "St. Louis, MO", "forecast for Saint Louis tomorrow" to "St. Louis, MO",
-            "is it raining in Winston-Salem?" to "Winston-Salem, NC", "weather in Lee's Summit" to "Lee's Summit, MO",
-            "weather in New York" to "New York City, NY", "how's the weather in salina" to "Salina, KS",
-        ),
-    )
-
-    @Test
-    fun `the state said decides, and then the town nearby, unless another is far larger`() {
-        check(
-            mapOf(
-                "weather in Salina Utah" to "Salina, UT", "weather in Abilene, TX" to "Abilene, TX", "weather in Abilene Texas tonight" to "Abilene, TX",
-                "weather in Abilene" to "Abilene, KS", "weather in Manhattan" to "Manhattan, KS", "weather in Minneapolis" to "Minneapolis, MN",
-                "weather in Austin" to "Austin, TX", "weather in Charleston West Virginia" to "Charleston, WV",
-            ),
-        )
-        check(mapOf("weather in Abilene" to "Abilene, TX", "weather in Manhattan" to "Manhattan, NY"), near = null)
-    }
-
     private fun home(name: String) = assertNotNull(Places.town(name), name)
 
     @Test
-    fun `a famous city is not a village near home, whichever home that is`() {
-        fun all(vararg cases: Pair<String, String>) = cases.associate { (name, town) -> "weather in $name" to town }
-        check(all("Miami" to "Miami, FL", "miami" to "Miami, FL", "Savannah" to "Savannah, GA", "Juneau" to "Juneau, AK"))
-        check(all("Phoenix" to "Phoenix, AZ", "Miami" to "Miami, FL", "Springfield, Illinois" to "Springfield, IL"), home("Chicago, IL"))
-        check(
-            all("Baltimore" to "Baltimore, MD", "Portland" to "Portland, OR", "Anchorage" to "Anchorage, AK", "Reno" to "Reno, NV", "Dublin" to "Dublin, OH",
-                "London" to "elsewhere", "Cairo" to "elsewhere", "Berlin" to "elsewhere", "Toronto" to "elsewhere", "Lima" to "elsewhere"),
-            home("Columbus, Ohio"),
-        )
-        check(all("Paris" to "elsewhere", "Athens" to "elsewhere"), home("Dallas, TX"))
-        check(all("London" to "elsewhere"), home("Los Angeles, CA"))
-        check(all("Vancouver" to "Vancouver, WA"), home("Portland, OR"))
-    }
-
-    @Test
-    fun `countries and cities abroad are not small towns`() = check(
-        listOf("Nice", "Belfast", "Geneva", "Florence", "Venice", "Vancouver", "Jordan", "Lebanon", "Cuba", "Peru", "Panama", "the UK", "the Bay Area", "Jackson Hole")
-            .associate { "weather in $it" to "elsewhere" },
+    fun `nothing that could be a place leaves it at home`() = check(
+        listOf(
+            "weather near me", "will it rain at noon", "will it rain in two hours", "will it snow for Christmas", "will it rain on Monday", "Will it rain on New Year's Eve",
+            "what's the weather today", "weather for the weekend", "will it rain in an hour", "is it going to rain on my daughter's game tonight", "I'm cold, will it rain", "is there a Tornado Warning",
+            "will it rain on the Fourth of July", "will it be hot for Independence Day", "weather for Labor Day",
+        ).associateWith { null } + listOf("is it raining here", "is it cold outside", "what's the weather at home", "is it going to rain in my area", "is it too hot for reading outside").associateWith { "here" },
     )
 
     @Test
-    fun `part of a longer name, or a word, is not the town`() = check(
+    fun `a town is given when its state was said, it is home, or no other could be meant`() = check(
         mapOf(
-            "is it going to rain at Victory Field" to null, "will it rain at Union Station" to null,
-            "is it too hot for reading outside" to "here", "do I need a jacket for Jackson" to "elsewhere",
-            "is the weather in Miami OK" to "elsewhere", "is the weather in Miami, OK bad" to "Miami, OK",
+            "what's the weather in Salina today" to "Salina, KS", "how's the weather in salina" to "Salina, KS", "is Salina getting rain" to "Salina, KS",
+            "what's the forecast for the weekend in Denver" to "Denver, CO", "Denver weather" to "Denver, CO", "what's the Denver forecast" to "Denver, CO", "is it raining here in Denver" to "Denver, CO",
+            "weather in Denver day after tomorrow" to "Denver, CO", "for Friday in Wichita" to "Wichita, KS", "forecast for St. Louis" to "St. Louis, MO", "forecast for Saint Louis tomorrow" to "St. Louis, MO", "weather in New York" to "New York City, NY",
+            "is it raining in Winston-Salem?" to "Winston-Salem, NC", "weather in Salina Utah" to "Salina, UT", "weather in Abilene Texas tonight" to "Abilene, TX", "weather in Charleston West Virginia" to "Charleston, WV",
+            "weather in Independence, Missouri" to "Independence, MO", "weather in Normal, Illinois" to "Normal, IL", "weather in Ontario, California" to "Ontario, CA", "weather in West, Texas" to "West, TX",
+            "is the weather in Miami, OK bad" to "Miami, OK", "weather in Washington, DC" to "Washington, DC", "weather in Seattle" to "Seattle, WA",
         ),
     )
 
-    @Test
-    fun `with its state any town can be meant`() = check(
-        listOf("Independence, Missouri" to "MO", "Normal, Illinois" to "IL", "Surprise, Arizona" to "AZ", "Ontario, California" to "CA", "Nevada, Missouri" to "MO", "Lebanon, Kansas" to "elsewhere")
-            .associate { (said, state) -> "weather in $said" to if (state == "elsewhere") state else said.substringBefore(',') + ", " + state } +
-            mapOf("the weather in the Kansas City area" to "Kansas City, MO"),
+    /** What the user would mean, or null where there is nowhere in the US a forecast could be right for. */
+    private val meant = mapOf(
+        "weather in Vail" to null, "weather in Breckenridge" to null, "weather in Sun Valley" to null, "weather in Mammoth" to null, "weather in Columbia" to null, "weather in Springfield" to null,
+        "weather in Beverly Hills" to null, "weather in Canton" to null, "weather in Decatur" to null, "weather in Plano" to "Plano, TX", "weather in Abilene" to "Abilene, TX", "weather in Manhattan" to null,
+        "weather in Belgium" to null, "weather in Morocco" to null, "weather in Angola" to null, "weather in Malta" to null, "weather in Greenland" to null, "weather in New England" to null,
+        "weather in Central Park" to null, "will it be cold in paradise" to null, "forecast for holiday weekend" to null, "weather in west Texas" to null, "weather in West Texas" to null,
+        "weather at Fenway Park" to null, "weather at Lake Tahoe" to null, "weather on Maui" to null, "should I bring an umbrella to Seattle" to "Seattle, WA", "weather in Independence" to null,
+        "is it going to rain at Victory Field" to null, "will it rain at Union Station" to null, "do I need a jacket for Jackson" to null, "is the weather in Miami OK" to "Miami, FL",
+        "do I need a jacket for Sarah's funeral" to null, "is the weather nice in Paris" to null, "weather in London" to null, "weather in Cairo" to null, "weather in Berlin" to null, "weather in Toronto" to null,
+        "weather in Lima" to null, "weather in Athens" to null, "weather in Dublin" to null, "weather in Rome" to null, "weather in Nice" to null, "weather in Belfast" to null, "weather in Geneva" to null,
+        "weather in Florence" to null, "weather in Venice" to null, "weather in Vancouver" to null, "weather in Jordan" to null, "weather in Lebanon" to null, "weather in Panama" to null, "weather in the UK" to null,
+        "weather in the Bay Area" to null, "weather in Jackson Hole" to null, "weather in Kansas" to null, "west virginia weather" to null, "weather in Tulum" to null, "weather in Denver, Kansas" to null,
+        "weather in Portland" to "Portland, OR", "weather in Kansas City" to null, "weather in Juneau" to "Juneau, AK", "weather in Reno" to "Reno, NV", "weather in Savannah" to "Savannah, GA", "weather in Anchorage" to "Anchorage, AK",
+        "weather in Washington" to null, "weather in Hollywood" to null, "weather in Birmingham" to "Birmingham, AL", "weather between Denver and Salina" to null, "weather in upstate New York" to null,
+        "will it snow driving to denver" to "Denver, CO", "vail weather" to null, "is Chicago getting snow" to "Chicago, IL", "weather in Cordova" to null, "weather in Deer Valley" to null,
+        "weather in Minneapolis" to "Minneapolis, MN", "weather in Austin" to "Austin, TX", "weather in Phoenix" to "Phoenix, AZ", "weather in Miami" to "Miami, FL",
     )
 
     @Test
-    fun `here is here`() = check(
-        listOf("is it raining here", "is it cold outside", "what's the weather at home", "is it going to rain in my area").associateWith { "here" },
-    )
-
-    @Test
-    fun `somewhere this has no forecast for is not swapped for a town of the same name`() = check(
-        listOf("Paris", "London", "Rome", "Dublin", "Paris, France", "west virginia", "Kansas", "Tulum", "Denver, Kansas").associate { "weather in $it" to "elsewhere" },
-    )
+    fun `no forecast is ever for a town that was not meant, wherever home is`() {
+        // The bar set in review (F-150): any of these may be searched, and none may be wrong or taken for home.
+        listOf("Salina, Kansas", "Dallas, TX", "Chicago, IL", "Los Angeles, CA", "Columbus, Ohio", "Portland, OR").forEach { from ->
+            meant.forEach { (said, town) ->
+                val given = find(said, home(from))
+                assertTrue(given == "elsewhere" || given != null && given == town, "$said, from $from: $given")
+            }
+        }
+        // Far larger ones are elsewhere, but both are also towns within an hour of Salina.
+        listOf("Abilene", "Minneapolis").forEach { assertEquals("elsewhere", find("weather in $it")) }
+        listOf("Seattle", "Phoenix", "Miami", "Austin", "Savannah", "Reno", "Anchorage").forEach { assertTrue(find("weather in $it")!!.startsWith(it), "$it should not need a search") }
+    }
 
     @Test
     fun `a follow-up may be only the place`() = check(
         mapOf(
-            "and Kansas City?" to "Kansas City, MO", "what about Denver tomorrow" to "Denver, CO", "Denver?" to "Denver, CO",
-            "what about the Chiefs" to null, "why" to null, "really" to null, "are you sure" to null, "what about tomorrow" to null,
-            "what about Dave's surgery" to null, "Chicago won last night" to null, "what about early tomorrow" to null,
+            "what about Denver tomorrow" to "Denver, CO", "Denver?" to "Denver, CO", "and Denver?" to "Denver, CO", "and Kansas City?" to "elsewhere", "what about Chase" to "elsewhere",
+            "why" to null, "really" to null, "are you sure" to null, "what about tomorrow" to null, "Tomorrow?" to null, "what about early tomorrow" to null,
+            "what about Dave's surgery" to "elsewhere", "what about the Chiefs" to "elsewhere", "Chicago won last night" to "elsewhere",
         ),
         followUp = true,
     )
+
+    @Test
+    fun `an answer to which town is a town, however it is said, and nothing else`() {
+        mapOf(
+            "Salina" to "Salina, Kansas", "salina." to "Salina, Kansas", "it's Salina" to "Salina, Kansas", "Salina I think" to "Salina, Kansas", "I'm in Salina, Kansas" to "Salina, Kansas", "home" to "Salina, Kansas",
+            "lindsborg" to "Lindsborg", "Independence" to "Independence", "independence missouri" to "Independence, Missouri", "Abilene, KS please" to "Abilene, Kansas", "Paris" to "Paris",
+            "Lovely day." to null, "Nice." to null, "Okay." to null, "Home" to "Salina, Kansas", "look at that" to null, "Mason, come here" to null, "what time is it" to null, "yes" to null, "" to null,
+        ).forEach { (said, place) -> assertEquals(place, Places.reply(said, salina), said) }
+    }
 
     @Test
     fun `the home setting is a town or nothing`() {

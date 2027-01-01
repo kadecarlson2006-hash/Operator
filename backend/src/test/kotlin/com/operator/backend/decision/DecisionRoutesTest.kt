@@ -220,4 +220,24 @@ class DecisionRoutesTest {
         ).jsonObject
         assertTrue(body["reasonCode"]!!.jsonPrimitive.content != "MEMORY_COMMAND")
     }
+
+    @Test
+    fun `a remark after Operator asked something is not answered, but a question is`() = testApplication {
+        val ai = FakeAi(SPEAK_JSON)
+        setup(ai)
+        suspend fun code(said: String, more: String) =
+            Json.parseToJsonElement(decide(client, """{"trigger":"DIRECT_ADDRESS","question":"$said","transcript":[],"replyTo":"WHICH_TOWN"$more}""").bodyAsText()).jsonObject["reasonCode"]!!.jsonPrimitive.content
+        assertEquals("NOT_A_REPLY", code("Lovely day.", ""","named":false"""))
+        assertEquals(0, ai.calls)
+        assertTrue(code("who won the game", ""","named":false""") != "NOT_A_REPLY")
+        assertTrue(code("Lovely day.", "") != "NOT_A_REPLY", "said to Operator by name")
+    }
+
+    @Test
+    fun `asking whether to forget says that an answer is expected`() = testApplication {
+        setup(FakeAi(SPEAK_JSON))
+        suspend fun expects(said: String) = Json.parseToJsonElement(decide(client, """{"trigger":"DIRECT_ADDRESS","question":"$said","transcript":[]}""").bodyAsText()).jsonObject["expectsReply"]?.jsonPrimitive?.content
+        expects("remember that the garage code is 4417")
+        assertEquals("true", expects("forget the garage code"))
+    }
 }

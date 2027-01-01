@@ -9,6 +9,7 @@ import com.operator.core.model.OperatorMode
 import com.operator.core.model.WitLevel
 import com.operator.core.decision.DecisionTrigger
 import com.operator.core.decision.ResponseCategory
+import com.operator.core.conversation.ConversationTracker
 import com.operator.core.conversation.Turn
 import com.operator.core.transcription.RollingTranscript
 import com.operator.core.transcription.Speaker
@@ -75,6 +76,8 @@ class DecisionController(
     private val awaitSpeechFree: suspend () -> Unit = {},
     /** Whether the answer just handed to [speak] came out. It can still be refused for money, or fail. */
     private val audible: suspend () -> Boolean = { true },
+    /** Operator has just asked something it can take an answer to. */
+    private val onAsked: () -> Unit = {},
     private val cues: Cues = SilentCues,
     /** Does what the phone can do by itself. Null means it is not one of those. */
     private val onPhone: (question: String, continues: Boolean) -> String? = { _, _ -> null },
@@ -92,7 +95,10 @@ class DecisionController(
     /** Asked while another question was being answered. One, the newest: older ones have gone stale. */
     private var pending: Asked? = null
 
-    private class Asked(val question: String, val mayLook: Boolean, val continues: Boolean)
+    private class Asked(val question: String, val mayLook: Boolean, val continues: Boolean, val named: Boolean, val replyTo: String?)
+
+    /** The reason code of the last thing Operator said that wants an answer. */
+    private var wantsAnswer: String? = null
 
     /** Returns false when a decision is already in flight or the backend is not configured. */
     fun request(trigger: String): Boolean {
@@ -108,8 +114,9 @@ class DecisionController(
      * out not to be finished: the half already sent is abandoned. [mayLook] is for one that used
      * Operator's name: without it nothing said, by anyone, can reach the camera.
      */
-    fun ask(question: String, replaces: Boolean = false, mayLook: Boolean = false): Boolean {
-        val asked = Asked(question, mayLook, replaces)
+    fun ask(question: String, replaces: Boolean = false, mayLook: Boolean = false, named: Boolean = true, reply: Boolean = false): Boolean {
+        val asked = Asked(question, mayLook, replaces, named, wantsAnswer.takeIf { reply })
+        wantsAnswer = null
         if (job?.isActive == true) {
             // What it completes is the newest question, which may be the one still waiting.
             if (answeringQuestion && (!replaces || pending != null)) {
@@ -122,7 +129,7 @@ class DecisionController(
     }
 
     /** Only a question that used Operator's name may reach the camera. */
-    fun ask(turn: Turn.Question): Boolean = ask(turn.text, replaces = turn.continues, mayLook = !turn.unnamed)
+    fun ask(turn: Turn.Question): Boolean = ask(turn.text, replaces = turn.continues, mayLook = !turn.unnamed, named = !turn.unnamed, reply = turn.reply)
 
     /** "Never mind." Drops the question in flight and anything queued behind it. */
     fun cancelQuestion() {
@@ -157,7 +164,7 @@ class DecisionController(
         lateinit var started: Job
         started = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                val decision = asked?.let { onPhone(it.question, it.continues) }?.let(::done) ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window) } ?: backend.decide(
+                val decision = asked?.let { onPhone(it.question, it.continues)?.let(::done) ?: notMeant(it) } ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window) } ?: backend.decide(
                     trigger = trigger,
                     transcript = window.map { "${it.speaker.label}: ${it.text}" },
                     mode = mode.name,
@@ -169,6 +176,8 @@ class DecisionController(
                     question = question,
                     // An unasked remark has no use for it, so it is not sent for one.
                     conversation = if (wanted) transcript.conversation() else emptyList(),
+                    replyTo = asked?.replyTo,
+                    named = asked?.named ?: true,
                 )
                 if (question != null) awaitSpeechFree()
                 apply(if (question != null) decision.orAdmission() else decision, trigger, question)
@@ -192,7 +201,11 @@ class DecisionController(
     }
 
     private fun done(said: String) =
-        DecideResponse(shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = "ON_PHONE", response = said, confidence = 1f, relevance = 1f)
+        DecideResponse(shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = ON_PHONE, response = said, confidence = 1f, relevance = 1f, expectsReply = said.endsWith("?"))
+
+    /** "When should I remind you?" followed by somebody else's remark. */
+    private fun notMeant(asked: Asked): DecideResponse? =
+        DecideResponse(reasonCode = NOT_A_REPLY).takeIf { asked.replyTo == ON_PHONE && !asked.named && !ConversationTracker.soundsLikeARequest(asked.question) }
 
     /**
      * Turns a silent reply to a direct question into an admission. Silence is Operator's default
@@ -202,7 +215,7 @@ class DecisionController(
         if (shouldSpeak && !response.isNullOrBlank()) return this
         val said = when (reasonCode) {
             // The user silenced Operator; an apology would be exactly what they silenced.
-            "MUTED", "MODE_OFF" -> return this
+            "MUTED", "MODE_OFF", NOT_A_REPLY -> return this
             "MODEL_UNAVAILABLE", "UNREADABLE_DECISION" -> "Sorry, I couldn't get an answer. Try me again."
             else -> "I don't have an answer for that one."
         }
@@ -267,6 +280,7 @@ class DecisionController(
             // Nothing that was not heard is remembered as said.
             if (!audible()) return@launch _state.update { if (it.spoken == text) it.copy(spoken = null, error = "The voice failed.") else it }
             val kept = if (looked) Looker.PLACEHOLDER else text!!
+            if (decision.expectsReply) { wantsAnswer = decision.reasonCode; onAsked() }
             transcript.add(kept, Speaker.OPERATOR)
             if (question != null && decision.reasonCode != "MEMORY_FORGOTTEN") transcript.keepExchange(question, kept)
             if (decision.notice == null) return@launch
@@ -304,6 +318,8 @@ class DecisionController(
     }
 
     private companion object {
+        const val ON_PHONE = "ON_PHONE"
+        const val NOT_A_REPLY = "NOT_A_REPLY"
         const val TAG = "DecisionController"
     }
 }

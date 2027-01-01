@@ -7,6 +7,7 @@ import com.operator.backend.memory.MemoryVoice
 import com.operator.backend.memory.MemoryWriteEngine
 import com.operator.backend.usage.Spender
 import com.operator.backend.usage.UsageTracker
+import com.operator.core.conversation.ConversationTracker
 import com.operator.core.decision.DecisionRequest
 import com.operator.core.decision.DecisionTrigger
 import com.operator.core.decision.ResponseCategory
@@ -35,6 +36,10 @@ data class DecideRequest(
     val sessionId: String? = null,
     /** What was asked, name removed, when the trigger is an address. Null falls back to the last line. */
     val question: String? = null,
+    /** The reason code of the question from Operator that this may be the answer to. */
+    val replyTo: String? = null,
+    /** Whether Operator's name was used. */
+    val named: Boolean = true,
     /** What the user and Operator said to each other lately, older than [transcript] reaches. */
     val conversation: List<String> = emptyList(),
     /** The phone's time zone, such as America/Chicago. */
@@ -69,6 +74,8 @@ data class DecideResponse(
     val modelMillis: Long = 0,
     /** Turning what was said into a search query, before the search could start. */
     val rewriteMillis: Long = 0,
+    /** Operator asked something, so a word or two said next may be the answer. */
+    val expectsReply: Boolean = false,
 )
 
 /**
@@ -121,7 +128,7 @@ fun Route.decisionRoutes(
             .takeLast(MAX_TRANSCRIPT_LINES)
             .map { it.take(MAX_TRANSCRIPT_LINE_CHARS) }
 
-        val question = body.question?.trim()?.take(MAX_TRANSCRIPT_LINE_CHARS)?.takeIf { it.isNotEmpty() }
+        var question = body.question?.trim()?.take(MAX_TRANSCRIPT_LINE_CHARS)?.takeIf { it.isNotEmpty() }
 
         // The same rule as the answer route (ADR-024): an explicit "remember that" is stored as
         // said, with no model call. Spoken requests arrive here, so without this the one way people
@@ -131,9 +138,16 @@ fun Route.decisionRoutes(
                 return@post call.respond(
                     DecideResponse(
                         shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = if (done.forgot) "MEMORY_FORGOTTEN" else "MEMORY_COMMAND",
-                        response = done.text, confidence = 1f, relevance = 1f,
+                        response = done.text, confidence = 1f, relevance = 1f, expectsReply = done.text.endsWith("?"),
                     ),
                 )
+            }
+            val withTown = question.takeIf { body.replyTo == ModelDecisionEngine.WHICH_TOWN }?.let { (engine as? ModelDecisionEngine)?.withTown(it) }
+            if (withTown != null) {
+                question = withTown
+            } else if (body.replyTo != null && !body.named && !ConversationTracker.soundsLikeARequest(question)) {
+                // Operator asked something, and this does not answer it. Somebody else was talking.
+                return@post call.respond(DecideResponse(shouldSpeak = false, category = ResponseCategory.NO_RESPONSE.name, reasonCode = "NOT_A_REPLY", gatedLocally = true))
             }
         }
 
@@ -192,6 +206,7 @@ fun Route.decisionRoutes(
                 liveSource = outcome.liveSource,
                 retrievalMillis = outcome.retrievalMillis,
                 modelMillis = outcome.modelMillis,
+                expectsReply = outcome.reasonCode == ModelDecisionEngine.WHICH_TOWN,
                 rewriteMillis = outcome.rewriteMillis,
             ),
         )

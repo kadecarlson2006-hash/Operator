@@ -29,8 +29,10 @@ sealed interface Whereabouts {
  * for Sarah's funeral" sent "Sarah's funeral" to a stranger. Nothing said is sent anywhere from here:
  * a phrase either matches the list or it is not a place.
  *
- * Which town of several was meant is not worth being clever about: the state if it was said, a town
- * that really is near home, or else the largest. The answer names it, so a wrong one is heard.
+ * Be sure or search. A search is always an acceptable answer, and a forecast for the wrong town said
+ * as fact is not. So a town is only given when its state was said, when it is the user's own, or when
+ * it is the one large city of that name with no other near enough in size or to home to be meant.
+ * Anything else that might be a place is [Whereabouts.Elsewhere].
  * The list is GeoNames (CC BY 4.0), US towns
  * of 500 people or more, with the large cities of other countries so that Paris is not taken for Texas.
  */
@@ -58,11 +60,28 @@ object Places {
         "holland", "switzerland", "portugal", "iceland", "finland", "korea", "vietnam", "thailand", "argentina", "colombia", "jamaica", "bahamas",
     )
 
-    /** Too small for the list of large cities, and still what the name means to most people. */
-    private val FAMOUS_ABROAD = setOf("nice", "belfast", "geneva", "florence", "venice", "vancouver")
+    /** Large towns whose names more often mean something else. They need their state. */
+    private val MEANS_SOMETHING_ELSE = setOf(
+        "washington", "uptown", "spring", "normal", "surprise", "sunrise", "paradise", "enterprise", "centennial", "independence", "hollywood", "manhattan",
+        "deer valley", "bethlehem", "odessa", "toledo", "cordova", "vancouver", "cambridge", "jamaica", "allen", "tyler", "gary", "carson", "davis", "kendall", "elizabeth", "irving", "jackson",
+        "center city", "financial district", "university of texas",
+    )
 
     /** Towns whose names are ordinary words when written small. */
     private val ALSO_WORDS = setOf("reading", "mobile", "orange", "buffalo", "corona", "bend", "nice")
+
+    /** "West Texas" is not the town of West, Texas. With a comma it is. */
+    private val PARTS_OF_A_STATE = "north south east west central northern southern eastern western upper lower".split(' ').toSet()
+
+    /** With "Day" after them. Denver, day after tomorrow, is not one. */
+    private val HOLIDAYS = setOf("independence", "labor", "memorial", "christmas", "thanksgiving", "presidents", "veterans", "valentines", "mothers", "fathers", "patricks")
+
+    /** Written with a capital and still no place. */
+    private val CAPITALS = (
+        "i im ill ive id operator am pm day eve fourth veterans valentines mothers fathers hey hi hello ok okay please thanks and but so or if " +
+            "will is are was what whats how hows when where do does did should would could can may any has have give tell " +
+            "tornado flash flood severe thunderstorm blizzard winter heat hurricane warning watch advisory weather forecast national service"
+        ).split(' ').toSet()
 
     /** After a town's name, these make it the name of something else: Jackson Hole, Union Station. */
     private val PART_OF_A_NAME = setOf(
@@ -83,7 +102,7 @@ object Places {
             "monday tuesday wednesday thursday friday saturday sunday weekend week month morning afternoon evening night noon midnight " +
             "lunch lunchtime dinner breakfast bedtime sunrise sunset dawn dusk early late " +
             "january february march april may june july august september october november december spring summer fall autumn winter " +
-            "christmas easter thanksgiving halloween independence labor memorial " +
+            "christmas easter thanksgiving halloween " +
             "one two three four five six seven eight nine ten eleven twelve twenty thirty half another few couple " +
             "celsius fahrenheit degrees inches general case normal surprise hope real total golf tennis baseball football soccer " +
             "bay running walking driving hiking camping fishing flying travel rain snow storm wind"
@@ -95,16 +114,20 @@ object Places {
         "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "area", "please",
     )
 
-    private val LEADS = setOf("in", "for", "at", "near", "around")
+    private val LEADS = setOf("in", "near", "around", "at", "for", "on", "to", "from", "over")
     private val LEADS_TO_A_PLACE = setOf("in", "near", "around")
+    private val OF_A_PLACE = setOf("weather", "forecast", "temperature", "temps")
     private const val LONGEST_NAME = 4
-    private const val WELL_KNOWN = 20_000L
-    private const val LARGE = 500_000L
+    /** The size from which a city may be meant by its name alone, and how much smaller all others of that name must be. */
+    private const val LARGE = 100_000L
+    private const val TIMES_LARGER = 10
     private const val NEARBY_KM = 150.0
-    /** How many times larger a far city must be before it is the one meant and not the town up the road. */
-    private const val FAR_LARGER = 30
 
     private val WORD = Regex("""[\p{L}\p{M}\d.'’]+|[,;?!]""")
+
+    private val STOPS = setOf("?", "!", ";")
+    private val FILLER_BEFORE = Regex("""^(?:(?:um|uh|oh|yeah|it's|its|i'm|im|i am|we're|we are|i mean|i meant|in|at|near|the one in)\b[\s,]*)+""", RegexOption.IGNORE_CASE)
+    private val FILLER_AFTER = Regex("""(?:[\s,]*\b(?:please|i think|i guess|thanks|thank you|area))*[\s.!?]*$""", RegexOption.IGNORE_CASE)
 
     private class Listing(val towns: Map<String, List<Town>>, val abroad: Map<String, Long>)
 
@@ -123,6 +146,7 @@ object Places {
                 }
             }
         }
+        towns.values.forEach { all -> all.sortByDescending { it.population } }
         Listing(towns, abroad)
     }
 
@@ -140,29 +164,73 @@ object Places {
     private class Found(val where: Whereabouts, val end: Int)
 
     /**
-     * The place in [said]. [near] is the user's own town, which decides between towns of one name.
-     * [followUp] also takes "and Denver?", where nothing but the place is said.
+     * The place in [said]. [near] is the user's own town. [followUp] also takes "and Denver?", where
+     * nothing but the place is said.
      */
     fun find(said: String, near: Town? = null, followUp: Boolean = false): Whereabouts {
         val words = WORD.findAll(said).map { it.value }.toList()
-        var elsewhere = false
-        for (i in words.indices) {
-            val before = words.getOrNull(i - 1)?.lowercase()
-            if (before in LEADS) {
-                // "the Kansas City area", "the UK"; but "in the morning" is not a place.
-                val named = words[i].equals("the", ignoreCase = true) && words.getOrNull(i + 1)?.first()?.isUpperCase() == true
-                val found = at(words, if (named) i + 1 else i, near)
-                // "A jacket for Jackson" may be for a boy. Searching suits him and the city alike.
-                val sure = before != "for" || words.getOrNull(i - 2)?.lowercase() in FORECAST_FOR
-                if (found?.where is Whereabouts.In && sure) return found.where
-                if (found != null || before in LEADS_TO_A_PLACE && (named || couldBeAPlace(words[i]))) elsewhere = true
-            } else if (followUp && (i == 0 || before == "about" || before == "and")) {
-                val found = at(words, i, near) ?: continue
-                val rest = words.drop(found.end).firstOrNull { it[0].isLetterOrDigit() }
-                if (rest == null || rest.lowercase() in TIME) return found.where
+        val found = LinkedHashSet<Town>()
+        var i = 0
+        while (i < words.size) {
+            val word = words[i]
+            val previous = words.getOrNull(i - 1)
+            // "the Kansas City area" is led to by the word before "the".
+            val before = (if (previous.equals("the", ignoreCase = true)) words.getOrNull(i - 2) else previous)?.lowercase()
+            val starts = previous == null || previous in STOPS || previous.endsWith(".")
+            val alone = followUp && (previous == null || before == "about" || before == "and")
+            // New Year's Eve, Independence Day.
+            val then = words.getOrNull(i + 1)?.let(::plain).orEmpty()
+            if (plain(word) == "new" && then.startsWith("year") || then == "day" && plain(word) in HOLIDAYS) { i += 2; continue }
+            if (!word[0].isLetter() || plain(word) in CAPITALS) { i++; continue }
+
+            val place = at(words, i, near)
+            val end = place?.end ?: (i + 1)
+            val beforeWeather = words.getOrNull(end)?.lowercase() in OF_A_PLACE
+            val suspect = when {
+                place == null && plain(word) in NOT_A_PLACE -> false
+                // The first word has a capital whatever it is, so there it has to be known.
+                word[0].isUpperCase() -> !starts || place != null || beforeWeather
+                place == null -> before in LEADS_TO_A_PLACE && couldBeAPlace(word)
+                plain(word) in ALSO_WORDS -> before in LEADS_TO_A_PLACE
+                else -> before in LEADS || beforeWeather || alone
             }
+            if (!suspect) { i++; continue }
+            val town = (place?.where as? Whereabouts.In)?.town ?: return Whereabouts.Elsewhere
+            val sure = town == near || beforeWeather || before in LEADS_TO_A_PLACE || before == "at" ||
+                // "A jacket for Jackson" may be for a boy. Searching suits him and the city alike.
+                before == "for" && words.getOrNull(i - 2)?.lowercase() in FORECAST_FOR ||
+                alone && words.drop(end).firstOrNull { it[0].isLetterOrDigit() }.let { it == null || it.lowercase() in TIME }
+            if (!sure) return Whereabouts.Elsewhere
+            found += town
+            i = end
         }
-        return if (elsewhere) Whereabouts.Elsewhere else if (HERE.containsMatchIn(said)) Whereabouts.Here else Whereabouts.Unsaid
+        return when (found.size) {
+            0 -> if (HERE.containsMatchIn(said)) Whereabouts.Here else Whereabouts.Unsaid
+            1 -> Whereabouts.In(found.single())
+            else -> Whereabouts.Elsewhere
+        }
+    }
+
+    /**
+     * The place an answer to "which town?" gives, written properly, or null when it is not one. All of
+     * the answer has to be the place: "Mason, come here" is somebody else talking.
+     */
+    fun reply(said: String, home: Town? = null): String? {
+        val words = WORD.findAll(FILLER_AFTER.replace(FILLER_BEFORE.replace(said.trim(), ""), "")).map { it.value }.filter { it != "." }.toList()
+        if (words.isEmpty() || words.size > LONGEST_NAME + 4) return null
+        if (words.size == 1 && plain(words[0]) in setOf("home", "here")) return home?.label
+        for (length in minOf(LONGEST_NAME, words.size) downTo 1) {
+            val spoken = words.take(length).joinToString(" ", transform = ::plain)
+            val towns = listing.towns[ALSO_CALLED[spoken] ?: spoken].orEmpty()
+            if (towns.isEmpty() && spoken !in listing.abroad) continue
+            // "Nice." and "Okay." are said about anything.
+            if (words.size == 1 && (spoken in NOT_A_PLACE || spoken in CAPITALS || spoken == "nice")) return null
+            val rest = words.drop(length).filter { it != "," }
+            if (rest.isEmpty()) return towns.firstOrNull { it == home }?.label ?: words.take(length).joinToString(" ") { it.trimEnd('.').replaceFirstChar(Char::uppercase) }
+            val state = STATE_BY_NAME[rest.joinToString(" ", transform = ::plain)] ?: rest.singleOrNull()?.filter { it != '.' }?.uppercase()?.takeIf { it in STATES } ?: continue
+            towns.firstOrNull { it.state == state }?.let { return it.label }
+        }
+        return null
     }
 
     /** The town a setting such as "Salina, Kansas" or "salina ks" means. The state has to be there. */
@@ -193,33 +261,22 @@ object Places {
             val (state, after) = stateAt(words, next, comma = next > end)
             val towns = listing.towns[key].orEmpty()
             // Said in full, it is that town, even one called Normal, Nevada or Home.
-            if (state != null) towns.firstOrNull { it.state == state }?.let { return Found(Whereabouts.In(it), after) }
+            if (state != null && (next > end || spoken !in PARTS_OF_A_STATE)) towns.firstOrNull { it.state == state }?.let { return Found(Whereabouts.In(it), after) }
 
-            val small = phrase[0][0].isLowerCase()
-            if (length == 1 && (spoken in NOT_A_PLACE || small && spoken in ALSO_WORDS)) return null
-            val local = towns.filter { near != null && kilometres(it, near) <= NEARBY_KM }.maxByOrNull { it.population }
-            // A whole state has no one forecast.
-            if (spoken in ABROAD || key == spoken && spoken in STATE_BY_NAME && spoken != "washington") return Found(Whereabouts.Elsewhere, end)
+            if (length == 1 && spoken in NOT_A_PLACE) return null
+            if (spoken in ABROAD || key == spoken && spoken in STATE_BY_NAME) return Found(Whereabouts.Elsewhere, end)
             val large = listing.abroad[key]
             if (towns.isEmpty() && large == null) continue
-            val following = words.getOrNull(next)
-            if (state != null || following != null && plain(following).let { it in ABROAD || spoken == "washington" && it == "state" }) return Found(Whereabouts.Elsewhere, after)
-            if (next == end && following != null && following.lowercase() !in TIME && (plain(following) in PART_OF_A_NAME || following[0].isUpperCase())) {
-                // A field or a station is somewhere near home; anything else is looked up.
-                return if (words.getOrNull(start - 1).equals("at", ignoreCase = true)) null else Found(Whereabouts.Elsewhere, end)
-            }
+            if (state != null) return Found(Whereabouts.Elsewhere, after)
+            val following = words.getOrNull(end)?.takeIf { it[0].isLetter() && it.lowercase() !in TIME && plain(it) !in CAPITALS }
+            if (following != null && (plain(following) in PART_OF_A_NAME || plain(following) in ABROAD || following[0].isUpperCase())) return Found(Whereabouts.Elsewhere, end)
 
-            val largest = towns.maxByOrNull { it.population }
-            val meant = local?.takeIf { largest!!.population < FAR_LARGER * it.population } ?: largest
-            // One small-town word in lower case is more often a word: Early, Texas.
-            if (length == 1 && small && meant != null && meant.population < WELL_KNOWN && meant != local) return null
-            val abroad = when {
-                meant == null -> true
-                meant == local -> large != null && large >= FAR_LARGER * meant.population
-                spoken in FAMOUS_ABROAD -> true
-                else -> large != null && large >= LARGE && large >= 10 * meant.population
-            }
-            return Found(if (abroad) Whereabouts.Elsewhere else Whereabouts.In(meant!!), end)
+            if (near != null && near in towns) return Found(Whereabouts.In(near), end)
+            val largest = towns.firstOrNull()
+            val sure = largest != null && phrase[0][0].isUpperCase() && largest.population >= LARGE && spoken !in MEANS_SOMETHING_ELSE &&
+                towns.drop(1).all { it.population * TIMES_LARGER <= largest.population && (near == null || kilometres(it, near) > NEARBY_KM) } &&
+                (large ?: 0) * TIMES_LARGER <= largest.population
+            return Found(if (sure) Whereabouts.In(largest) else Whereabouts.Elsewhere, end)
         }
         return null
     }

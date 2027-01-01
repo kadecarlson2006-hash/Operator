@@ -822,14 +822,19 @@ the model cannot load, everything is sent as before, because a name that does no
   (GeoNames, CC BY 4.0), and only a town's coordinates are sent. The first version sent the words
   after "in" or "for" to a lookup service, which could be "Sarah's funeral". A question with no place
   in it sends the position of the home town, so the service can tell roughly where the user lives.
-- **Which town of several** is settled by three rules: the state, if it was said; a town within 150 km
-  of home, unless another is thirty times larger; otherwise the largest. Names shared with a country
-  or a famous city abroad, and names that run on into something else ("Jackson Hole"), are searched
-  for instead. Weighing size against distance sent "Miami" to Oklahoma. The answer always says the
-  town and state when it is not home, so a wrong one is heard. When the service fails, or the place is outside the US,
-  the web is searched as before. Warnings in force are fetched with every answer, never cached. Severe
-  and extreme warnings are said first; watches and advisories only if they bear on the question, since
-  one that lasts for days would stop being heard.
+- **Which town: be sure or search** (amended after review round 9). Three rounds of rules about size and
+  distance each gave a new kind of wrong town. A search is always an acceptable answer and a forecast
+  for the wrong town is not, so the forecast is given only when the state was said, when the town is
+  home, or when it is the one city of that name above 100,000 people, ten times larger than any other
+  and with none of that name within 150 km of home. Any other word that might be a place goes to the
+  web. So "Minneapolis" from Salina is searched: there is one in Kansas, half an hour away.
+- **"Which town do you mean?"** is asked by the backend in fixed words, with a reason code. Only after
+  that, or a question from memory or the timers, may a few words without the name be an answer, and if
+  they do not answer it they are met with silence and cost nothing.
+- **Warnings** in force are fetched with every answer, never cached, and ordered by what they are,
+  since the severity field is not always filled in. The most dangerous are said first, the rest only
+  if they bear on the question. All of the weather step together has five seconds. When the service
+  fails, or the place is outside the US, the web is searched as before.
 - **Search** is still chosen by a word list, because asking a model first costs a round trip. What
   the list misses the model may ask for, once. Questions about the user's own life go to memory
   first, and those the web could not know, such as appointments, are never sent to it.

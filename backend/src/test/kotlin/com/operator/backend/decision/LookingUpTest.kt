@@ -107,8 +107,8 @@ class LookingUpTest {
 
     @Test
     fun `weather comes from the forecast itself, follow-ups included`(): Unit = runBlocking {
-        val before = "Someone: operator what's the weather in Salina today\nOperator: Showers today and tonight, and now a breeze."
-        for (question in listOf(ask("what's the weather in Salina today"), ask("what about tomorrow", before))) {
+        val before = "Someone: operator what's the weather in Salina, Kansas today\nOperator: Showers today and tonight, and now a breeze."
+        for (question in listOf(ask("what's the weather in Salina, Kansas today"), ask("what about tomorrow", before))) {
             sent.clear()
             val outcome = engine { speaks }.decideWithOutcome(question).outcome
             assertEquals("National Weather Service", outcome.liveSource)
@@ -135,26 +135,26 @@ class LookingUpTest {
     }
 
     @Test
-    fun `with no town to go on it asks which, and abroad it searches`(): Unit = runBlocking {
-        val outcome = engine { speaks }.decideWithOutcome(ask("will it rain tomorrow")).outcome
-        assertTrue("Ask which town" in sent.single() && !searched(sent.single()) && !outcome.searched)
-        sent.clear()
+    fun `with no town to go on it asks which, in its own words, and abroad it searches`(): Unit = runBlocking {
+        val result = engine { speaks }.decideWithOutcome(ask("will it rain tomorrow"))
+        assertEquals("Which town do you mean?" to "WHICH_TOWN", result.decision.response to result.outcome.reasonCode)
+        assertEquals(emptyList(), sent, "no model is needed to ask that")
         engine { speaks }.decide(ask("what's the weather in Paris"))
         assertTrue(searched(sent.single()))
         assertTrue(weatherCalls.isEmpty())
     }
 
     @Test
-    fun `which town is a question that can be answered`(): Unit = runBlocking {
-        val before = "Someone: operator will it rain tomorrow\nOperator: Sure. Which town do you mean?"
-        for (reply in listOf("Salina", "in Salina", "Salina, Kansas", "I'm in Salina", "Salina please")) {
-            weatherCalls.clear()
-            engine { speaks }.decide(ask(reply, before))
-            assertEquals(listOf(at("Salina, Kansas")), points(), reply)
-        }
-        weatherCalls.clear()
-        engine { speaks }.decide(ask("Salina", "Someone: operator who won\nOperator: Which town do you mean?"))
-        assertTrue(weatherCalls.isEmpty(), "only when it was the weather that was asked")
+    fun `the answer to which town finishes the question that was asked`(): Unit = runBlocking {
+        val engine = engine { speaks }
+        assertEquals(null, engine.withTown("Salina, Kansas"), "nothing was asked")
+        engine.decide(ask("is there a tornado warning?"))
+        assertEquals(null, engine.withTown("Lovely day."))
+        val whole = engine.withTown("Salina, Kansas")
+        assertEquals("is there a tornado warning in Salina, Kansas", whole)
+        assertEquals(null, engine.withTown("Denver"), "once")
+        engine.decide(ask(whole!!))
+        assertEquals(listOf(at("Salina, Kansas")), points())
     }
 
     @Test
@@ -188,7 +188,7 @@ class LookingUpTest {
 
     @Test
     fun `when the forecast is unavailable the web is searched as before`(): Unit = runBlocking {
-        val outcome = engine(weatherUp = false) { speaks }.decideWithOutcome(ask("what's the weather in Salina today")).outcome
+        val outcome = engine(weatherUp = false) { speaks }.decideWithOutcome(ask("what's the weather in Salina, Kansas today")).outcome
         assertTrue(searched(sent.single()))
         assertEquals(null, outcome.liveSource)
     }

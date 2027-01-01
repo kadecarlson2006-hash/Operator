@@ -28,12 +28,14 @@ class WeatherTest {
             "what's the weather this weekend", "how's the weather this morning", "give me the weather report", "is it going to rain in my area", "will the sun come out tomorrow",
             "weather in Sun Valley", "what's the weather in Jupiter, Florida", "what's the high for tomorrow", "are we getting snow", "what's the wind like", "what's the temp",
             "what's tomorrow looking like", "is it going to be a nice day",
+            "is there a tornado", "are there any warnings", "will it thunder", "what temperature is it", "what's today's high", "how's tomorrow looking",
+            "how much snow will we get", "will there be frost", "is it going to be cold for the game",
         ).forEach { assertTrue(WeatherQuestion.judge(it), it) }
         listOf(
             "who sang Purple Rain", "how hot is the sun", "what was the weather yesterday", "what temperature does water boil",
             "what's the sales forecast", "what's the best weather app", "who won the storm game", "will the Storm win tonight",
             "is the storm playing tonight", "how did they weather the storm", "my wife is feeling under the weather",
-            "what's an umbrella policy", "how hot is it on the sun", "is it cold in the freezer", "is it cold in here", "will it get hot in the car", "is it wet paint", "is it clear to you",
+            "what's an umbrella policy", "how hot is it on the sun", "is it cold in the freezer", "is it cold in here", "will it get hot in the car", "is it wet paint", "is it clear to you", "will the Thunder win tonight", "are there any warnings on this label", "is there a warning light on",
         ).forEach { assertFalse(WeatherQuestion.judge(it), it) }
     }
 
@@ -124,9 +126,31 @@ class WeatherTest {
     }
 
     @Test
+    fun `all of it together has one time limit, and a question about warnings waits for them`(): Unit = runBlocking {
+        fun slow(alertDelay: Long) = WeatherService(
+            home = salina, clock = { OffsetDateTime.parse(now).toInstant().toEpochMilli() }, graceMillis = 50, wholeMillis = 900,
+            engine = MockEngine { request ->
+                val url = request.url.toString()
+                val json = headersOf(HttpHeaders.ContentType, "application/json")
+                when {
+                    "/alerts/" in url -> { delay(alertDelay); respond("""{"features":[{"properties":{"event":"Tornado Warning"}}]}""", HttpStatusCode.OK, json) }
+                    "/points/" in url -> respond("""{"properties":{"gridId":"ICT","gridX":60,"gridY":95,"timeZone":"America/Chicago"}}""", HttpStatusCode.OK, json)
+                    url.endsWith("hourly") -> { delay(60_000); respond("", HttpStatusCode.OK, json) }
+                    else -> respond("""{"properties":{"periods":[$days]}}""", HttpStatusCode.OK, json)
+                }
+            },
+        )
+        assertTrue("could not be checked" in assertNotNull(slow(500).forecast(salina)).text)
+        assertTrue("said first: Tornado Warning" in assertNotNull(slow(500).forecast(salina, warningsAsked = true)).text)
+        val startedAt = System.nanoTime()
+        assertTrue("could not be checked" in assertNotNull(slow(60_000).forecast(salina, warningsAsked = true)).text)
+        assertTrue((System.nanoTime() - startedAt) / 1_000_000 < 2_500)
+    }
+
+    @Test
     fun `a warning in force is said first, and a town in another state is named with it`(): Unit = runBlocking {
-        val text = service(alerts = """{"features":[{"properties":{"event":"Tornado Warning","severity":"Extreme","ends":"2026-09-24T13:15:00-05:00","expires":"2026-09-24T13:00:00-05:00"}}]}""").text()
-        assertTrue("Tornado Warning until 1:15 PM." in text && "Say the town" !in text, text)
+        val text = service(alerts = """{"features":[{"properties":{"event":"Tornado Warning","severity":"Extreme","ends":"2026-09-24T13:15:00-05:00","expires":"2026-09-24T13:00:00-05:00"}},{"properties":{"event":"Tornado Watch","ends":"soon"}},{"properties":[]}]}""").text()
+        assertTrue("to be said first: Tornado Warning until 1:15 PM; Tornado Watch." in text && "Say the town" !in text, text)
         assertTrue("Say the town and the state, Denver, Colorado" in service().text(assertNotNull(Places.town("Denver, CO"))))
     }
 
@@ -136,12 +160,12 @@ class WeatherTest {
         val text = service(
             alerts = listOf(
                 alert("Air Quality Alert", "Unknown"), alert("Heat Advisory", "Moderate"), alert("Flood Watch", "Severe"), alert("Wind Advisory", "Minor"),
-                alert("Frost Advisory", "Minor"), alert("Tornado Warning", "Extreme"), alert("Tornado Warning", "Extreme"),
+                alert("Frost Advisory", "Minor"), alert("Red Flag Warning", "Severe"), alert("Tornado Warning", "Unknown"), alert("Tornado Warning", "Extreme"),
                 alert("Blizzard Warning", "Severe", ""","messageType":"Cancel""""), alert("Tsunami Warning", "Extreme", ""","status":"Test""""),
             ).joinToString(",", """{"features":[""", "]}"),
         ).text()
         assertTrue("to be said first: Tornado Warning.\n" in text, text)
-        assertTrue("only if it bears on what was asked: Flood Watch; Heat Advisory; Wind Advisory; Frost Advisory; and 1 more." in text, text)
+        assertTrue("only if it bears on what was asked: Red Flag Warning; Flood Watch; Heat Advisory; Wind Advisory; and 2 more." in text, text)
         assertFalse("Blizzard" in text || "Tsunami" in text, text)
     }
 }

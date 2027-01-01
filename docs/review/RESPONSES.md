@@ -5,7 +5,7 @@
 | 1 "Hey Operator" | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
 | 2 Hearing | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
 | 3 One START button | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
-| 4 Speed, right day at night | READY FOR RE-REVIEW, except what needs live runs | `8bb67d7` |
+| 4 Speed, right day at night | READY FOR RE-REVIEW, except what needs live runs | the commit that adds "Round 9 responses, part 2" |
 | 5 Glasses camera | DONE off the hardware, accepted in round 9 | `4543a6c` |
 | 7 Conversation engine | IN PROGRESS: R-40, R-41 and R-42 (but the calendar) READY FOR REVIEW; R-43 to R-46 not started | `bde6673` |
 | 8 One-screen app | not started | |
@@ -23,6 +23,19 @@
 - `core/audio/SpeechSegmenter.kt`: minimum speech counts sound only. The 700 ms pause allowance used
   to count, so a 40 ms click was uploaded.
 - Not testable here: chime volume and route on the glasses; the 8 s and 1.5 s windows in real talk.
+
+## Round 9 responses, part 2 (weather, reviewed at `8bb67d7`)
+
+"Here" is the commit that adds this section.
+
+| Finding | Reply | Notes |
+|---|---|---|
+| F-150 | FIXED here | `Places` rebuilt to your bar, with 100,000 people where you said 50,000. `PlacesTest` runs your sentences from six homes: each is the town meant or a search, never home. A short list of large towns whose names mean something else (Hollywood, Odessa, Paradise) also needs the state. LIMIT: in lower case after "at", "on" or "to", a place not on the list ("at lake tahoe") is still taken for home, because "at the game" looks the same. The transcriber writes capitals |
+| F-151 | FIXED here | Fixed sentence, reason code `WHICH_TOWN`, and `expectsReply` on the response. The phone sends the code back with a short reply; no town means `NOT_A_REPLY`: silence, no model, no search, no chime. The same for memory and timer questions. Any town in any case, "it's Salina", "Salina I think", "home". The flag clears on reset, dismissal, a new answer and the window closing. DIFFERS: a remark that is itself a question ("what time is it") is still answered, as in any follow-up window |
+| F-152 | FIXED here | One 5 s clock, hourly alongside the forecast, rank by event and then severity, two warnings of a kind kept when they end at different times, an unreadable alert or date skipped. The whole question is kept through "which town?", so a tornado question is still one. No second look with under 6 s left. All nine phrasings recognised. Red Flag Warnings are no longer said first. You are right that the fallback was not brought in sooner; the reply was wrong |
+| F-153 | PARTLY here | The old size, distance and abroad rules are gone. The flag, its clearing, the time limit and the ranking have tests. I did not repeat your one-at-a-time mutations |
+
+None of it has met the real weather service.
 
 ## Round 9 responses, part 1 (reviewed at `4543a6c`)
 

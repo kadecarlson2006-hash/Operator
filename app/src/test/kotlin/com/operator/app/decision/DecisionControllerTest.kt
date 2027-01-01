@@ -50,7 +50,7 @@ class DecisionControllerTest {
             wit: String?,
             recentComments: List<String>,
             muted: Boolean,
-            sessionId: String?, question: String?, conversation: List<String>
+            sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean
         ): DecideResponse {
             calls++
             lastTrigger = trigger
@@ -255,7 +255,7 @@ class DecisionControllerTest {
             throw UnsupportedOperationException()
         override suspend fun decide(
             trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>,
-            muted: Boolean, sessionId: String?, question: String?, conversation: List<String>
+            muted: Boolean, sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean
         ): DecideResponse {
             asked += question
             delay(delayMillis)
@@ -445,7 +445,7 @@ class DecisionControllerTest {
         var reason = "ANSWERED"
         val sent = mutableListOf<List<String>>()
         val backend = object : OperatorBackend by SlowBackend(reply = { speaks }) {
-            override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?, conversation: List<String>): DecideResponse {
+            override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean): DecideResponse {
                 sent += conversation
                 return speaks.copy(response = "Yes.", reasonCode = reason)
             }
@@ -486,5 +486,29 @@ class DecisionControllerTest {
             assertEquals(heard, transcript.conversation().isNotEmpty())
             assertEquals(if (heard) "Yes." else null, c.state.value.spoken)
         }
+    }
+
+    @Test
+    fun `what Operator asked goes back with the answer, and a stray remark is met with silence`() = runTest {
+        val replies = mutableListOf<String?>()
+        var asked = 0
+        val said = mutableListOf<String>()
+        val backend = object : OperatorBackend by SlowBackend(reply = { speaks }) {
+            override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean): DecideResponse {
+                replies += replyTo
+                return speaks.copy(response = "Which town do you mean?", reasonCode = "WHICH_TOWN", expectsReply = true)
+            }
+        }
+        val c = DecisionController(backend, RollingTranscript(), this, speak = { said += it; true }, onAsked = { asked++ }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },
+            onPhone = { q, _ -> "When should I remind you?".takeIf { q.startsWith("remind") } })
+        fun turn(text: String) = com.operator.core.conversation.Turn.Question(text, unnamed = true, reply = true)
+        c.ask("will it rain"); advanceUntilIdle()
+        c.ask(turn("Salina")); advanceUntilIdle()
+        assertEquals(listOf(null, "WHICH_TOWN"), replies)
+        c.ask("remind me to eat"); advanceUntilIdle()
+        assertEquals(3, asked)
+        c.ask(turn("Lovely day.")); advanceUntilIdle()
+        assertEquals(2, replies.size)
+        assertEquals(3, said.size)
     }
 }

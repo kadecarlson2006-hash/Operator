@@ -266,6 +266,7 @@ class OperatorContainer(app: Application) {
         stateSupplier = { stateManager.current.let { Triple(it.mode, it.wit, it.muted) } },
         awaitSpeechFree = ::speechFree,
         audible = speech::audible,
+        onAsked = conversation::expectReply,
         cues = cues,
         onPhone = localTools::answer,
         look = looker::answer,
@@ -286,7 +287,8 @@ class OperatorContainer(app: Application) {
         onAddressed = { turn ->
             when (turn) {
                 Turn.Attention -> cues.attention()
-                is Turn.Question -> if (!turn.continues) cues.working()
+                // A remark that turns out to answer nothing is met with silence, so no chime promises otherwise.
+                is Turn.Question -> if (!turn.continues && !(turn.reply && turn.unnamed)) cues.working()
                 Turn.Dismissed -> decision.cancelQuestion()
                 Turn.Ambient -> Unit
             }

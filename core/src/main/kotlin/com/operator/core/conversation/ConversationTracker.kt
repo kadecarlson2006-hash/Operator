@@ -11,6 +11,8 @@ sealed interface Turn {
         val continues: Boolean = false,
         /** Taken as a question only because Operator had just spoken. Anyone in the room could have said it. */
         val unnamed: Boolean = false,
+        /** Short, and said after Operator asked something: it may be the answer. */
+        val reply: Boolean = false,
     ) : Turn
 
     /** The name was said and nothing asked yet. The next line is the question. */
@@ -98,6 +100,8 @@ class ConversationTracker(
         if (startedAtMillis <= followUpUntil) {
             if (isDismissal(text)) return dismiss()
             if (soundsLikeARequest(text) || isFragment(text) || awaitingReply && words(text).size <= REPLY_WORDS) return question(text, endedAtMillis, unnamed = true)
+        } else if (startedAtMillis > attentionUntil && followUpUntil != Long.MIN_VALUE) {
+            awaitingReply = false
         }
         return Turn.Ambient
     }
@@ -110,30 +114,38 @@ class ConversationTracker(
         followUpUntil = atMillis + followUpMillis
     }
 
-    /** What Operator is saying. If it asks something, a short reply need not sound like a request. */
+    /**
+     * Operator has asked something it knows how to take an answer to, so a short one need not sound
+     * like a request. Not every question mark: after "Anything else?" the room would be answered.
+     */
     @Synchronized
-    fun onOperatorSaid(text: String) { awaitingReply = text.trimEnd().endsWith("?") }
+    fun expectReply() { awaitingReply = true }
 
     /** An answer is about to be spoken, so the question it answers can no longer be added to. */
     @Synchronized
-    fun onAnswering() { openQuestion = null }
+    fun onAnswering() {
+        openQuestion = null
+        awaitingReply = false
+    }
 
     @Synchronized
     fun reset() {
         attentionUntil = Long.MIN_VALUE
         followUpUntil = Long.MIN_VALUE
         openQuestion = null
+        awaitingReply = false
     }
 
     private fun question(text: String, endedAtMillis: Long, unnamed: Boolean = false): Turn {
         if (isDismissal(text)) return dismiss()
         attentionUntil = Long.MIN_VALUE
         followUpUntil = Long.MIN_VALUE
+        val reply = awaitingReply && words(text).size <= REPLY_WORDS
         awaitingReply = false
         openQuestion = text
         openUnnamed = unnamed
         openQuestionEndedAt = endedAtMillis
-        return Turn.Question(text, unnamed = unnamed)
+        return Turn.Question(text, unnamed = unnamed, reply = reply)
     }
 
     private fun dismiss(): Turn {

@@ -164,10 +164,19 @@ class ConversationTrackerTest {
     }
 
     @Test
-    fun `a question from Operator can be answered in a word`() {
-        fun after(said: String) = ConversationTracker().apply { onOperatorSaid(said); onOperatorFinished(0) }
-        assertEquals(Turn.Question("Salina.", unnamed = true), after("Which town do you mean?").onHeard("Salina.", 1_000, 1_500))
-        assertEquals(Turn.Ambient, after("It's raining.").onHeard("Salina.", 1_000, 1_500))
-        assertEquals(Turn.Ambient, after("Which town do you mean?").onHeard("I was telling your brother about it yesterday", 1_000, 2_500))
+    fun `a question from Operator can be answered in a word, once, and only while it is waiting`() {
+        fun asked() = ConversationTracker().apply { expectReply(); onOperatorFinished(0) }
+        assertEquals(Turn.Question("Salina.", unnamed = true, reply = true), asked().onHeard("Salina.", 1_000, 1_500))
+        assertEquals(Turn.Question("Salina", reply = true), asked().onHeard("Operator, Salina", 1_000, 1_500))
+        assertEquals(Turn.Ambient, ConversationTracker().apply { onOperatorFinished(0) }.onHeard("Salina.", 1_000, 1_500))
+        assertEquals(Turn.Ambient, asked().onHeard("I was telling your brother about it yesterday", 1_000, 2_500))
+        asked().let { t ->
+            t.onHeard("Salina.", 1_000, 1_500)
+            t.onOperatorFinished(5_000)
+            assertEquals(Turn.Ambient, t.onHeard("Lovely day.", 6_000, 6_500))
+        }
+        listOf<(ConversationTracker) -> Unit>({ it.reset() }, { it.onHeard("never mind", 1_000, 1_200) }, { it.onHeard("Lovely day.", 20_000, 21_000) }, { it.onAnswering() }).forEach { ends ->
+            asked().let { t -> ends(t); t.onOperatorFinished(30_000); assertEquals(Turn.Ambient, t.onHeard("Lovely day.", 31_000, 31_500)) }
+        }
     }
 }

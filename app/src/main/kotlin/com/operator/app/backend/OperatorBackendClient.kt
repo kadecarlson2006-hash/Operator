@@ -123,6 +123,8 @@ data class DecideResponse(
     val modelMillis: Long = 0,
     /** Turning what was said into a search query, before the search could start. */
     val rewriteMillis: Long = 0,
+    /** Operator asked something, and a word or two said next may be the answer. */
+    val expectsReply: Boolean = false,
 )
 
 @Serializable
@@ -138,6 +140,8 @@ private data class DecideRequest(
     val conversation: List<String> = emptyList(),
     /** So "today" is the user's today. */
     val timeZone: String? = null,
+    val replyTo: String? = null,
+    val named: Boolean = true,
 )
 
 /** Milestone 14: what the user thought of something Operator said. */
@@ -210,6 +214,9 @@ interface OperatorBackend {
         question: String? = null,
         /** What was said between the user and Operator lately. */
         conversation: List<String> = emptyList(),
+        /** What Operator had asked, when this may be the answer. */
+        replyTo: String? = null,
+        named: Boolean = true,
     ): DecideResponse
 
     /** Whether a photograph would be looked at. Asked before one is taken. */
@@ -385,8 +392,10 @@ class OperatorBackendClient(
         sessionId: String?,
         question: String?,
         conversation: List<String>,
+        replyTo: String?,
+        named: Boolean,
     ): DecideResponse = withTimeoutOrNull(DECIDE_TIMEOUT_MILLIS) { post<DecideResponse>("/decide", "Deciding") {
-        jsonBody(DecideRequest(trigger, transcript, mode, wit, recentComments, muted, sessionId, question, conversation, java.util.TimeZone.getDefault().id))
+        jsonBody(DecideRequest(trigger, transcript, mode, wit, recentComments, muted, sessionId, question, conversation, java.util.TimeZone.getDefault().id, replyTo, named))
     } } ?: throw BackendException("That took too long to answer.")
 
     override suspend fun sendFeedback(
