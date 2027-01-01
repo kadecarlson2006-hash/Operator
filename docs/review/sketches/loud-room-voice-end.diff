@@ -1,0 +1,398 @@
+--- a/app/src/main/kotlin/com/operator/app/transcription/ListenController.kt	2027-01-01 17:25:41.000000000 +0000
++++ b/app/src/main/kotlin/com/operator/app/transcription/ListenController.kt	2027-01-01 18:56:16.182147887 +0000
+@@ -9,6 +9,7 @@
+ import com.operator.core.audio.RouteSelection
+ import com.operator.core.audio.SpeechSegmenter
+ import com.operator.core.audio.VoiceActivityDetector
++import com.operator.core.audio.VoiceEnd
+ import com.operator.core.transcription.RollingTranscript
+ import com.operator.core.transcription.Speaker
+ import com.operator.core.wake.Admission
+@@ -130,6 +131,8 @@
+     private val reselect: (RouteSelection) -> RouteSelection = { it },
+     /** Another app has the microphone, and what arrives is not the room being quiet. */
+     private val taken: () -> Boolean = { false },
++    /** PROTOTYPE. Whether something said at this time is expected to be for Operator (NameGate.expecting). */
++    private val expects: (Long) -> Boolean = { false },
+ ) : ListeningSession {
+     private val _state = MutableStateFlow(ListenState())
+     val state: StateFlow<ListenState> = _state.asStateFlow()
+@@ -148,7 +151,7 @@
+     private var queue: Channel<Utterance>? = null
+ 
+     /** What the room sounded like when the microphone last closed, and through which one. */
+-    private class LearnedRoom(val selection: RouteSelection, val noiseFloor: Float, val atMillis: Long)
++    private class LearnedRoom(val selection: RouteSelection, val noiseFloor: Float, val atMillis: Long, val ear: VoiceEnd.Memory? = null)
+     private var room: LearnedRoom? = null
+ 
+     /** Operator closes the microphone to speak. What Android gave it last time still holds then, unless it is asked for another. */
+@@ -222,6 +225,13 @@
+                 knownNoiseFloor = known?.noiseFloor,
+             )
+             var following: Following? = null
++            // PROTOTYPE: the voice against the room, for rooms that hold the gate open.
++            val ear = VoiceEnd(lullFrames = HANGOVER_FRAMES)
++            // Operator closes the microphone to speak; the follow-up comes into the same room.
++            known?.ear?.let(ear::recall)
++            var wasExpected = false
++            var namedJustEnded = false
++            var namedCut = false
+             val segmenter = SpeechSegmenter(
+                 sampleRateHz = SAMPLE_RATE_HZ,
+                 frameSamples = FRAME_SAMPLES,
+@@ -229,7 +239,8 @@
+                 preRollFrames = PRE_ROLL_FRAMES,
+                 minSpeechMillis = MIN_SPEECH_MILLIS,
+                 maxSegmentMillis = MAX_SEGMENT_MILLIS,
+-                spares = { following?.heard == true || spares(it, clock()) },
++                // PROTOTYPE: nor is a clip that was waited for and has a voice in it thrown away with the room.
++                spares = { following?.heard == true || following?.expected == true && ear.voiced >= VoiceEnd.SURE_FRAMES || spares(it, clock()) },
+             )
+             val toFollow = Channel<Pair<Following, ShortArray>>(FOLLOW_FRAMES)
+             launch(admitOn) { follow(toFollow) }
+@@ -245,17 +256,52 @@
+                         return@listenWithRetry
+                     }
+                     if (ignoring()) return@listenWithRetry
+-                    val segment = segmenter.accept(frame)
++                    var segment = segmenter.accept(frame)
++                    var voiceEnded = false
++                    ear.add(segmenter.level, detector.speaking)
++                    val expected = expects(clock())
+                     if (segmenter.capturing) {
+                         val current = following
+-                        val now = current ?: Following().also { following = it }
++                        // What follows a named clip without a break is the rest of it, or the question after the name alone.
++                        // (Cut by the limit and not by the voice stopping, it is taken to have that voice in it still.)
++                        val now = current ?: Following().also { following = it; it.expected = expected || namedJustEnded; if (!namedCut) ear.clipBegins() }
+                         // Falling behind costs the early chime and nothing else: the finished clip is checked too.
+                         for (f in if (current == null) segmenter.captured else listOf(frame)) toFollow.trySend(now to f)
+-                        if (now.heard && !now.told) { now.told = true; onName() }
++                        if (now.heard && !now.told) {
++                            now.told = true
++                            onName()
++                            // Only where the room holds the gate open and this voice stands out of it. The room before the name is not sent.
++                            ear.nameHeard()?.let { back -> now.ends = true; now.from = (segmenter.captured.size - back).coerceAtLeast(0) }
++                        }
+                         if (now.chime.due(now.heard, detector.lastFrameLoud)) onNameAlone()
++                        if (expected && !wasExpected && !now.heard && !now.expected && ear.expectedFromNow()) {
++                            // A tap, or the chime, into a room that never closes the gate: what came before is the room's, what comes now is for Operator.
++                            segment = segmenter.flush()
++                        } else if (ear.armed && (now.ends || now.expected)) {
++                            val over = ear.over()
++                            if (expected) now.waited = true
++                            // The room before the voice is not sent either, in a clip that was only expected.
++                            if (!now.ends && ear.began) now.from = (segmenter.captured.size - VoiceEnd.SMOOTH - EXPECTED_LEAD_FRAMES).coerceAtLeast(0)
++                            if (over) {
++                                voiceEnded = true
++                                segment = segmenter.flush()
++                            } else if (!now.heard && now.waited && ear.sure && !expected && ear.voiced < VoiceEnd.SURE_FRAMES) {
++                                // Nothing came while it was waited for, and this voice would have been heard over this room.
++                                segmenter.flush()
++                                _state.update { it.copy(keptOnPhone = it.keptOnPhone + 1) }
++                            }
++                        }
++                    }
++                    // Not cut in two at the 20 s limit while that voice is still speaking.
++                    // The limit is then counted on what will be sent, so it is still a limit.
++                    following?.takeIf { segmenter.capturing }?.let {
++                        segmenter.skipped = it.from
++                        segmenter.held = ear.speaking && (it.ends || it.expected)
+                     }
++                    wasExpected = expected
+                     val named = following?.heard == true
+-                    if (!segmenter.capturing) following = null
++                    val from = following?.from ?: 0
++                    if (!segmenter.capturing) { namedJustEnded = named && segment != null; namedCut = namedJustEnded && !voiceEnded; following = null } else { namedJustEnded = false; namedCut = false }
+                     _state.update {
+                         it.copy(
+                             level = segmenter.level,
+@@ -273,7 +319,8 @@
+                     }
+                     if (segment != null) {
+                         _state.update { it.copy(utterances = it.utterances + 1) }
+-                        channel.trySend(Utterance(segment, clock(), named))
++                        val clip = if (from > 0 && from * FRAME_SAMPLES < segment.samples.size) PcmClip(segment.samples.copyOfRange(from * FRAME_SAMPLES, segment.samples.size), segment.sampleRateHz, segment.channels) else segment
++                        channel.trySend(Utterance(clip, clock(), named))
+                     }
+                 }
+             } catch (e: CancellationException) {
+@@ -283,7 +330,7 @@
+                 _state.update { it.copy(status = ListenStatus.ERROR, listening = false, error = e.message ?: e::class.simpleName) }
+             } finally {
+                 toFollow.close()
+-                if (!detector.calibrating) room = LearnedRoom(selection, detector.noiseFloor, clock())
++                if (!detector.calibrating) room = LearnedRoom(selection, detector.noiseFloor, clock(), ear.remember())
+                 // On a pause, whoever was mid-sentence is still heard. On a stop they are not: the
+                 // uploads are already cancelled, because the user asked for exactly that.
+                 if (session.keepTail) segmenter.flush()?.let { channel.trySend(Utterance(it, clock(), following?.heard == true)) }
+@@ -299,6 +346,14 @@
+         @Volatile var heard = false
+         var told = false
+         val chime = NameChime(pauseFrames = PAUSE_FRAMES, wordFrames = WORD_FRAMES, leadFrames = LEAD_FRAMES)
++        /** PROTOTYPE. It began when something for Operator was expected. */
++        var expected = false
++        /** PROTOTYPE. And was still expected at some time while it went on. */
++        var waited = false
++        /** PROTOTYPE. The name was heard in it over a room that holds the gate open: it ends when that voice does. */
++        var ends = false
++        /** PROTOTYPE. Frames at its beginning that are the room, and are not sent. */
++        var from = 0
+     }
+ 
+     private suspend fun follow(frames: Channel<Pair<Following, ShortArray>>) {
+@@ -523,6 +578,8 @@
+         /** "Um, hey, Operator" takes less than this. */
+         const val LEAD_FRAMES = 65
+         const val WORD_FRAMES = 5
++        /** PROTOTYPE. Kept before the first sound of an expected voice: 1 s, since nothing has vouched for how loud it is. */
++        const val EXPECTED_LEAD_FRAMES = 50
+         /** Five seconds of speech waiting to be listened to for the name. */
+         const val FOLLOW_FRAMES = 256
+ 
+--- a/core/src/main/kotlin/com/operator/core/audio/SpeechSegmenter.kt	2027-01-01 17:25:41.000000000 +0000
++++ b/core/src/main/kotlin/com/operator/core/audio/SpeechSegmenter.kt	2027-01-01 18:11:14.029143424 +0000
+@@ -62,6 +62,12 @@
+     /** What has been captured of it so far, from before the first word. */
+     val captured: List<ShortArray> get() = current.orEmpty()
+ 
++    /** PROTOTYPE. Frames at the beginning of this utterance that will not be sent: the room before the voice. */
++    var skipped = 0
++
++    /** PROTOTYPE. The voice it is kept for is still speaking: the limit is then counted on what will be sent. */
++    var held = false
++
+     /** Level of the most recent frame (0..1), for a level meter. */
+     val level: Float get() = detector.lastRms
+ 
+@@ -99,7 +105,7 @@
+                 discard()
+                 return null
+             }
+-            if (segment.size >= maxFrames) return finish()
++            if (segment.size >= maxFrames && !(held && segment.size - skipped < maxFrames)) return finish()
+             return null
+         }
+         val segment = current
+@@ -131,6 +137,8 @@
+         current = null
+         speechFrames = 0
+         spared = false
++        skipped = 0
++        held = false
+         loudLevels.clear()
+         levels.clear()
+     }
+--- /dev/null	2026-12-27 04:16:41.087492038 +0000
++++ b/core/src/main/kotlin/com/operator/core/audio/VoiceEnd.kt	2027-01-01 18:56:16.181045430 +0000
+@@ -0,0 +1,210 @@
++package com.operator.core.audio
++
++import kotlin.math.sqrt
++
++/**
++ * PROTOTYPE (review round 25, not in the repository). Tells a voice from the room by level, for
++ * rooms so loud that the voice gate never closes.
++ *
++ * It does nothing until the gate has been held open for a while, and it is only trusted when the
++ * voice that said the name stood out of that room by this very measure. It can only end a clip
++ * early or shorten its beginning. Whenever it is unsure it says nothing, and the clip goes as it
++ * always did: late, at the 20 s limit.
++ *
++ * Fed every frame. All levels are the RMS of the last 200 ms, so a syllable does not look like a gap.
++ */
++class VoiceEnd(private val lullFrames: Int) {
++    private val squares = FloatArray(SMOOTH)
++    private val levels = FloatArray(HISTORY)
++
++    /** Frames for which the gate has been open without a break. */
++    private var run = 0
++
++    /** The range the room kept to before the voice. */
++    private var low = 0f
++    private var high = 0f
++
++    /** The room is known, and clips for Operator may be ended against it. */
++    var armed = false
++        private set
++
++    /** Whoever said the name was heard above this room. Only then is a clip with no voice in it taken for the room. */
++    var sure = false
++        private set
++
++    /** Recent levels of the voice. What it is now is their median: it follows a voice that sinks, and a cough does not move it. */
++    private val voice = ArrayDeque<Float>()
++    private var lull = 0
++    private var quiet = 0
++
++    /** Frames since the sound was last as loud as that voice, and not merely louder than the room was. */
++    private var faint = 0
++    private var speakingAt = 0f
++
++    /** How loud the voice was over its first two seconds. Unlike [speakingAt] it does not follow what comes after. */
++    private var beganAt = 0f
++    private var settled = false
++
++    /** Frames of voice in the clip being heard. */
++    var voiced = 0
++        private set
++
++    /** There is a voice in the clip, and it has not been gone for as long as a pause may last. */
++    val speaking: Boolean get() = armed && voiced >= SURE_FRAMES && faint < lullFrames
++
++    /** The frame just fed began a voice after the room alone. */
++    var began = false
++        private set
++
++    fun add(rms: Float, gateOpen: Boolean) {
++        began = false
++        if (!gateOpen) {
++            run = 0; lull = 0; quiet = 0; voiced = 0; faint = 0
++            if (recalled > 0) recalled-- else { armed = false; sure = false; voice.clear(); settled = false }
++            return
++        }
++        recalled = 0
++        squares[run % SMOOTH] = rms * rms
++        val n = minOf(run + 1, SMOOTH)
++        var sum = 0.0
++        for (i in 0 until n) sum += squares[i]
++        levels[run % HISTORY] = sqrt(sum / n).toFloat()
++        run++
++    }
++
++    /** The level [back] frames ago. */
++    private fun level(back: Int) = levels[(run - 1 - back) % HISTORY]
++    private val kept: Int get() = minOf(run, HISTORY)
++
++    /**
++     * The room's range, from up to eight seconds ending [back] frames ago: from its quietest [floorIn]th
++     * and [centreIn]th, and [reach] times the distance between them to either side. Null when the gate
++     * has not been open that long.
++     */
++    private fun room(back: Int, floorIn: Int, centreIn: Int, reach: Float): Pair<Float, Float>? {
++        val have = kept - back
++        if (have < ROOM_FRAMES) return null
++        val heard = FloatArray(minOf(have, WINDOW)) { level(back + it) }.also { it.sort() }
++        val floor = heard[heard.size / floorIn]
++        val centre = heard[heard.size / centreIn]
++        val spread = centre - floor
++        return maxOf(0f, floor - reach * spread) to maxOf(centre + reach * spread, centre * MARGIN)
++    }
++
++    /** With nothing known to be a voice in it: its middle, and as far above that as its quiet tenth is below. */
++    private fun roomAlone(back: Int) = room(back, 10, 2, ALONE_REACH)
++
++    /**
++     * When up to half of it may be somebody speaking (a question that ends with the name): from the
++     * quiet end only, since a voice lifts the loud end and must not pass for the room.
++     */
++    private fun roomWithVoice(back: Int) = room(back, 20, 4, VOICE_REACH)
++
++    /**
++     * The name has just been heard in the clip that is going on. Returns how many frames back the
++     * clip should begin, or null when the room is not holding the gate open, or the voice cannot
++     * be told from it: nothing is changed then.
++     */
++    fun nameHeard(): Int? {
++        val rough = roomWithVoice(NAME_BACK)?.second ?: return null
++        // Back from now to where this voice began: past the name, and past anything said before it in the same breath.
++        var onset = 0
++        var gap = 0
++        var found = false
++        for (i in 0 until kept) {
++            if (level(i) > rough) { onset = i; gap = 0 } else if (++gap >= lullFrames && i >= NAME_BACK) { found = true; break }
++        }
++        // And the room is what was heard before that, when there is enough of it.
++        val (lo, hi) = (if (found) roomAlone(onset + SMOOTH) else null) ?: roomWithVoice(NAME_BACK) ?: return null
++        if ((0 until NAME_BACK).count { level(it) > hi } < NAME_FRAMES) return null
++        low = lo; high = hi; armed = true; sure = true
++        voice.clear(); settled = false
++        for (i in onset downTo 0) if (level(i) > hi) note(level(i))
++        voiced = voice.size; lull = 0; quiet = 0
++        // No beginning found in what is remembered: the whole clip is kept.
++        // And never less than the name may have taken, however little of it stood out.
++        return if (found) maxOf(onset + SMOOTH, NAME_BACK) + LEAD_FRAMES else Int.MAX_VALUE
++    }
++
++    /** Something for Operator is expected from now on (a tap, the chime), with no name to go by. False when the room is not holding the gate open. */
++    fun expectedFromNow(): Boolean {
++        if (armed) return true
++        val (lo, hi) = roomAlone(0) ?: return false
++        low = lo; high = hi; armed = true; sure = false
++        voice.clear(); settled = false; lull = 0; quiet = 0; voiced = 0
++        return true
++    }
++
++    fun clipBegins() { voiced = 0; lull = 0; quiet = 0; faint = 0 }
++
++    private fun note(level: Float) {
++        voice.addLast(level)
++        if (voice.size > VOICE_FRAMES) voice.removeFirst()
++        speakingAt = voice.sorted()[voice.size / 2]
++        if (!settled) { beganAt = speakingAt; settled = voice.size >= VOICE_FRAMES }
++    }
++
++    /** What is known of this room and this voice, for when the microphone is closed for a moment and opened again. */
++    class Memory(val low: Float, val high: Float, val voice: List<Float>, val sure: Boolean)
++
++    fun remember(): Memory? = if (armed) Memory(low, high, voice.toList(), sure) else null
++
++    /** Holds if the gate opens again within a second: the room is then as it was. */
++    fun recall(memory: Memory) {
++        low = memory.low; high = memory.high; sure = memory.sure; armed = true
++        voice.clear(); settled = false; memory.voice.forEach(::note); settled = true
++        recalled = RECALL_FRAMES
++    }
++    private var recalled = 0
++
++    /**
++     * For each frame of a clip that is for Operator, after [add]. True once there has been a voice
++     * in it and the sound has been back inside the room's own range, and well under that voice,
++     * for as long as a pause may last.
++     */
++    fun over(): Boolean {
++        if (!armed) return false
++        val now = level(0)
++        if (now > high) {
++            if (voiced == 0) began = true
++            voiced++; note(now); lull = 0; quiet = 0
++            // Louder than the room was, but far under the voice as it began: the room may have grown. That ends nothing,
++            // and it does not keep a clip going past the limit either.
++            if (now >= GONE * beganAt) faint = 0 else faint++
++            return false
++        }
++        quiet++; faint++
++        // A blip of the room is not a voice: until 200 ms have stood out of it without a break, nothing has begun.
++        if (voiced < SURE_FRAMES) voiced = 0
++        if (voice.size < SURE_FRAMES) return false
++        lull = if (now >= low && now < GONE * speakingAt) lull + 1 else 0
++        // A voice that was heard and then heard to stop is one that stands out of this room, name or no name.
++        return (lull >= lullFrames && voiced >= SURE_FRAMES).also { if (it) sure = true }
++    }
++
++    companion object {
++        /** 200 ms. */
++        const val SMOOTH = 10
++        const val HISTORY = 500
++        /** The room is judged on up to eight seconds, and on no less than two. */
++        const val WINDOW = 400
++        const val ROOM_FRAMES = 100
++        /** The name began at most this long before it was reported: 1.5 s. */
++        const val NAME_BACK = 75
++        /** Most of a name must have stood out of the room: 0.6 s of the 1.5 s before it was reported. */
++        const val NAME_FRAMES = 30
++        /** 200 ms of voice above the room, before anything is believed. */
++        const val SURE_FRAMES = 10
++        /** Two seconds of voice. */
++        const val VOICE_FRAMES = 100
++        /** Kept before the first sound of a voice: 0.5 s. */
++        const val LEAD_FRAMES = 25
++        /** How far above its middle the room is taken to reach, in units of how far below it reaches. */
++        const val ALONE_REACH = 1.5f
++        const val VOICE_REACH = 3f
++        const val MARGIN = 1.1f
++        const val RECALL_FRAMES = 50
++        /** The room must be this far under the voice before it counts as the voice having stopped. */
++        const val GONE = 0.7f
++    }
++}

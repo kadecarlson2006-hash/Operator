@@ -1,17 +1,17 @@
 # Review findings
 
-Reviewed up to: 0838205 (the head of main; nothing is waiting to be reviewed)
+Reviewed up to: 936bdec for sound (its memory and conversation side is being checked)
 Verdict: CHANGES NEEDED
-Round: 24
+Round: 25
 
-Open: 2 BLOCKER, 24 MAJOR, 18 MINOR. Verified: 96. Plus the build requirements in Part 2.
+Open: 1 BLOCKER, 24 MAJOR, 18 MINOR. Verified: 97. Plus the build requirements in Part 2.
 
 
 ## Where each phase stands (round 21)
 
 | Phase | Reviewer's position |
 |---|---|
-| 1 "Hey Operator", 2 Hearing, 3 One START button | Accepted off the hardware (round 5) **as they stood at f8fabd2. Withdrawn for 1 and 2 at a991471: F-390 (blocker)** |
+| 1 "Hey Operator", 2 Hearing, 3 One START button | Accepted off the hardware (round 5) (withdrawn at a991471 for F-390; restored at 936bdec, where the sound side is byte-for-byte as it was). F-020 is a stated limit: late, not lost, in rooms that never go quiet |
 | 4 Weather, speed | Accepted off the hardware (round 15); F-220 open on a few time phrases |
 | 5 Camera | Accepted off the hardware (round 9) |
 | 7 Conversation | Not accepted: **F-330 (blocker: a stored value still reaches un-named requests)**, F-370 (a yes after a by-ear sentence still deletes a memory), F-261, F-190 (two additions), F-212 |
@@ -22,6 +22,16 @@ Open: 2 BLOCKER, 24 MAJOR, 18 MINOR. Verified: 96. Plus the build requirements i
 
 Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
 "ready for review". Please bring it in line with this one.
+
+## Round 25, part 1 (936bdec): sound
+
+- **F-390 is verified**: the change is out and the sound side is identical to f8fabd2 in code
+  and in 756 of 756 grid cells.
+- F-020 is open again with numbers, and a sketch of a fix that lost nothing in the same grid is
+  in `docs/review/sketches/`. It should be tuned on recordings from the real glasses, not
+  before.
+- F-060: the sound path's constants are almost unpinned (42 of 76 changes pass).
+- One blocker is open on paper, F-330, whose fix is being checked.
 
 ## Round 24, part 3 (0838205): memory said in pieces
 
@@ -814,6 +824,22 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-020 [MAJOR] In steady noise the voice gate sticks open and uploads the room continuously
 - Status: OPEN
+- Round 25 (936bdec): open again, as the build agent says, and now with numbers (synthetic noise, a stand-in spotter; six rooms that hold the voice gate open):
+  - A one-breath named question: heard in 47 of 54 runs, none within two seconds; last word to upload **6.4 / 13.4 / 19.4 s (least / median / most)**. The wait is the time to the next 20 s cut.
+  - With it, a median of 30 s of room. The next 20 s clip rides the attention window every time.
+  - 75 of 314 questions are cut in two by the 20 s limit and the first half is asked at once.
+  - The chime after the name alone never sounds in these rooms. A tap is lost or sends a late fragment.
+  - When the 20 s cut falls inside the name itself, the question is lost (4 in 100).
+  - Quiet and steady rooms: 0.7 s, whole, 100 of 102.
+  - Whether a real cafe, car or wind holds the gate open at all is HW; pressed START inside such a room, a voice at four times the room goes in 0.7 s.
+  **A sketch of a fix that did not lose anything in the same grid** is in `docs/review/sketches/loud-room-voice-end.diff` on the review branch (advice, not code for main as it stands; +256 lines; the repo's 65 sound tests pass against it). Its idea, against the four steps of F-390:
+  a. It arms only when the gate had been open at least two seconds before the name and the name stands above the room's own range. Otherwise nothing changes: the four quiet and steady rooms are identical in 252 of 252 cells.
+  b. The clip ends after 0.7 s in which the level is back inside the room's range **and** under 0.7 of the median of the last two seconds of voiced frames. No all-time maximum.
+  c. The same room-and-voice reference serves the clip after a name alone, the follow-up window, a tap, and the microphone reopened after Operator speaks. A clip cut by the limit is never dropped.
+  d. The clip starts half a second before the voice began, so the room before the name is not sent; and while that voice is still speaking the 20 s limit counts from there, so a question is not cut in two.
+  Result over the four noise rooms (240 heard runs): prompt and whole 151 (0 before), late 76 (228), median wait 0.88 s (12.2 s), median room sent 4.0 s (30.2 s), cut in two 10 (60), follow-ups within two seconds 163 (48). **No cell is later, less complete or lost where the old code had it**; a tap in a loud room is answered in 0.9 s; a cough, a 12 s request, name-pause-question all go whole.
+  What it does not fix: a second talker (0 of 74 better); a voice at 1.2 times the room. Where it can still lose: a voice that sinks below the room itself in its last second (2 of 40 trailing cases); a soft un-named follow-up that never rises above the room. Its thresholds were tuned on the same noise families as the grid, which is how the last attempt went wrong, so **the build agent is right to want the real microphone first**: record a minute each of a cafe, a car and wind through the glasses on plug-in day (with the owner's yes, kept on the phone, deleted after), then tune against those. It has twelve constants and no unit tests of its own yet.
+  **Until then F-020 stays open as a stated limit: late, not lost, in rooms that never go quiet.** Say so on the plug-in page (row 25).
 - Round 24 (a991471): the one-breath case is fixed and the rest is F-390. In its own case (name and question in one breath, voice at least twice the noise) the question goes within 1.2 s of the last word in 25 of 32 runs, and the repo's own recordings in never-quiet noise go 0.06 to 0.82 s after the last word in 14 of 14 (3.2 to 7.7 s before). Nothing rides the window afterwards, and two minutes of room with no name upload nothing. Not so: "without the room". The room before the name is not trimmed: the clip still starts at the last cap, so a median of 4.4 s and up to 14 s of room goes with the question. Start the upload about 1.5 s before the name.
 - Round 22 stock-take (079ddab): **still open, and sharper than before** (run on the real `ListenController` and `NameGate` with synthetic noise and a stand-in spotter). In noise that varies quickly (frame-to-frame ±90 %, a fast swell, babble at 4 Hz) the voice gate stays open to its 20 s cap. With the name gate on, nothing un-named leaves the phone (0 of 120 s). But a named question said into that noise is uploaded only when the 20 s clip closes: **about 7 s late**, with the room around it, and the next 20 s clip goes too because it starts inside the attention window. With unasked remarks on, or if the spotter failed to load, the room is uploaded continuously (120 of 120 s). When the phone hears the name inside an open clip, close the clip soon after the speech that follows it (the spotter knows where the name was), and do not let a capped clip ride the attention window. HW: a café, a car, wind: time "Hey Operator, what time is it".
 - Round 5 (adf4a6f): agreed position: with volunteering off (now the default) nothing is uploaded without the name, so gusty noise costs battery, not privacy. Stays open for the volunteering mode.
@@ -1216,6 +1242,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-060 [MAJOR] Tests that would stay green with the behaviour removed
 - Status: OPEN
+- Round 25 (936bdec): on the sound path, 42 of 76 one-line changes pass every test. Among them: the 20 s cap as 10 s, 30 s or ten minutes; the hangover 0.7 s as 1.5 s; the attention window 8 s as 4 s; the detector's threshold 3.0 as 2.0 or 4.5; pre-roll 15 frames as 0; uploads not cancelled on stop; the upload timeout as ten minutes; the `overheard` flag never sent; lines delivered out of order. One test mentions a loud room. Before anybody tunes this path again, pin the numbers it stands on.
 - Round 22 stock-take (079ddab): seven named breakages still pass every test: the uploads not cancelled on stop; the resume job not cancelled on mute; the noise-floor adaptation deleted; the detector's reset not resetting; calibration 50 frames to 26; the `/decide` transcript caps removed; the generation guard in `SpeechController` removed. "Only model calls are billed" still checks no cost.
 - Commit: 25fae9d
 - `ListenControllerTest."stopping closes the microphone and discards speech in progress"`: feeds
@@ -3853,7 +3880,8 @@ transcription calls cost money: get the owner's yes first.
 ### AN. Round 24 (a991471)
 
 ### F-390 [BLOCKER] The loud-room fix loses questions: after a pause in a noisy room, and cut in two in a quiet one
-- Status: OPEN
+- Status: VERIFIED
+- Round 25 (936bdec): closed: taken out, and the sound side is exactly as it was at f8fabd2. `ListenController.kt` and `core/.../audio` are byte-identical to f8fabd2; `NameGate.kt` differs by one comment line; no constant, field or test expectation of a991471 is left. The 756-run grid is byte-identical to the old code in 756 of 756 cells, as are the recordings, the level model, the single events and two minutes of room with no name (0.0 s uploaded). The acceptance of phases 1 and 2 stands again as it stood at f8fabd2. What that leaves is F-020.
 - Commit: a991471 (unchanged at 0838205)   File: core/.../audio/QuestionEnd.kt:20-30;
   core/.../wake/NameGate.kt:124,134; app/.../transcription/ListenController.kt:258-261,526
 - What goes wrong (run on the real classes, old code beside new, synthetic noise and a stand-in
@@ -4181,3 +4209,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 24 part 1, a991471: F-390 (blocker) opened; F-291 items 1-5 verified; notes on F-020, F-023, F-211, F-212, F-242.
 - Round 24 part 2, a991471: F-380 verified; F-370 narrowed to eight items; F-023 conversation side.
 - Round 24 part 3, 0838205: F-330 raised to blocker (five sequences); F-190, F-048, F-062 notes. Review up to date with main.
+- Round 25 part 1, 936bdec: F-390 verified (sound side as at f8fabd2); F-020 numbers and a sketch; F-060 count.
