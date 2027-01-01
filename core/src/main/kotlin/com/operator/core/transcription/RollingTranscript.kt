@@ -65,6 +65,24 @@ class RollingTranscript(
     private val entries = ArrayDeque<TranscriptEntry>()
     private var lastSeq = 0L
 
+    private class Exchange(val lines: List<String>, val atMillis: Long)
+    private val exchanges = ArrayDeque<Exchange>()
+
+    /**
+     * Keeps a question and its answer for longer than the room, so that "and tomorrow?" still means
+     * something after a few minutes. Only what passed between the user and Operator; in memory only.
+     */
+    fun keepExchange(question: String, answer: String) = lock.withLock {
+        exchanges.addLast(Exchange(listOf("${Speaker.UNKNOWN.label}: $question", "${Speaker.OPERATOR.label}: $answer"), clock()))
+        while (exchanges.size > MAX_EXCHANGES) exchanges.removeFirst()
+    }
+
+    /** Those of the last ten minutes, oldest first. */
+    fun conversation(): List<String> = lock.withLock {
+        while (exchanges.isNotEmpty() && exchanges.first().atMillis < clock() - EXCHANGE_MILLIS) exchanges.removeFirst()
+        exchanges.flatMap { it.lines }
+    }
+
     /** The [TranscriptEntry.seq] of the newest line ever added, whether or not it is still held. */
     val latestSeq: Long get() = lock.withLock { lastSeq }
 
@@ -104,6 +122,7 @@ class RollingTranscript(
     /** Drops everything immediately. */
     fun clear() = lock.withLock {
         entries.clear()
+        exchanges.clear()
         publish()
     }
 
@@ -125,5 +144,10 @@ class RollingTranscript(
     /** Caller already holds the lock. */
     private fun publish() {
         _state.value = entries.toList()
+    }
+
+    private companion object {
+        const val MAX_EXCHANGES = 4
+        const val EXCHANGE_MILLIS = 10 * 60_000L
     }
 }

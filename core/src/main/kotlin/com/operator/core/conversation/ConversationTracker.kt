@@ -143,7 +143,7 @@ class ConversationTracker(
 
     companion object {
         private val DISMISSALS = setOf(
-            "never mind", "nevermind", "stop", "cancel", "forget it", "that's all", "thats all",
+            "never mind", "nevermind", "stop", "cancel", "forget it", "forget about it", "that's all", "thats all",
             "thank you", "thanks", "no thanks", "stop talking", "stop it", "cancel that", "stop that", "nothing", "be quiet", "quiet", "shut up", "go away",
         )
 
@@ -152,7 +152,7 @@ class ConversationTracker(
             "why", "how", "how's", "which", "whose", "is", "are", "was", "were", "do", "does", "did",
             "can", "could", "will", "would", "should", "has", "have",
             "tell", "remind", "remember", "show", "give", "find", "look", "check", "explain", "repeat",
-            "say", "set", "add", "play", "call", "search",
+            "say", "set", "add", "play", "call", "search", "forget", "start",
         )
 
         /** Spoken before the real first word: "and tomorrow?", "okay, what about Kansas City". */

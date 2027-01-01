@@ -66,7 +66,19 @@ class AmbientDecider(
     /** Whether Operator may volunteer. Answering to its name does not depend on this. */
     val enabled: Boolean get() = _state.value.enabled
 
+    private var hush: Job? = null
+
+    /** Stops volunteering for a while. Anything that sets it either way in the meantime ends that. */
+    fun hushFor(millis: Long): Boolean {
+        if (!enabled) return false
+        setEnabled(false)
+        hush = scope.launch { delay(millis); hush = null; setEnabled(true) }
+        return true
+    }
+
     fun setEnabled(on: Boolean) {
+        hush?.cancel()
+        hush = null
         if (on == enabled) return
         _state.update { it.copy(enabled = on) }
         if (!on) stopSettling()

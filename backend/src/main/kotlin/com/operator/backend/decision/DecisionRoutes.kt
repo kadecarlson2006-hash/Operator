@@ -3,6 +3,7 @@ package com.operator.backend.decision
 import com.operator.backend.usage.SpendMeter
 import com.operator.backend.ai.MAX_TRANSCRIPT_LINES
 import com.operator.backend.ai.MAX_TRANSCRIPT_LINE_CHARS
+import com.operator.backend.memory.MemoryVoice
 import com.operator.backend.memory.MemoryWriteEngine
 import com.operator.backend.usage.Spender
 import com.operator.backend.usage.UsageTracker
@@ -34,6 +35,8 @@ data class DecideRequest(
     val sessionId: String? = null,
     /** What was asked, name removed, when the trigger is an address. Null falls back to the last line. */
     val question: String? = null,
+    /** What the user and Operator said to each other lately, older than [transcript] reaches. */
+    val conversation: List<String> = emptyList(),
     /** The phone's time zone, such as America/Chicago. */
     val timeZone: String? = null,
 )
@@ -86,6 +89,8 @@ fun Route.decisionRoutes(
     writeEngine: MemoryWriteEngine? = null,
     spend: SpendMeter? = null,
 ) {
+    val memory = writeEngine?.let { MemoryVoice(it) }
+
     post("/decide") {
         val body = call.receive<DecideRequest>()
 
@@ -122,17 +127,11 @@ fun Route.decisionRoutes(
         // said, with no model call. Spoken requests arrive here, so without this the one way people
         // naturally ask for something to be remembered got a promise from a model that stored nothing.
         if (question != null && trigger == DecisionTrigger.DIRECT_ADDRESS && !body.muted && mode != OperatorMode.OFF) {
-            val command = writeEngine?.detect(question)
-            if (writeEngine != null && command != null) {
-                val spoken = try {
-                    writeEngine.write(command, mode = mode, sourceReference = body.sessionId?.let { "session:$it" }).confirmation
-                } catch (e: IllegalArgumentException) {
-                    "I can't store that in this mode."
-                }
+            memory?.answer(question, mode, sourceReference = body.sessionId?.let { "session:$it" })?.let { done ->
                 return@post call.respond(
                     DecideResponse(
-                        shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = "MEMORY_COMMAND",
-                        response = spoken, confidence = 1f, relevance = 1f,
+                        shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = if (done.forgot) "MEMORY_FORGOTTEN" else "MEMORY_COMMAND",
+                        response = done.text, confidence = 1f, relevance = 1f,
                     ),
                 )
             }
@@ -146,6 +145,7 @@ fun Route.decisionRoutes(
             recentComments = body.recentComments.map { it.take(MAX_TRANSCRIPT_LINE_CHARS) },
             muted = body.muted,
             question = question,
+            conversation = body.conversation.takeLast(MAX_CONVERSATION_LINES).joinToString("\n") { it.trim().replace("\n", " ").take(MAX_TRANSCRIPT_LINE_CHARS) },
             timeZone = body.timeZone,
         )
         val (decision, outcome) = try {
@@ -201,4 +201,5 @@ fun Route.decisionRoutes(
 // STANDBY, not ACTIVE. Since ADR-050 gave modes their own restraint, ACTIVE means
 // "speaks readily" - which is not what an unspecified mode should get. This also matches
 // the app's own OPERATOR_DEFAULT_MODE.
+private const val MAX_CONVERSATION_LINES = 8
 private val DEFAULT_MODE = OperatorMode.STANDBY

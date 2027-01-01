@@ -31,7 +31,7 @@ data class ExplicitMemoryCommand(val content: String, val phrase: String)
  * confirm briefly.
  */
 class MemoryWriteEngine(
-    private val store: MemoryStore,
+    internal val store: MemoryStore,
     private val embeddings: EmbeddingProvider,
 ) {
 
@@ -98,6 +98,10 @@ class MemoryWriteEngine(
         val embedded = embed(userId, stored)
         return MemoryWriteResult(stored, updatedExisting, embedded, confirmation(updatedExisting, stored.id))
     }
+
+    /** Puts [content] in the place of what [old] said, embedding and all. */
+    suspend fun replace(old: Memory, content: String, userId: UUID = DEFAULT_USER_ID): Memory =
+        store.update(userId, UUID.fromString(old.id), MemoryUpdate(content = content, confidence = EXPLICIT_CONFIDENCE, importance = EXPLICIT_IMPORTANCE)).also { embed(userId, it) }
 
     private suspend fun embed(userId: UUID, memory: Memory): Boolean {
         if (!embeddings.available) return false

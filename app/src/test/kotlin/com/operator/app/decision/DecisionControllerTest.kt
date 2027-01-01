@@ -50,7 +50,7 @@ class DecisionControllerTest {
             wit: String?,
             recentComments: List<String>,
             muted: Boolean,
-            sessionId: String?, question: String?
+            sessionId: String?, question: String?, conversation: List<String>
         ): DecideResponse {
             calls++
             lastTrigger = trigger
@@ -255,7 +255,7 @@ class DecisionControllerTest {
             throw UnsupportedOperationException()
         override suspend fun decide(
             trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>,
-            muted: Boolean, sessionId: String?, question: String?,
+            muted: Boolean, sessionId: String?, question: String?, conversation: List<String>
         ): DecideResponse {
             asked += question
             delay(delayMillis)
@@ -437,5 +437,37 @@ class DecisionControllerTest {
             stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) }, cues = cues)
         listOf("DIRECT_ADDRESS", "COMMENT_NOW", "AMBIENT").forEach { c.request(it); advanceUntilIdle() }
         assertEquals(2, failures)
+    }
+
+    @Test
+    fun `an exchange outlives the room, and mute and forgetting end it`() = runTest {
+        var now = 0L
+        var reason = "ANSWERED"
+        val sent = mutableListOf<List<String>>()
+        val backend = object : OperatorBackend by SlowBackend(reply = { speaks }) {
+            override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?, conversation: List<String>): DecideResponse {
+                sent += conversation
+                return speaks.copy(response = "Yes.", reasonCode = reason)
+            }
+        }
+        val transcript = RollingTranscript(clock = { now })
+        val c = DecisionController(backend, transcript, this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },
+            onPhone = { q, _ -> "It's noon.".takeIf { q == "what time is it" } })
+        suspend fun ask(q: String): List<String> { c.ask(q); advanceUntilIdle(); return sent.last() }
+        ask("is it on")
+        now += 300_000
+        assertEquals(listOf("Someone: is it on", "Operator: Yes."), ask("and the other one"))
+        c.request("AMBIENT"); advanceUntilIdle()
+        assertEquals(emptyList<String>(), sent.last())
+        val calls = sent.size
+        c.ask("what time is it"); advanceUntilIdle()
+        assertEquals(calls, sent.size)
+        assertEquals("ON_PHONE", c.state.value.reasonCode)
+        now += 600_001
+        assertEquals(emptyList<String>(), ask("still there"))
+        reason = "MEMORY_FORGOTTEN"; ask("yes"); reason = "ANSWERED"
+        assertEquals(emptyList<String>(), ask("hello"))
+        transcript.clear()
+        assertEquals(emptyList<String>(), transcript.conversation())
     }
 }

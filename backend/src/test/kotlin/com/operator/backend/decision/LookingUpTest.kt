@@ -200,4 +200,12 @@ class LookingUpTest {
         assertTrue(engine.decide(ask("tell me a joke")).shouldSpeak)
         assertEquals(listOf(true, false, false), sent.map { "\"response_format\":{\"type\":\"json_object\"}" in it })
     }
+
+    @Test
+    fun `and tomorrow still means the weather after minutes of other talk`(): Unit = runBlocking {
+        val room = (1..8).joinToString("\n") { "Someone: and then she said number $it" }
+        engine { speaks }.decide(ask("and tomorrow?", room).copy(conversation = "Someone: what's the weather in Salina, Kansas\nOperator: Seventy-nine and wet."))
+        assertEquals(listOf(at("Salina, Kansas")), points())
+        assertTrue("Seventy-nine and wet." in sent.last(), "and the model is shown the exchange")
+    }
 }

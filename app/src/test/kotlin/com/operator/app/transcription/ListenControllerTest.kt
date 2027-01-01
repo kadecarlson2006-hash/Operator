@@ -80,7 +80,7 @@ class ListenControllerTest {
             wit: String?,
             recentComments: List<String>,
             muted: Boolean,
-            sessionId: String?, question: String?
+            sessionId: String?, question: String?, conversation: List<String>
         ) = throw UnsupportedOperationException("this fake does not decide")
 
         override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?, overheard: Boolean): TranscribeResponse {
@@ -302,7 +302,7 @@ class ListenControllerTest {
             override val configured = true
             override suspend fun ask(prompt: String, tier: String?, sessionId: String?, mode: String?, wit: String?, transcript: List<String>): AskResponse =
                 throw UnsupportedOperationException()
-            override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?) =
+            override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?, conversation: List<String>) =
                 throw UnsupportedOperationException()
             override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?, overheard: Boolean): TranscribeResponse {
                 val n = ++calls

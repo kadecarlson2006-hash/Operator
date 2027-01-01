@@ -254,7 +254,7 @@ class ModelDecisionEngine(
                 wit = request.wit,
                 retrieval = retrieved,
                 trigger = if (invited) RetrievalTrigger.DIRECT_REQUEST else RetrievalTrigger.AMBIENT,
-                rollingTranscript = request.recentTranscript.ifBlank { null },
+                rollingTranscript = heardLately(request).ifBlank { null },
                 recentOperatorComments = request.recentComments,
                 unwantedComments = unwantedComments(),
             ),
@@ -562,10 +562,22 @@ class ModelDecisionEngine(
             ?: latestLine(request.recentTranscript)?.let { WakeWord.stripAddress(it) }?.takeIf { it.isNotBlank() }
 
     /** The last few lines before the question, or null when there are none. */
-    private fun earlierLines(request: DecisionRequest, asked: String): String? =
-        request.recentTranscript.lines().map { it.trim() }.filter { it.isNotEmpty() }
-            .dropLastWhile { WakeWord.stripAddress(it) == asked }
-            .takeLast(FOLLOW_UP_LINES).joinToString("\n").ifBlank { null }
+    private fun earlierLines(request: DecisionRequest, asked: String): String? {
+        val talk = conversationLines(request)
+        val room = request.recentTranscript.lines().map { it.trim() }.filter { it.isNotEmpty() }.dropLastWhile { WakeWord.stripAddress(it) == asked }
+        // The exchange goes last, next to the question that leans on it, however much the room has said since.
+        return (room.filterNot { it.isOneOf(talk) }.takeLast(FOLLOW_UP_LINES) + talk).joinToString("\n").ifBlank { null }
+    }
+
+    private fun conversationLines(request: DecisionRequest): List<String> = request.conversation.lines().filter { it.isNotBlank() }
+
+    private fun String.isOneOf(lines: List<String>) = lines.any { WakeWord.stripAddress(it) == WakeWord.stripAddress(this) }
+
+    /** The window, after whatever was said to and by Operator before it began. */
+    private fun heardLately(request: DecisionRequest): String {
+        val window = request.recentTranscript.lines()
+        return (conversationLines(request).filterNot { it.isOneOf(window) } + window).joinToString("\n")
+    }
 
     /** The most recent line of the rolling window, speaker prefix and all. */
     private fun latestLine(transcript: String): String? =

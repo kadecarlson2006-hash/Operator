@@ -51,7 +51,7 @@ class DecisionFeedbackTest {
             wit: String?,
             recentComments: List<String>,
             muted: Boolean,
-            sessionId: String?, question: String?
+            sessionId: String?, question: String?, conversation: List<String>
         ): DecideResponse = decision
 
         override suspend fun sendFeedback(

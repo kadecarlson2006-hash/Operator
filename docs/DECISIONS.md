@@ -892,3 +892,26 @@ the model cannot load, everything is sent as before, because a name that does no
   at most, if the guesses hold: **it is close to a cap, not exactly one.**
 - The 80% notice travels beside the answer, and is repeated until the phone reports it spoken.
 - A clock put back does not return the day's money. A reported price of zero counts as a guess.
+
+## ADR-061: What needs no model is done without one, and is only said to be done when it was
+
+**Status:** Accepted (2027-01-01). Tested off the hardware; no alarm has yet rung on the phone.
+
+- **On the phone** (`core/tools`, `app/tools`): the time, the date, timers, reminders, cancelling them, and
+  "be quiet for an hour". No network, no credit, no model. Anything not clearly one of these goes to
+  the model, whose prompt says it cannot do them and must not claim to have.
+- **The time is always said back**, because it may have been misheard. A missing time or subject is asked for
+  once, for 30 seconds. A day it cannot do is refused, never turned into today. Seven days is the most.
+- **Kept until said.** Saved in the app's private settings, watched by a coroutine and by an exact
+  Android alarm, set again after a restart of the phone or an update. Said in the phone's own voice after a
+  chime; if that voice is missing, a longer chime alone. While muted there is a chime only, and the
+  words wait for unmute. Android clears alarms when an app is force-stopped, and nothing here can prevent that.
+- **Memory by voice** (`MemoryVoice`) asks no model either. "Forget that" deletes what was stored in the last ten
+  minutes. Anything found by its words is read back first, and only a "yes" straight after deletes it,
+  since words are misheard and a deletion is final. "Forget everything" is declined.
+- **A newer value replaces the old** only for things there is one of (a code, a birthday), and the old value
+  is said. Two facts about one person are both kept.
+- **The conversation**: the last four exchanges with Operator, up to ten minutes, in memory on the phone.
+  Sent only with a question, never with an unasked remark. Cleared by mute and by forgetting something.
+  What a picture showed is not kept. They go as labelled lines in the context and not as separate chat
+  turns, so that everything in them stays marked as talk and not as instructions.

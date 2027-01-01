@@ -8,6 +8,7 @@ import com.operator.core.audio.PcmClip
 import com.operator.core.audio.WavFile
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The phone's own voice, for the few things that must be said when the real one cannot be reached.
@@ -17,18 +18,23 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class PhoneVoice(private val context: Context) {
     private val ready = ConcurrentHashMap<String, PcmClip>()
-    private var engine: TextToSpeech? = null
+    private val batches = AtomicInteger()
 
     /** The recording, or null when this phone has no voice installed or it is not ready yet. */
     fun line(text: String): PcmClip? = ready[text]
 
     fun prepare(lines: List<String>) {
-        engine = TextToSpeech(context) { status -> if (status == TextToSpeech.SUCCESS) record(lines) }
+        lateinit var engine: TextToSpeech
+        engine = TextToSpeech(context) { status -> if (status == TextToSpeech.SUCCESS) record(engine, lines) }
     }
 
-    private fun record(lines: List<String>) {
-        val voice = engine ?: return
-        fun fileFor(id: String) = File(context.cacheDir, "phone-voice-$id.wav")
+    /** No longer going to be said. */
+    fun drop(line: String) { ready.remove(line) }
+
+    private fun record(voice: TextToSpeech, lines: List<String>) {
+        // More than one may be recording at once.
+        val batch = batches.incrementAndGet()
+        fun fileFor(id: String) = File(context.cacheDir, "phone-voice-$batch-$id.wav")
         voice.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String) = Unit
             override fun onDone(id: String) {

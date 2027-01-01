@@ -12,6 +12,8 @@ interface OperatorSettings {
     var volunteers: Boolean?
     /** Where the backend was last found, or was said to be. */
     var backendAddress: String?
+    /** Timers and reminders not yet due, as [com.operator.app.tools.Reminders] writes them. */
+    var reminders: String?
 }
 
 class SavedOperatorSettings(context: Context) : OperatorSettings {
@@ -33,6 +35,10 @@ class SavedOperatorSettings(context: Context) : OperatorSettings {
         get() = text(ADDRESS)
         set(value) = put(ADDRESS, value)
 
+    override var reminders: String?
+        get() = text(REMINDERS)
+        set(value) = put(REMINDERS, value)
+
     private fun text(key: String): String? = saved.getString(key, null)
     private fun put(key: String, value: String?) = saved.edit().putString(key, value).apply()
 
@@ -40,6 +46,7 @@ class SavedOperatorSettings(context: Context) : OperatorSettings {
         const val MODE = "mode"
         const val WIT = "wit"
         const val VOLUNTEERS = "volunteers"
+        const val REMINDERS = "reminders"
         const val ADDRESS = "backend-address"
     }
 }

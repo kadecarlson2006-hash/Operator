@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.min
@@ -78,23 +79,29 @@ class CuePlayer(
     override fun spent() = say(SPENT)
     override fun savingMoney() = say(SAVING)
 
+    /** A timer or reminder: a chime, then the line if it was recorded, or else a longer chime. Returns when it is over. */
+    suspend fun announce(text: String) {
+        val spoken = line(text)?.takeIf { it.channels == 1 }
+        val chime = listOf(Tone(880.0, 120), Tone(1_175.0, 120), Tone(880.0, 120), Tone(1_175.0, 160))
+        renderSafely(tones(if (spoken == null) chime + chime else chime))
+        if (spoken != null) renderSafely(spoken)
+    }
+
+    private suspend fun renderSafely(clip: PcmClip) = withContext(Dispatchers.IO) {
+        try { render(clip.samples, clip.sampleRateHz) } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "Cue not played", e) }
+    }
+
     private fun say(text: String) = line(text)?.takeIf { it.channels == 1 }?.let(::play) ?: failed()
 
     private class Tone(val hz: Double, val millis: Int)
 
-    private fun play(vararg tones: Tone) = play(PcmClip(tones.flatMap { samples(it) }.toShortArray(), SAMPLE_RATE_HZ, 1))
+    private fun tones(tones: List<Tone>) = PcmClip(tones.flatMap { samples(it) }.toShortArray(), SAMPLE_RATE_HZ, 1)
+
+    private fun play(vararg tones: Tone) = play(tones(tones.toList()))
 
     private fun play(clip: PcmClip) {
-        scope.launch(Dispatchers.IO) {
-            try {
-                render(clip.samples, clip.sampleRateHz)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // A missing chime must never take the answer down with it.
-                Log.w(TAG, "Cue not played", e)
-            }
-        }
+        // A missing chime must never take the answer down with it.
+        scope.launch { renderSafely(clip) }
     }
 
     private suspend fun render(pcm: ShortArray, rateHz: Int) {

@@ -45,7 +45,7 @@ class AskOperatorControllerTest {
             wit: String?,
             recentComments: List<String>,
             muted: Boolean,
-            sessionId: String?, question: String?
+            sessionId: String?, question: String?, conversation: List<String>
         ) = throw UnsupportedOperationException("this fake does not decide")
     }
 

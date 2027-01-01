@@ -33,6 +33,9 @@ import com.operator.app.glasses.GlassesSubsystemReporter
 import com.operator.app.permissions.BluetoothPermission
 import com.operator.app.permissions.MicrophonePermission
 import com.operator.app.remote.RemoteControlCoordinator
+import com.operator.app.tools.LocalTools
+import com.operator.app.tools.ReminderAlarm
+import com.operator.app.tools.Reminders
 import com.operator.app.transcription.ListenController
 import com.operator.app.wake.OnDeviceNameSpotter
 import com.operator.core.wake.NameGate
@@ -60,6 +63,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -218,6 +222,34 @@ class OperatorContainer(app: Application) {
     val glasses: GlassesProvider = GlassesProviderLoader.load(app, appScope)
     private val looker = Looker(glasses, backendClient, appScope, onPhoto = { cues.looked() })
 
+    /** Timers and reminders. Said in the phone's own recorded voice, so they need neither computer nor credit. */
+    val reminders: Reminders = Reminders(
+        scope = appScope,
+        load = { settings.reminders },
+        save = { settings.reminders = it },
+        wake = { ReminderAlarm.set(app, it) },
+        prepare = { phoneVoice.prepare(listOf(it)) },
+        announce = ::announce,
+    )
+
+    private suspend fun announce(line: String): Boolean {
+        if (stateManager.current.muted) {
+            // Not a word while muted, but a timer that says nothing at all is a broken one. It is said at unmute.
+            cues.attention()
+            return false
+        }
+        speechFree()
+        // The app may have been started for this, and the words are then still being recorded.
+        withTimeoutOrNull(RECORDING_WAIT_MILLIS) { while (phoneVoice.line(line) == null) delay(100) }
+        cues.announce(line)
+        phoneVoice.drop(line)
+        return true
+    }
+
+    private suspend fun speechFree() { withTimeoutOrNull(SPEECH_WAIT_MILLIS) { speech.state.first { !it.busy } } }
+
+    private val localTools: LocalTools = LocalTools(reminders, quietFor = { ambient.hushFor(it) })
+
     /**
      * Milestone 12: whether Operator says anything at all. Speech goes through the coordinator so
      * a decision cannot barge in while Operator is already speaking, or while muted.
@@ -228,8 +260,9 @@ class OperatorContainer(app: Application) {
         scope = appScope,
         speak = { text -> glassesAudio.speak(text).also { if (it) conversation.onAnswering() } },
         stateSupplier = { stateManager.current.let { Triple(it.mode, it.wit, it.muted) } },
-        awaitSpeechFree = { withTimeoutOrNull(SPEECH_WAIT_MILLIS) { speech.state.first { !it.busy } } },
+        awaitSpeechFree = ::speechFree,
         cues = cues,
+        onPhone = localTools::answer,
         look = looker::answer,
         onDropped = looker::stop,
     )
@@ -259,6 +292,7 @@ class OperatorContainer(app: Application) {
     private fun onAudioAllowed(allowed: Boolean) {
         if (allowed) {
             glassesAudio.unmute()
+            reminders.check()
             if (volunteeringBeforeMute) ambient.setEnabled(true)
             volunteeringBeforeMute = false
             return
@@ -406,6 +440,7 @@ class OperatorContainer(app: Application) {
     private companion object {
         /** Longer than any reply Operator gives; past it, something is stuck and the answer goes anyway. */
         const val SPEECH_WAIT_MILLIS = 30_000L
+        const val RECORDING_WAIT_MILLIS = 3_000L
         const val ROUTE_SETTLE_MILLIS = 700L
     }
 }

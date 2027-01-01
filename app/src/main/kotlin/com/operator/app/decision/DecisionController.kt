@@ -8,6 +8,7 @@ import com.operator.app.backend.OperatorBackend
 import com.operator.core.model.OperatorMode
 import com.operator.core.model.WitLevel
 import com.operator.core.decision.DecisionTrigger
+import com.operator.core.decision.ResponseCategory
 import com.operator.core.conversation.Turn
 import com.operator.core.transcription.RollingTranscript
 import com.operator.core.transcription.Speaker
@@ -73,6 +74,8 @@ class DecisionController(
     /** Waits for whatever Operator is already saying, so an answer is not refused for being second. */
     private val awaitSpeechFree: suspend () -> Unit = {},
     private val cues: Cues = SilentCues,
+    /** Does what the phone can do by itself. Null means it is not one of those. */
+    private val onPhone: (question: String, continues: Boolean) -> String? = { _, _ -> null },
     /** Answers a question about what is in view. Null from it means the question is not one. */
     private val look: suspend (question: String, mode: OperatorMode, muted: Boolean, continues: Boolean) -> DecideResponse? = { _, _, _, _ -> null },
     /** The question is no longer wanted, so neither is a picture being taken for it. */
@@ -152,7 +155,7 @@ class DecisionController(
         lateinit var started: Job
         started = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                val decision = asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window) } ?: backend.decide(
+                val decision = asked?.let { onPhone(it.question, it.continues) }?.let(::done) ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window) } ?: backend.decide(
                     trigger = trigger,
                     transcript = window.map { "${it.speaker.label}: ${it.text}" },
                     mode = mode.name,
@@ -162,9 +165,11 @@ class DecisionController(
                     muted = muted,
                     sessionId = sessionId,
                     question = question,
+                    // An unasked remark has no use for it, so it is not sent for one.
+                    conversation = if (wanted) transcript.conversation() else emptyList(),
                 )
                 if (question != null) awaitSpeechFree()
-                apply(if (question != null) decision.orAdmission() else decision, trigger)
+                apply(if (question != null) decision.orAdmission() else decision, trigger, question)
             } catch (e: CancellationException) {
                 // Only if nothing has taken over: the decision that replaced this one is in flight.
                 if (job === started) _state.update { it.copy(inFlight = false) }
@@ -183,6 +188,9 @@ class DecisionController(
         started.start()
         return true
     }
+
+    private fun done(said: String) =
+        DecideResponse(shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = "ON_PHONE", response = said, confidence = 1f, relevance = 1f)
 
     /**
      * Turns a silent reply to a direct question into an admission. Silence is Operator's default
@@ -244,7 +252,9 @@ class DecisionController(
         }
     }
 
-    private fun apply(decision: DecideResponse, trigger: String) {
+    private fun apply(decision: DecideResponse, trigger: String, question: String?) {
+        // Forgotten there, and so here: the thing itself was just being talked about.
+        if (decision.reasonCode == "MEMORY_FORGOTTEN") transcript.clear()
         val text = decision.response?.takeIf { decision.shouldSpeak && it.isNotBlank() }
         // Speech can still be refused downstream — muted, already speaking, no TTS configured — so
         // a decision to speak is not the same as having spoken.
@@ -255,7 +265,11 @@ class DecisionController(
         }
         // What the camera saw is said once. Kept here it would go out again with every later question.
         val looked = decision.reasonCode == Looker.LOOKED
-        if (actuallySpoke) transcript.add(if (looked) Looker.PLACEHOLDER else text, Speaker.OPERATOR)
+        val kept = if (looked) Looker.PLACEHOLDER else text
+        if (actuallySpoke && kept != null) {
+            transcript.add(kept, Speaker.OPERATOR)
+            if (question != null && decision.reasonCode != "MEMORY_FORGOTTEN") transcript.keepExchange(question, kept)
+        }
 
         _state.update {
             it.copy(

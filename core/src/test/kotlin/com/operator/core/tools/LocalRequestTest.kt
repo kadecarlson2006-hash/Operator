@@ -1,0 +1,73 @@
+package com.operator.core.tools
+
+import java.time.Duration
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class LocalRequestTest {
+    private val now = ZonedDateTime.of(LocalDateTime.parse("2026-09-24T14:10:00"), ZoneId.of("America/Chicago"))
+    private fun parse(s: String, at: ZonedDateTime = now) = LocalRequests.parse(s, at)
+
+    private fun told(s: String, at: ZonedDateTime = now): String = when (val r = parse(s, at)) {
+        is LocalRequest.Remind -> Duration.ofMillis(r.atMillis - at.toInstant().toEpochMilli()).toString().removePrefix("PT") + (r.text?.let { " $it" } ?: "")
+        else -> r.toString()
+    }
+
+    @Test
+    fun `timers however they are said`() = mapOf(
+        "set a timer for ten minutes" to "10M", "Set a 10 minute timer." to "10M", "timer for 90 seconds" to "1M30S", "start a timer for an hour and a half" to "1H30M",
+        "can you set a timer for half an hour please" to "30M", "set a twenty-five minute timer" to "25M", "set a timer for two and a half minutes" to "2M30S",
+        "set a timer for 1 hour and 15 minutes" to "1H15M", "give me five minutes" to "null", "set a timer" to "NeedsLength", "set a timer for ten minutes for the pasta" to "10M", "how do timers work" to "null",
+    ).forEach { (said, want) -> assertEquals(want, told(said), said) }
+
+    @Test
+    fun `reminders keep what they are about, whichever way round`() = mapOf(
+        "Remind me in ten minutes to call Dana" to "10M call Dana", "remind me to call Dana in ten minutes." to "10M call Dana",
+        "remind me to take my pills in an hour" to "1H take your pills", "remind me in 20 minutes" to "20M",
+        "remind me at 5:30 to leave" to "3H20M leave", "remind me to leave at five thirty PM" to "3H20M leave", "remind me at 2 to eat" to "11H50M eat",
+        "remind me tomorrow at nine to water the plants" to "18H50M water the plants", "remind me to water the plants tomorrow morning at 9" to "18H50M water the plants",
+        "remind me tonight at eight about the oven" to "5H50M the oven", "remind me at noon to eat" to "21H50M eat", "remind me at midnight to sleep" to "9H50M sleep",
+        "remind me to submit the Friday report in ten minutes" to "10M submit the Friday report",
+        "set an alarm for seven thirty" to "5H20M your alarm", "wake me up at 7 am" to "16H50M wake up",
+        "remind me to buy food for two people" to "NeedsTime(text=buy food for two people)", "remind me to look at two houses" to "NeedsTime(text=look at two houses)",
+    ).forEach { (said, want) -> assertEquals(want, told(said), said) }
+
+    @Test
+    fun `a day it cannot do is never turned into today`() {
+        listOf("remind me on Friday at three to call", "remind me next week to call Dana", "remind me in 12 days to pay").forEach { assertEquals(LocalRequest.TooFar, parse(it), it) }
+        assertEquals(LocalRequest.Passed("call"), parse("remind me today at 9 am to call"), "already past")
+    }
+
+    @Test
+    fun `the clock, cancelling and quiet`() {
+        listOf("what time is it", "What's the time?", "hey what time is it right now").forEach { assertEquals(LocalRequest.TellTime, parse(it), it) }
+        listOf("what's the date today", "what day is it", "what is today's date?").forEach { assertEquals(LocalRequest.TellDate, parse(it), it) }
+        listOf("cancel the timer", "cancel all my reminders", "turn off the alarm").forEach { assertEquals(LocalRequest.CancelReminders, parse(it), it) }
+        listOf("how long is left on the timer", "how much time is left", "how much time do I have left").forEach { assertEquals(LocalRequest.TimeLeft, parse(it), it) }
+        assertEquals(LocalRequest.Quiet(3_600_000), parse("be quiet for an hour"))
+    }
+
+    @Test
+    fun `everything else goes to the model`() = listOf(
+        "what time is it in Tokyo", "what time does the game start", "remind me what the score was", "remind me who won", "what day is Thanksgiving", "how long is the movie",
+        "what's the weather in ten minutes", "how much is this", "cancel", "did you remind me to call Dana", "how long",
+    ).forEach { assertNull(parse(it), it) }
+
+    @Test
+    fun `a time alone answers when`() {
+        fun after(s: String) = LocalRequests.time(s, now)?.let { Duration.ofMillis(it - now.toInstant().toEpochMilli()).toString().removePrefix("PT") }
+        assertEquals(listOf("10M", "10M", "2H50M", "18H50M", null), listOf("In ten minutes.", "ten minutes", "at five", "tomorrow at nine", "never you mind").map(::after))
+    }
+
+    @Test
+    fun `what was said about oneself is said back the other way round`() =
+        assertEquals("You are due at 9 am with your sister", SecondPerson.of("I am due at 9 am with my sister"))
+
+    @Test
+    fun `lengths are said as people say them`() = mapOf(45_000L to "45 seconds", 60_000L to "1 minute", 90_000L to "1 minute and 30 seconds", 5_400_000L to "1 hour and 30 minutes")
+        .forEach { (millis, said) -> assertEquals(said, LocalRequests.sayLength(millis)) }
+}

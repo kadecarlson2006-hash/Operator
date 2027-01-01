@@ -135,6 +135,7 @@ private data class DecideRequest(
     val muted: Boolean = false,
     val sessionId: String? = null,
     val question: String? = null,
+    val conversation: List<String> = emptyList(),
     /** So "today" is the user's today. */
     val timeZone: String? = null,
 )
@@ -205,6 +206,8 @@ interface OperatorBackend {
         sessionId: String? = null,
         /** What was asked, name removed. Null lets the backend take the last line heard. */
         question: String? = null,
+        /** What was said between the user and Operator lately. */
+        conversation: List<String> = emptyList(),
     ): DecideResponse
 
     /** Whether a photograph would be looked at. Asked before one is taken. */
@@ -379,8 +382,9 @@ class OperatorBackendClient(
         muted: Boolean,
         sessionId: String?,
         question: String?,
+        conversation: List<String>,
     ): DecideResponse = withTimeoutOrNull(DECIDE_TIMEOUT_MILLIS) { post<DecideResponse>("/decide", "Deciding") {
-        jsonBody(DecideRequest(trigger, transcript, mode, wit, recentComments, muted, sessionId, question, java.util.TimeZone.getDefault().id))
+        jsonBody(DecideRequest(trigger, transcript, mode, wit, recentComments, muted, sessionId, question, conversation, java.util.TimeZone.getDefault().id))
     } } ?: throw BackendException("That took too long to answer.")
 
     override suspend fun sendFeedback(
