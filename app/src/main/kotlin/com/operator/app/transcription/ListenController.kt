@@ -167,7 +167,7 @@ class ListenController(
             if (!session.discarded) countDropped()
         }
         queue = channel
-        _state.update { it.copy(status = ListenStatus.CALIBRATING, listening = true, error = null) }
+        _state.update { it.copy(status = ListenStatus.CALIBRATING, listening = true, throughHeadset = null, error = null) }
 
         // What was heard before a pause is delivered before what comes after it.
         val earlier = uploadJobs.toList()
@@ -329,7 +329,7 @@ class ListenController(
                 // reach, and the session is still wanted when it comes back.
                 if (failures == RETRY_DELAYS_MILLIS.size && !worked) throw e
                 Log.w(TAG, "Microphone lost, trying again", e)
-                _state.update { it.copy(status = ListenStatus.RECONNECTING, error = e.message ?: e::class.simpleName) }
+                _state.update { it.copy(status = ListenStatus.RECONNECTING, throughHeadset = null, error = e.message ?: e::class.simpleName) }
                 delay(RETRY_DELAYS_MILLIS.getOrElse(failures++) { RETRY_SLOWLY_MILLIS })
                 current = reselect(current)
             }
