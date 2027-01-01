@@ -1,6 +1,6 @@
 # Review findings
 
-Reviewed up to: f8fabd2 (fe72591, the exchange suite, is still being re-counted)
+Reviewed up to: f8fabd2 (the head of main; nothing is waiting to be reviewed)
 Verdict: CHANGES NEEDED
 Round: 23
 
@@ -22,6 +22,17 @@ Open: 1 BLOCKER, 25 MAJOR, 18 MINOR. Verified: 95. Plus the build requirements i
 
 Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
 "ready for review". Please bring it in line with this one.
+
+## Round 23, part 2 (fe72591): the exchange suite
+
+- Two of the four faults are fixed outright (the pretend computer; time), two partly. The
+  measure holds: 2 of 105 breakages pass everything. F-190 says the four small things left
+  before R-46 is accepted.
+- Two privacy leaks turned up on the way and are in F-330: a memory said in two breaths, and
+  unasked remarks being sent as "named".
+- **The review is now up to date with main (f8fabd2). What the build agent has in front of it,
+  in order:** F-380 (blocker); F-330's two leaks; F-291 items 1 to 4; F-020; F-023; F-370;
+  F-190's four additions; then the stock-take lists.
 
 ## Round 23, part 1 (b005c8c, f8fabd2): away from home
 
@@ -2402,6 +2413,12 @@ memory package from this commit and drove them; "run" is real output.
 
 ### F-190 [MAJOR] The 69 exchanges check which door a line goes through, not what happened behind it
 - Status: OPEN
+- Round 23 (fe72591): 203 exchanges; both halves pass under four time zones with a byte-identical replies file. Of the list of 105, 22 pass the exchange suites alone and **2 pass everything**; the measure holds. The four faults:
+  1. **Fixed.** The phone half now answers from what the real route says: 201 calls replayed, 0 differ (19 before). Rows 88, 99 and 149 are right.
+  2. **Partly.** `shown=` now covers everything the model is given, and removing the computer's own filter fails row 169. But that is the only row: six partial breakages of the filter pass everything (keeps Operator's answer; does not take the name off; only "remember" lines; the transcript window not filtered).
+  3. **Partly.** The withheld list's times and "own user" are caught, and ringing is (a bystander's "stop" leaves it ringing; `byName` always true now fails). Not caught: whole words turned into substring matching; and the `[ear] forget it` row passes with and without the by-ear check: use `Operator, remember that Dana prefers email / [ear] okay forget it`, expecting a stop and nothing sent.
+  4. **Fixed.** The scripted clock and the phone's zone are used (a yes at 31 s deletes nothing). The zone is only proven when the build machine is not in America/Chicago: script an instant whose Chicago date differs from the UTC date.
+  **R-46 is accepted when:** the by-ear row can fail; a whole-words case is added ("so remember that ann has the keyboard" must still be sent); two or three exchanges exercise the computer's filter beyond one line (the "Operator, remember ..." form, a forget exchange, the transcript); and the two leaks now in F-330 are fixed with an exchange each. Smaller: a phone row may still carry computer tags unchecked; an unknown call is answered "An answer." by the phone half in silence (fail instead); which sentence limit applies is still chosen by production code.
 - Round 21 (c3b30a5): 177 exchanges, both halves pass under four time zones, every tag is
   compared as an exact string. On the list of 105: **24 pass the exchange suites alone; 2 pass
   the exchange suites and the unit tests together** (forget-by-words matching inside a word; the
@@ -3559,6 +3576,10 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-330 [MAJOR] After the blocker fixes: a refused memory stays in the conversation, and the edges of "by ear"
 - Status: OPEN
+- Round 23 (fe72591): two leaks found while checking the exchange suite (run through the real route):
+  - **A memory said in two breaths reaches the next un-named speaker.** "Operator, remember that my pin is" / half a second / "123": stored. Then, within the minute, "Operator, who wrote Moby Dick?" and anyone's "when was he born?": the request carries `Someone: Operator, remember that my pin is` and `Someone: 123`, and the computer passes both to the model. The phone withholds by words (a tail of three characters is too short to match, and the first half is kept because it holds the name); the computer's filter looks at one line at a time, and half a command is not a command. Withhold the transcript entries that made up a memory question by identity, not by their words; on the computer, join consecutive lines before testing.
+  - **The computer strips memory lines only when the request says "un-named", and the phone leaves unasked remarks and the remark button marked as named.** An unasked decision whose transcript holds the command and "Stored." reaches the model whole unless the phone's own filter caught it. Strip unless the request is a named direct address.
+  - Small: for fifteen minutes after "Stored." any room line with the word "stored" (or "noted", "understood") is withheld from un-named context; a line beginning "forget ..." ("forget about it, we are late") is dropped with Operator's next line; a missing or invalid time zone silently uses the server's.
 - Round 20 (c3b30a5): eight refusals no longer push the stored line out; "commute" is no longer hidden by "mute"; nothing leaks at 14 or 16 minutes. Left: lowercase "vitamin a" refused; every one of these changes is untested (the fifteen minutes, whole words, the hanging words); (3), (5), (6) as before.
 - Round 19 (1e1285b): the two leaks are closed and run: a request refused for want of the name is neither kept nor passed on (12 sequences, at 20 s, 5 min and 9.5 min), and an unasked decision gets the same filtered lines; ordinary context still travels ("and tomorrow?" carries Denver); the new refusal sentence is said every time; Stop drops a remark being considered (362 Stop times, 25 of 25 in the case that failed); the un-named-memory rule is now pinned by a backend test. Left: (1) the withheld list is capped at 16 entries and each refusal adds two, so eight refused requests inside a minute push the stored line back out: "4412" was in the request (run); expire by the transcript window, not by count. (2) The withholding is a substring test: a refused "mute" hides the room's "my commute was awful today" from later decisions. (3) After "Tell me the whole thing", the loose half ("4412", or the retry "the gate code is 4412" said without the name) goes out as a room line for a minute. (4) "Left hanging" refuses whole sentences ("remember that I take vitamin A", "remember this is where the car is") and stores stubs ("The gate code was", "I parked at", "The meeting is on"). (5) Declared: the answer to a named "what's the gate code?" stays in the conversation for ten minutes and in unasked decisions for one. (6) "The operator." alone, a timer due after Stop, a phone line cut by Stop: unchanged. Unpinned: the Stop fix (`drop()` can do nothing), the un-named refusal in the withheld list.
 - Commit: f052559   File: app/.../decision/DecisionController.kt:270,363-368; core/.../conversation/ConversationTracker.kt:263;
@@ -4045,3 +4066,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 22 part 1, 079ddab: F-380 (blocker) opened; F-370 narrowed.
 - Round 22 part 2: stock-take of 33 old findings: 8 closed, 7 lowered to minor with one item each, 18 still open with a short list.
 - Round 23 part 1, f8fabd2: Tailscale support reviewed, nothing unsafe; F-291 six items; F-242, F-212, F-211 notes.
+- Round 23 part 2, fe72591: exchange suite: faults 1 and 4 fixed, 2 and 3 partly; two leaks added to F-330; review up to date with main.
