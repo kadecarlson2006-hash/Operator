@@ -8,8 +8,8 @@
 | 4 Speed, right day at night | READY FOR RE-REVIEW, except what needs live runs | the commit that adds "Round 9 responses, part 2" |
 | 5 Glasses camera | DONE off the hardware, accepted in round 9 | `4543a6c` |
 | 7 Conversation engine | IN PROGRESS: R-40, R-41 and R-42 (but the calendar) READY FOR RE-REVIEW; R-43 and R-44 READY FOR REVIEW; calendar, R-45 and R-46 READY FOR REVIEW (live runs not done) | the commit that adds "Round 10 responses" |
-| 8 One-screen app | not started | |
-| 9 Activation and tools | not started | |
+| 8 One-screen app | READY FOR REVIEW, with the gaps listed in "Phases 8 and 9" | `7fa86d9` |
+| 9 Activation and tools | IN PROGRESS: F-092 READY FOR REVIEW; R-30 and R-31 not started | `7fa86d9` |
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
@@ -24,7 +24,7 @@ Phase 8 is `99ac3d1`, `de0627b` and this commit. It is ready for review, with th
 - **R-24** 20 pictures compared in CI, 3 touch tests, and the emulator goes from first run to listening, settings, a rebuilt screen and stopping.
 - **F-042** The privacy page says the no-storage setting does not cover sound. It also names OpenRouter, the voice service and the weather service.
 - **F-054** FIXED. The level has a flow of its own and is read only where the orb is drawn.
-- **F-056** The dim colours are lighter. Contrast was chosen by eye and not computed, so please measure it.
+- **F-056** FIXED. Computed: every text colour is at least 4.9:1 on all three backgrounds. Only divider lines and the dot for no glasses are fainter.
 - **F-092** FIXED off hardware. The name is listened for as it is said. 240 ms of quiet after it brings the chime, and a question
   in the same breath is not chimed over. The finished clip is still checked. The real delay on the phone is UNKNOWN TO VERIFY.
 

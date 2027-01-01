@@ -487,12 +487,12 @@ and install it again. Scripts run on the same PC need no token.
 ## Everyday use (ADR-056, ADR-057, new)
 
 1. On the PC: `.\start-operator.ps1`, and leave the window open.
-2. On the phone: open the app, glasses on, follow the three first-run steps (after that, tap the **orb**). The first time it switches to ACTIVE with
-   Active Operator on; after that it keeps whatever was last chosen.
+2. On the phone: open the app, glasses on, follow the three first-run steps (after that, tap the **orb**). It speaks only when
+   asked until you change "How talkative" in Settings, and it keeps whatever you last chose.
 
 The app finds the PC by itself when its address changes, so `set-backend-ip.ps1` and a rebuild are no
 longer needed for that. If it says it can't find the computer, tap the address and type the one
 `start-operator.ps1` printed. Windows Firewall must allow Java on private networks (TCP and UDP 8080).
 
-With Active Operator **off**, nothing leaves the phone until it hears "Operator". With it **on**, what is
+With "Only when asked", nothing leaves the phone until it hears "Operator". With the other two, what is
 said nearby is sent to be transcribed, because Operator is following the conversation.
