@@ -4,7 +4,17 @@ Reviewed up to: ede8a4b; 8f6de1a for weather; f6555a3 to 6160378 are being check
 Verdict: CHANGES NEEDED
 Round: 14
 
-Open: 2 BLOCKER, 33 MAJOR, 13 MINOR. Verified: 75. Plus the build requirements in Part 2.
+Open: 1 BLOCKER, 34 MAJOR, 13 MINOR. Verified: 77. Plus the build requirements in Part 2.
+
+## Round 14, part 3 (f6555a3): the name rule
+
+- **F-200 and F-201 are closed.** About 150 sequences through the real code: without the name
+  nothing was created, changed, confirmed or removed; no memory went without a named yes; no
+  stored secret was spoken.
+- One narrow blocker in the same line of code (F-260): a named command said in two breaths
+  removes the reminder set just before it.
+- F-261: the rule is right and the talk around it is stiff. This is now the gap between
+  "correct" and the conversation the owner asked for.
 
 ## Round 14, part 2 (d04b079, 4ce4247): the glasses-off pause and the reworked screens
 
@@ -2287,7 +2297,8 @@ A sub-review refreshed its harness to this commit (77 of the repo's tests runnin
 drove the real tracker, phone tools, reminders and memory code. "Run" is real output.
 
 ### F-200 [BLOCKER] An un-named line can still change things: a question heard in two pieces deletes the reminder just set
-- Status: OPEN
+- Status: VERIFIED
+- Round 14 (f6555a3): about 150 sequences replayed through the real tracker, controller and tools: no un-named line created, changed, completed, confirmed or removed anything. A bystander cannot silence or cancel an alarm. The resolved day and time are still said back for every named request (24 phrases at four clock times, the night before the clocks change included). What is left is in F-260 and F-261.
 - Commit: 0bcc37e   File: app/.../tools/LocalTools.kt:83-89,157-159
 - What goes wrong (run):
   - New in this commit. "Operator, remind me at 5 to call mom", "I'll remind you in 1 hour: call
@@ -2314,7 +2325,8 @@ drove the real tracker, phone tools, reminders and memory code. "Run" is real ou
   removes anything unless the whole joined line was named.
 
 ### F-201 [BLOCKER] A memory can still be deleted by a yes meant for something else, and a secret said first is spoken aloud
-- Status: OPEN
+- Status: VERIFIED
+- Round 14 (f6555a3): replayed through the real `/decide` route: a "yes" after anything else Operator said deletes nothing; the summary gives counts only; the confirmation uses only the user's own words; "forget the car" no longer matches "cares"; voice-stored memories are private and reach neither an unasked nor an un-named prompt in any mode. There is no other voice write path. What is left is in F-260 and F-261.
 - Commit: 0bcc37e   File: backend/.../memory/MemoryVoice.kt:60-72,86,140,149,158-162,191; decision/DecisionRoutes.kt:141-142;
   memory/MemoryScopePolicy.kt:27-28
 - What goes wrong (run):
@@ -2821,6 +2833,67 @@ transcription calls cost money: get the owner's yes first.
   back; a reminder waits as it does under mute; the step-3 title follows the orb's state; a test
   at the container for each of the three rules.
 
+
+### AA. Round 14, part 3 (f6555a3): the name rule, replayed
+
+### F-260 [BLOCKER] A named command said in two breaths deletes the reminder set just before it
+- Status: OPEN
+- Commit: f6555a3   File: app/.../tools/LocalTools.kt (`before = latest?.takeIf { continues && named && within 15 s }`)
+- What goes wrong (run): "Operator, remind me at five to call Dana", four seconds later "Operator,
+  set a timer" ... "for ten minutes" (the second half arriving as a continuation). Spoken: "10
+  minutes, starting now." The Dana reminder is gone and nothing is said about it. At the call
+  level it is certain: any named continuation within 15 s of an earlier set replaces it. The
+  code cannot tell "made by the first half of this sentence" from "made by the sentence before".
+  Variant: "Operator, remember that the gate code" ... "is 4417" within 15 s of a reminder: the
+  phone says "I've left that set as it was." and the memory is never stored.
+  End to end it needs the first half still waiting when the second arrives, which is the usual
+  case when the pause is shorter than transcription; the exact ordering on the phone is HW.
+- Suggested fix: a continuation may replace only what its own first half made: carry the id of
+  the utterance that made `latest`, and replace only when the continuation continues that id.
+
+### F-261 [MAJOR] The rule holds, and the conversation around it is stiff
+- Status: OPEN
+- Commit: f6555a3   File: app/.../tools/LocalTools.kt; backend/.../memory/MemoryVoice.kt; backend/.../decision/DecisionRoutes.kt
+- The owner asked for conversation that is "fluid, natural, and effortless". The rule is right;
+  these are what it costs today (all run):
+  - Every follow-up question begins "Start with my name:", every time: "Start with my name: when
+    should I remind you?" It reads as a scolding. Say it in full once per session, and after
+    that ask the plain question; the reminder "Say my name with that." covers a slip.
+  - An open question dies silently: after 30 s, or at the first named answer it does not
+    understand. "Operator, remind me to call Dana" / "when?" / "Hey Operator, tomorrow morning"
+    is not understood ("tonight", "this evening", "half past five", "quarter to six", "in the
+    morning", "later" neither); the question is dropped and the phrase goes to the model. Then
+    "Operator, at five" goes to the model too.
+  - An open "what about?" takes any named line as its answer: "Operator, tell me a joke" gives
+    "I'll remind you at 9:00 PM: tell you a joke."; "thanks operator you're a star" sets the
+    text to "you're a star".
+  - No way to correct: "Operator, no, make it six" and "change that to six" go to the model and
+    nothing changes.
+  - "Operator, cancel that" within 15 s cancels with a chime and no words saying what went;
+    after 20 s it does nothing and says nothing. "Operator, forget it" straight after a store
+    deletes nothing and says nothing; "undo" and "delete it" go to the model.
+  - "Operator, stop" does not stop a ringing alarm; only "Operator, stop the alarm" does. There
+    is no snooze.
+  - "Operator, yes please do", "yeah go ahead", "okay" are not a yes to "Say: Operator, yes".
+  - While "what about?" is open, almost any short remark in the room draws "Say my name with
+    that." aloud; and after it, further un-named lines are sent to the model and answered.
+  - The "I've kept that memory." notice is lost when the next answer is the phone's own or the
+    model stays silent.
+  - The COMMENT NOW button hands private memories to the model for a remark about whatever the
+    room last said, in every mode (the room's line is taken as the question). Whether the model
+    then says them is unmeasured. Private memories do not belong in that prompt.
+  - Tests: removing either line that ends a pending deletion when Operator says something else,
+    or either line that keeps private memories out of un-named and unasked prompts, or making the
+    phone always send "named", passes all 306 backend tests and the phone's. 57 of 123 one-line
+    changes pass. The exchange for this (line 58) would pass with the old behaviour.
+- Suggested fix: the times a person says ("tomorrow morning" as 8, "tonight" as 8 pm, "half
+  past", "quarter to", all read back); an answer that is not understood keeps the question and
+  says so once; "what about?" takes only a line that is not itself a question or a command;
+  "no, make it six" within a minute changes the last one and reads it back; every cancel says
+  what it cancelled, or that nothing was; "stop" stops an alarm that is ringing; yes-phrases
+  that begin with yes, yeah, okay; exchanges that assert what was and was not set, through the
+  real route.
+
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
 
@@ -3079,3 +3152,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 13 part 2, ede8a4b: activation paths, chime and log test reviewed; F-240 to F-242 opened; plug-in list added (section Y).
 - Round 14 part 1, 8f6de1a: weather bar met on the listed 158; F-220 reopened for a new wrong answer and 39 needless searches; sentence list committed.
 - Round 14 part 2, 4ce4247: F-230 verified; F-250 opened; F-231, F-232, F-240, F-211 narrowed.
+- Round 14 part 3, f6555a3: F-200 and F-201 verified; F-260 (blocker) and F-261 opened.
