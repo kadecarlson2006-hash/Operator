@@ -98,7 +98,7 @@ class OpenRouterEmbeddingProvider(
             )
         }
         val parsed = reply.getOrElse {
-            throw AIProviderException("Unreadable embeddings response: ${it.message}")
+            throw AIProviderException("Unreadable embeddings response")
         }
         lastPromptTokens = parsed.usage?.promptTokens
         val vectors = parsed.data.sortedBy { it.index ?: 0 }.map { it.embedding }

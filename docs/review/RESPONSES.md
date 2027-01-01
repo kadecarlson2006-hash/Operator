@@ -9,9 +9,24 @@
 | 5 Glasses camera | DONE off the hardware, accepted in round 9 | `4543a6c` |
 | 7 Conversation engine | IN PROGRESS: R-40, R-41 and R-42 (but the calendar) READY FOR RE-REVIEW; R-43 and R-44 READY FOR REVIEW; calendar, R-45 and R-46 READY FOR REVIEW (live runs not done) | the commit that adds "Round 10 responses" |
 | 8 One-screen app | READY FOR REVIEW, with the gaps listed in "Phases 8 and 9" | `7fa86d9` |
-| 9 Activation and tools | IN PROGRESS: F-092 READY FOR REVIEW; R-30 and R-31 not started | `7fa86d9` |
+| 9 Activation and tools | READY FOR REVIEW, with the gaps listed in "Phase 9, part 2" | `9aa8fd9` and the commit after it |
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
+
+## Phase 9, part 2: ways to reach Operator (`9aa8fd9` and this commit)
+
+- **R-30** 1 to 5 are built: voice, orb, notification (Ask, Mute or Unmute, Stop), tile, widget and app shortcut. They all end in
+  `askNow()`. The emulator opens the shortcut's door and presses the notification's four commands. The tile and the widget are
+  compiled, not pressed.
+- **R-30, 6** A headset button works through a media session while Operator is listening. Music that is playing keeps its button.
+  Music paused before Operator spoke does not get it back until it is started on the phone. Whether the glasses send taps is UNKNOWN TO VERIFY.
+- **R-30, 7** Not built (assistant role). It was optional.
+- **R-30, 8** The session already survives the glasses leaving and returning. There is no chime when they return.
+- **R-31** Never mind, mute and unmute have their own sounds. The thinking tone comes when the question has been understood, not
+  after 1.5 s: with transcription in between, that is about when it would have come.
+- **R-52** "Operator, mute" works, below the screen. `NothingSaidIsLoggedTest` scans the backend's whole log, at every level, over six
+  kinds of reply. It covers the decision path only. The phone's log lines were read by eye, not scanned by a test. One leak was
+  found by reading and fixed: an unreadable embeddings reply was quoted in the error.
 
 ## Phases 8 and 9: the screen, and the chime
 

@@ -989,3 +989,11 @@ the model cannot load, everything is sent as before, because a name that does no
 - The microphone stays open through this one chime, because the question may start before it ends. The echo of it in the glasses
   is UNKNOWN TO VERIFY.
 - A false alarm now costs a chime. Nothing is answered unless the finished clip goes through as before.
+
+## ADR-067: Every way in means the same thing
+
+- The name, the orb, the notification, the tile, the widget, the shortcut and a headset button all say "I'm asking now" and end
+  in one function. A headset press used to ask for an unprompted comment, which nobody would guess.
+- Android opens a microphone only from a screen, so anything pressed while Operator is off brings the app up. It comes through
+  an alias that other apps cannot use, because any of them could otherwise open the microphone.
+- Muted means muted: none of them asks while muted. The tile and the orb unmute instead, and that is said on them.

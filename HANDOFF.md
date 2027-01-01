@@ -490,6 +490,11 @@ and install it again. Scripts run on the same PC need no token.
 2. On the phone: open the app, glasses on, follow the three first-run steps (after that, tap the **orb**). It speaks only when
    asked until you change "How talkative" in Settings, and it keeps whatever you last chose.
 
+Other ways to ask, without the name: **Ask** on the notification (also on the lock screen), the "Operator" tile in quick
+settings, the widget, or a long press on the app's icon. To use Samsung's side key, set its double press to open Operator
+(Settings, Advanced features, Side button): that opens the app, which goes back to listening if it was. "Operator, mute"
+mutes by voice; unmute on the phone.
+
 The app finds the PC by itself when its address changes, so `set-backend-ip.ps1` and a rebuild are no
 longer needed for that. If it says it can't find the computer, tap the address and type the one
 `start-operator.ps1` printed. Windows Firewall must allow Java on private networks (TCP and UDP 8080).

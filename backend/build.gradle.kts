@@ -43,6 +43,7 @@ dependencies {
     runtimeOnly(libs.flyway.postgresql)
     runtimeOnly(libs.logback.classic)
 
+    testImplementation(libs.logback.classic)
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.kotlinx.coroutines.test)
