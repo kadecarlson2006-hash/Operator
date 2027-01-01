@@ -1,10 +1,22 @@
 # Review findings
 
-Reviewed up to: ede8a4b for the screens; the activation paths in ede8a4b are still being checked
+Reviewed up to: ede8a4b
 Verdict: CHANGES NEEDED
 Round: 13
 
-Open: 3 BLOCKER, 30 MAJOR, 13 MINOR. Verified: 73. Plus the build requirements in Part 2.
+Open: 3 BLOCKER, 32 MAJOR, 13 MINOR. Verified: 74. Plus the build requirements in Part 2.
+
+## Round 13 summary, part 2 (7fa86d9, 9aa8fd9, ede8a4b): reaching Operator
+
+- R-30: voice, orb tap and the notification are met off the hardware; tile, widget and shortcut
+  are built and never pressed; the headset button is unknown until the glasses are on; "glasses
+  back on" is not met (the phone's microphone takes over instead of a pause). F-240.
+- R-32 / F-092: the spotter now follows the sound as it is captured, which is what was asked.
+  R-31 is partly built. F-241.
+- R-52's log test exists and can fail, but covers one class. F-242.
+- No other app can make Operator listen, ask, mute or speak.
+- **Section Y is a twelve-step list for the day the phone is plugged in.** The owner has asked
+  about doing that. It is now the most useful thing that can happen to this project.
 
 ## Round 13 summary, part 1 (99ac3d1 to ede8a4b): the new screens
 
@@ -1200,7 +1212,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   screen so plug-in day can measure each.
 
 ### F-092 [MAJOR] The spotter only runs after the sentence has ended, so the chime is no faster
-- Status: OPEN
+- Status: VERIFIED
+- Round 13 (ede8a4b): frames now go to one long-lived spotter as they are captured, and a bare name with a pause chimes about 240 ms after the last loud frame (logic run off the phone; real latency is HW). A one-breath question gets no chime, by a stated decision (ADR-066). What is left is in F-241.
 - Commit: eb20724   File: app/.../wake/OnDeviceNameSpotter.kt (`hears(clip)`); ListenController (`admits`)
 - What goes wrong (traced): the model is a streaming one but is fed the finished clip, after the
   700 ms pause. The acknowledgement still waits for upload and transcription, so "Hey Operator"
@@ -2592,6 +2605,131 @@ pictures. Nothing was built or run; on-device behaviour is inference and marked 
   the permission-refused path; tap-to-start and tap-to-stop through the real view model;
   mute and unmute through the screen's button; state surviving process death.
 
+
+### X. Round 13, part 2 (7fa86d9, 9aa8fd9, ede8a4b): ways to reach Operator, the chime, the log test
+
+A sub-review read every component at ede8a4b and ran the pure logic (tracker, name gate, remote
+gestures). Nothing here has run on Android. No path was found by which another app can open the
+ask window, mute, unmute or stop Operator: everything but the launcher and the tile is not
+exported, and the tile is bound by the system only.
+
+### F-240 [MAJOR] Ways to reach Operator (R-30): what is wrong in the ones that were built
+- Status: OPEN
+- Commit: ede8a4b   File: core/.../conversation/ConversationTracker.kt:94; core/.../wake/NameGate.kt:103;
+  app/.../di/OperatorContainer.kt:235-252,559-560,584-589; app/.../MainActivity.kt:51,121; app/.../reach/{Ask,HeadsetButton,OperatorTile,AskWidget}.kt
+- What goes wrong:
+  - (run) **A tap while someone else is talking takes their sentence as the question.** The ask
+    window has no lower bound: a line that began before the tap, or even ended before it and was
+    transcribed after, is the question; the user's own line two seconds later is room talk. And
+    because a tap counts as the name, that bystander's sentence may use the camera and change
+    memories.
+  - (run) **Ask while Operator is speaking is wiped a moment later.** The tap stops speech and
+    opens the window; when the player lets go, "Operator finished" closes it again. The question
+    that follows is room talk. Reached from the notification's Ask and a long press on a headset.
+  - (read) **Glasses off: the phone's microphone takes over silently.** R-30 item 8 asked for
+    capture to pause when the glasses disconnect and resume with a chime when they return. It
+    reopens on the phone after 700 ms, the notification still says "Operator is listening",
+    answers go to the loudspeaker, and nothing sounds on return. Same root as F-230.
+  - (read) **The shortcut is remembered by the task.** Shortcut, answer, Back, Stop; later pick
+    Operator from Recents: the task's first intent is still "ask", so it starts a session and
+    chimes. Likely, not run. And any app or web link that opens the main screen reopens the
+    microphone if the last session ended by a reboot (F-231).
+  - (read) **The headset button.** The media session is active for the whole session, muted or
+    not, and always reports "playing", so with music paused a temple tap asks Operator and never
+    resumes the music; next and previous also ask. "Hold to talk" asks on release, so words said
+    while holding stay on the phone. While Operator holds the glasses' microphone the phone is in
+    a call-style link, where headset buttons are usually call controls: a tap may hang up
+    Operator's own link instead of arriving as a media key. The code says only "unknown". HW.
+  - (read) Tile: says "Listening" during a call and while speaking; a press during a call does
+    nothing, silently. Widget or shortcut while muted opens the app, does nothing, and then asks
+    by itself if the user unmutes within 10 s. A side-key "open app" opens the app and does not
+    ask (the handoff says so). The assistant role is not built (it was optional).
+  - (read) After a tap, every utterance that starts within 8 s is uploaded, not only the first,
+    and a second tap extends it.
+- Suggested fix: the window starts at the tap (allow 300 ms before it) in both the tracker and
+  the gate, and closes on the first question; invite after speech has ended; glasses off means
+  pause, "Waiting for glasses" in the notification and on the orb, and the unmuted tone when
+  they return; ignore the ask intent when launched from history; the session reports "paused"
+  unless Operator is speaking, handles play/pause only, and is given up while muted.
+
+### F-241 [MAJOR] The chime (R-31, R-32): it can promise what the engine then refuses, and a tap deafens the first word
+- Status: OPEN
+- Commit: ede8a4b   File: app/.../di/OperatorContainer.kt:232,270-273,423; app/.../audio/CuePlayer.kt:86-163;
+  app/.../transcription/ListenController.kt:220-235
+- What goes wrong:
+  - (run) The early chime only chimes. Attention still depends on what the transcriber writes
+    for the two-word clip, and "Hey.", "Hay operator", "A operator", "The operator.", "Oprah." are
+    each room talk. The user hears "go ahead", asks, and gets silence.
+  - (read) After a tap the microphone drops every frame for about 250 ms while the chime sounds;
+    someone who taps and speaks at once loses the start of the first word. The same deafening
+    chime still plays, 1-2 s late and in the middle of the question, when the on-phone spotter
+    missed and the transcript found the bare name. (The voice path with the early chime does not
+    clip: that one is played without deafening.)
+  - (run) With the name last ("What's the weather, Operator") the "go ahead" chime plays after a
+    finished question, then the working tick.
+  - (read) R-31 items not built: the thinking tick at 1.5 s (the tick plays when the transcript
+    arrives); a falling tone when the ask window lapses unused; "never over speech" is not
+    enforced anywhere, and the tap chime plays over the tail of Operator's own voice. Two quick
+    taps stack two chimes. The mute tone races the link being taken down and is probably not
+    heard on the glasses (HW).
+  - (read) A false hit from the streaming spotter uploads that utterance and the next 8 s of the
+    room, and a sentence that opens with a greeting then counts as named: "Hey, look at that!"
+    takes a photo. No accuracy figure exists for the streaming path. Every un-named utterance is
+    now decoded twice, under one lock, and a long sentence from the room delays the chime for a
+    "Hey Operator" said right after it. The model loads on the main thread at process start,
+    which now also happens for a tile or widget update.
+- Suggested fix: when the phone hears the bare name, open the window itself (the transcript is
+  then a second opinion, not a veto); no chime plays with deafening; no "go ahead" when speech
+  continued or the name came last; the tick, the falling tone and the "not over speech" rule as
+  R-31 has them; the camera needs the name in the transcript, not only the spotter's word.
+
+### F-242 [MAJOR] The log test (R-52) covers one class
+- Status: OPEN
+- Commit: ede8a4b   File: backend/src/test/.../decision/NothingSaidIsLoggedTest.kt; backend/.../ai/ProviderError.kt:18-26;
+  app/.../decision/DecisionController.kt:310
+- What goes wrong (read): the test attaches to the root logger at TRACE and can fail, which is
+  good. It runs only `ModelDecisionEngine.decide` with a mocked provider. No server is started,
+  so no call logging or error pages; `/transcribe`, `/tts`, `/look`, `/memory`, `/ai/respond`,
+  feedback, retrieval, embeddings and weather are not exercised; memory content and the access
+  token are not among the strings looked for. A provider that quotes the question back in its
+  error message gets up to 300 characters of it into four log lines. `/look` carries the question
+  in the URL. There is no test for the phone's log at all, and one phone line logs a whole
+  backend error.
+- Suggested fix: run the scripted exchanges (F-190) through the real server with this appender
+  attached, with a marker word in every question, transcript line, memory and the token, and fail
+  on any hit; the same for the phone side with a capturing `Log`.
+
+### Y. For the day the phone is plugged in
+
+The owner has asked whether plugging the phone in would help. It would, more than anything else
+now. Build agent: if the phone and glasses become available to you, stop adding features and run
+this, in this order, recording what you saw (log lines, timings, which route carried the sound)
+in the repo. Do not report an item as working without that record. Live model, search, speech and
+transcription calls cost money: get the owner's yes first.
+
+1. After START with the glasses on: does the log say "On a call: Operator is out of it"? (F-210.
+   If it does, nothing else matters until it is fixed.)
+2. Which microphone and which speaker are actually in use, by the route events, with the glasses
+   on; with a different headset; with none (F-230).
+3. "Hey Operator" ten times in your own voice, quiet room and with a television on: how many the
+   on-phone spotter hears, how many the transcript agrees with, time from the name to the chime
+   (F-091, F-241).
+4. "Hey Operator, what time is it" in one breath; then with a pause; then a follow-up without
+   the name. First word intact? (F-024, F-241.)
+5. A ten-second sentence: is it kept, or discarded as noise? The counter on the diagnostics
+   screen (F-083).
+6. Tap the temple: while idle, while Operator speaks, with music playing, with music paused
+   (F-240).
+7. Take the glasses off mid-session and put them back on: where the microphone goes, where an
+   answer is spoken, what is heard on return (F-230, F-240).
+8. A timer, a reminder and an alarm with the screen off: are they heard, does the notification
+   show, can the alarm be stopped (F-182).
+9. "What am I looking at": does a picture come back, how long does it take, does the capture
+   light stay on, does the microphone survive it (F-114).
+10. A phone call in and out (F-210). Mute and unmute from the notification on the lock screen.
+11. Thirty seconds of silence and a phone buzz: nothing uploaded (the counters).
+12. One hour of ordinary use: battery, cost, missed questions, things said that nobody asked for.
+
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
 
@@ -2847,3 +2985,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 12 part 3: R-43, R-44, calendar, R-45 partly met; F-210 to F-213 opened.
 - Round 12 part 4, 261ee86: F-150 verified; F-220 opened; Phase 4 three items from acceptance.
 - Round 13 part 1, ede8a4b: the new screens reviewed in code and pictures; F-230 (blocker), F-231, F-232, F-233 opened.
+- Round 13 part 2, ede8a4b: activation paths, chime and log test reviewed; F-240 to F-242 opened; plug-in list added (section Y).
