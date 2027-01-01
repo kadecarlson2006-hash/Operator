@@ -60,12 +60,14 @@ class MemoryWriteEngine(
         // Something to do is a reminder, which the phone keeps. Stored here it would never be said.
         if (TO_DO.containsMatchIn(rest) && (phrase == "remember" || phrase.endsWith("forget"))) return null
         val content = normalise(rest)
-        if (content.isBlank()) return null
+        // "Make a note", "keep that in mind": of what?
+        if (content.isBlank()) return if (phrase == "remember") null else ExplicitMemoryCommand("it", phrase)
         return ExplicitMemoryCommand(content, phrase)
     }
 
     private fun isWhole(content: String): Boolean {
         val words = content.lowercase().split(' ')
+        if (words.last() in NEEDS_A_VALUE && !IS.containsMatchIn(content)) return false
         return !NOTHING_SAID.containsMatchIn(content) && (words.size > 2 || words.size == 2 && words[0] !in setOf("the", "a", "my", "our", "that", "this"))
     }
 
@@ -167,13 +169,15 @@ class MemoryWriteEngine(
         val IS = Regex("""\b(is|are|was|has|needs|likes)\b""", RegexOption.IGNORE_CASE)
         val TO_DO = Regex("""^,?\s+to\s""", RegexOption.IGNORE_CASE)
         val NOTHING_SAID = Regex("""^(for (me|us|later|next time)|down|it|this|that|me|everything|all of (it|that))( please| for me| down| later)*$""", RegexOption.IGNORE_CASE)
+        /** "My wife's birthday" says nothing until it says when. */
+        val NEEDS_A_VALUE = setOf("birthday", "anniversary", "code", "password", "pin", "number", "address", "appointment", "name", "size")
         const val EXPLICIT_CONFIDENCE = 0.95f
 
         /** Longest first, so "remember that" wins over "remember". */
         val TRIGGERS = listOf(
             "don't let me forget that", "dont let me forget that", "don't let me forget", "dont let me forget",
             "remember that", "remember this", "remember", "make a note that", "make a note of", "make a note",
-            "note that", "store this", "store that", "keep in mind that", "keep in mind",
+            "note that", "store this", "store that", "keep in mind that", "keep in mind", "keep that in mind", "keep this in mind", "don't forget that", "dont forget that",
         ).sortedByDescending { it.length }
 
         val CONFIRMATIONS = listOf("Stored.", "Understood.", "Consider it remembered.", "Noted.")

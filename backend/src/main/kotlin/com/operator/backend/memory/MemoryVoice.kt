@@ -4,6 +4,12 @@ import com.operator.core.model.OperatorMode
 import com.operator.core.tools.SecondPerson
 import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
 import java.util.UUID
 
 /** What was done about a memory and what to say about it. [forgot] tells the phone to forget too. */
@@ -29,9 +35,17 @@ class MemoryVoice(
     /** Stored by the last thing said. Anything said since means that "forget that" is about something else. */
     private var justStored: Held? = null
 
+    /** The phone's count when this last heard from it. */
+    private var lastTurn: Long? = null
+
+    private var left = false
+
+    /** True once when a deletion that was asked about was not done, because something else was said. */
+    fun takeLeft(): Boolean = left.also { left = false }
+
     /** Null when this is not about memory. */
-    suspend fun answer(question: String, mode: OperatorMode, sourceReference: String? = null, named: Boolean = true): MemoryReply? = try {
-        reply(question, mode, sourceReference, named)
+    suspend fun answer(question: String, mode: OperatorMode, sourceReference: String? = null, named: Boolean = true, turn: Long? = null): MemoryReply? = try {
+        reply(question, mode, sourceReference, named, turn)
     } catch (e: CancellationException) {
         throw e
     } catch (e: IllegalArgumentException) {
@@ -41,9 +55,14 @@ class MemoryVoice(
         MemoryReply("Sorry, I couldn't do that. My memory isn't answering.")
     }
 
-    private suspend fun reply(question: String, mode: OperatorMode, sourceReference: String?, named: Boolean): MemoryReply? {
+    private suspend fun reply(question: String, mode: OperatorMode, sourceReference: String?, named: Boolean, turn: Long?): MemoryReply? {
         val q = question.lowercase().replace('’', '\'').trim { !it.isLetterOrDigit() }.replace(POLITE, "").replace(AFTERTHOUGHT, "")
         if (!named) return if (isCommand(q, question)) MemoryReply(NAME_FIRST) else null
+        left = false
+        // The phone answered something itself since, or the user said never mind. "That" is no longer this.
+        val last = lastTurn
+        if (turn != null && last != null && turn != last + 1) { pending = null; justStored = null }
+        lastTurn = turn
         val waiting = pending?.takeIf { clock() <= it.untilMillis }
         val stored = justStored?.takeIf { clock() <= it.untilMillis }?.memory
         pending = null
@@ -52,16 +71,19 @@ class MemoryVoice(
             // The whole of it has to be a yes: "right now, what's the temperature" is not one.
             if (YES.matches(q)) return if (waiting.outdated) setAside(waiting.memory) else forget(waiting.memory)
             if (NO.matches(q)) return MemoryReply("Okay, I'll keep it.")
+            left = !waiting.outdated
         }
         if (EVERYTHING.matches(q)) return MemoryReply("I've dropped this conversation. Saved memories I only forget one at a time. Tell me which.", forgot = true)
         if (THAT.matches(q)) return if (stored != null) forget(stored) else MemoryReply("I've dropped this conversation. Nothing saved has changed.", forgot = true)
         ABOUT.matchEntire(q)?.groupValues?.get(1)?.let { subject ->
             val words = words(subject).ifEmpty { return null }
             val found = find(words, mode)
-            val named = SecondPerson.of(subject)
-            if (found.size > 1) return MemoryReply("I have ${found.size} things about $named. Tell me more of the one to forget.")
-            pending = Held(found.firstOrNull() ?: return MemoryReply("I don't have anything about $named."), clock() + ANSWER_MILLIS)
-            return MemoryReply("Forget what I have about $named? Say: Operator, yes.")
+            val about = SecondPerson.of(subject)
+            if (found.size > 1) return MemoryReply("I have ${found.size} things about $about. Tell me more of the one to forget.")
+            val one = found.firstOrNull() ?: return MemoryReply("I don't have anything about $about.")
+            pending = Held(one, clock() + ANSWER_MILLIS)
+            // By its own subject and not only the words asked for, so that the wrong one is noticed.
+            return MemoryReply("Forget ${topic(one)?.let { "the one about $it" } ?: "what I have about $about"}, saved ${saved(one)}? Say: Operator, yes.")
         }
         if (WHAT_DO_YOU_KNOW.matches(q)) return MemoryReply(summary(mode))
 
@@ -114,7 +136,8 @@ class MemoryVoice(
     /** Every word has to be there: the wrong memory deleted is worse than none found. */
     private suspend fun find(words: List<String>, mode: OperatorMode): List<Memory> {
         val longest = words.maxByOrNull { it.length } ?: return emptyList()
-        val whole = words.map { Regex("\\b${Regex.escape(it)}", RegexOption.IGNORE_CASE) }
+        // Whole words: "the car" is not the carpenter.
+        val whole = words.map { Regex("\\b${Regex.escape(it)}(?:e?s|['’]s|s['’])?(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE) }
         return engine.store.search(DEFAULT_USER_ID, MemorySearch(text = longest, privacyScopes = scopes(mode), limit = MOST))
             .filter { m -> whole.all { it.containsMatchIn(m.content) } }.sortedByDescending { it.createdAt }
     }
@@ -122,20 +145,35 @@ class MemoryVoice(
     private suspend fun summary(mode: OperatorMode): String {
         val all = engine.store.search(DEFAULT_USER_ID, MemorySearch(privacyScopes = scopes(mode), limit = MOST)).sortedByDescending { it.createdAt }
         if (all.isEmpty()) return "You haven't asked me to remember anything."
-        val said = all.take(SAID_ALOUD).joinToString(". ") { (secret(it) ?: it.aloud()).replaceFirstChar(Char::titlecase) }
-        val count = if (all.size >= MOST) "at least $MOST" else "${all.size}"
-        return if (all.size <= SAID_ALOUD) "$said." else "I remember $count things. The latest: $said."
+        // What they are about and never what they say. To hear one it has to be asked for.
+        val topics = all.mapNotNull(::topic).distinct().take(SAID_ALOUD)
+        val count = if (all.size == 1) "one thing" else if (all.size >= MOST) "at least $MOST things" else "${all.size} things"
+        if (topics.isEmpty()) return "I remember $count. Ask me about something to hear it."
+        val rest = all.size - topics.size
+        val said = (topics + listOfNotNull(if (rest == 0) null else if (rest == 1) "one more" else "$rest more"))
+        return "I remember $count: ${if (said.size == 1) said[0] else said.dropLast(1).joinToString(", ") + " and " + said.last()}. Ask me about one to hear it."
     }
 
-    /** Codes and passwords are named and not said. To hear one it has to be asked for. */
-    private fun secret(memory: Memory): String? = fact(memory.content)?.first?.takeIf { it.split(' ').last() in SECRETS }?.let { "I have your $it" }
+    /** What a memory is about, in its own words, when that can be told apart from what it says. */
+    private fun topic(memory: Memory): String? {
+        val subject = ABOUT_WHAT.find(memory.content)?.groupValues?.get(1) ?: return null
+        if (subject.any(Char::isDigit) || subject.split(' ').size > LONGEST_TOPIC || subject.lowercase() in SMALL_WORDS) return null
+        return SecondPerson.of(subject).let { s -> if (s.substringBefore(' ').lowercase() in SMALL_WORDS) s.replaceFirstChar(Char::lowercase) else s }
+    }
+
+    private fun saved(memory: Memory): String {
+        val zone = ZoneId.systemDefault()
+        val day = runCatching { OffsetDateTime.parse(memory.createdAt).atZoneSameInstant(zone).toLocalDate() }.getOrNull() ?: return "earlier"
+        val today = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()
+        return when (ChronoUnit.DAYS.between(day, today)) {
+            0L -> "today"
+            1L -> "yesterday"
+            in 2L..6L -> "on ${day.format(WEEKDAY)}"
+            else -> "on ${day.format(DAY)}"
+        }
+    }
 
     private fun scopes(mode: OperatorMode) = MemoryScopePolicy.allowedScopes(mode, RetrievalTrigger.DIRECT_REQUEST)
-
-    private fun Memory.aloud(): String = SecondPerson.of(content.trim().trimEnd('.')).let { s ->
-        // Stored with a capital, and said here in the middle of a sentence. Names keep theirs.
-        if (s.substringBefore(' ').lowercase() in SMALL_WORDS) s.replaceFirstChar(Char::lowercase) else s
-    }
 
     private fun words(text: String): List<String> = text.lowercase().split(Regex("[^\\p{L}\\p{N}']+"))
         .filter { it.length > 1 && it !in SMALL_WORDS }.map { it.removeSuffix("'s").let { w -> if (w.length > 3) w.removeSuffix("s") else w } }.distinct()
@@ -146,7 +184,11 @@ class MemoryVoice(
         const val RECENT_MILLIS = 60_000L
         const val NAME_FIRST = "Say my name first, and I'll do that."
         const val MOST = 200
-        const val SAID_ALOUD = 3
+        const val SAID_ALOUD = 4
+        const val LONGEST_TOPIC = 6
+        val WEEKDAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE", Locale.US)
+        val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM d", Locale.US)
+        val ABOUT_WHAT = Regex("""^(.+?) (?:is|are|was|were|has|have|had|needs|likes|loves|hates|prefers|wants|owes|runs|sticks|works|lives|ends|starts|goes|expires)\b""", RegexOption.IGNORE_CASE)
         val POLITE = Regex("""^(?:(?:please|can you|could you|would you|okay|ok|and|now|i want you to),? )+""")
         val AFTERTHOUGHT = Regex(""",? (?:please|okay|ok|will you|would you)$""")
         val YES = Regex("""(?:yes|yeah|yep|yup|sure)(?:,? (?:do it|forget it|drop it|go ahead|that's right|drop the old one))?|do it|go ahead|please do|correct|that's right""")
@@ -158,7 +200,6 @@ class MemoryVoice(
         val WHAT_DO_YOU_KNOW = Regex("""what (?:do|all do) you (?:know|remember|have)(?: (?:about|on) me)?|what have i (?:told you|asked you to remember)(?: to remember)?|tell me what you (?:know|remember) about me""")
         val IS = Regex("""(.+?) (?:is now|is|are) (.+)""", RegexOption.IGNORE_CASE)
         val ONLY_ONE = setOf("code", "password", "pin", "combination", "number", "address", "birthday", "anniversary", "appointment", "size", "deadline", "spot", "plate", "passcode", "username")
-        val SECRETS = setOf("code", "password", "pin", "combination", "number", "passcode", "username")
         val SMALL_WORDS = setOf(
             "the", "a", "an", "my", "your", "our", "his", "her", "their", "you", "we", "he", "she", "they", "it", "that", "this", "there", "is", "are", "was", "were", "of", "to", "in", "on", "at",
             "for", "and", "or", "about", "with", "me", "us", "be", "has", "have", "had", "do", "does", "did", "what", "said", "told", "please", "anymore",

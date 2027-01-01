@@ -186,6 +186,8 @@ class ConversationTrackerTest {
         t.onHeard("Operator, set a timer for ten minutes", 0, 1_000)
         t.onOperatorFinished(2_000)
         assertEquals(Turn.Dismissed, t.onHeard(said, 3_000, 3_500))
-        assertEquals(back, t.tookBack, said)
+        assertEquals(false to back, t.tookBack to t.wantedBack, "anyone may have said: $said")
+        assertEquals(Turn.Dismissed, t.onHeard("Operator, $said", 4_000, 4_500))
+        assertEquals(back to false, t.tookBack to t.wantedBack, said)
     }
 }

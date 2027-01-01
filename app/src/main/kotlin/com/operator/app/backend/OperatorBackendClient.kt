@@ -142,6 +142,7 @@ private data class DecideRequest(
     val timeZone: String? = null,
     val replyTo: String? = null,
     val named: Boolean = true,
+    val turn: Long? = null,
 )
 
 /** Milestone 14: what the user thought of something Operator said. */
@@ -217,6 +218,8 @@ interface OperatorBackend {
         /** What Operator had asked, when this may be the answer. */
         replyTo: String? = null,
         named: Boolean = true,
+        /** Counts what was said by name. A gap means something was said that did not come here. */
+        turn: Long? = null,
     ): DecideResponse
 
     /** Whether a photograph would be looked at. Asked before one is taken. */
@@ -394,8 +397,9 @@ class OperatorBackendClient(
         conversation: List<String>,
         replyTo: String?,
         named: Boolean,
+        turn: Long?,
     ): DecideResponse = withTimeoutOrNull(DECIDE_TIMEOUT_MILLIS) { post<DecideResponse>("/decide", "Deciding") {
-        jsonBody(DecideRequest(trigger, transcript, mode, wit, recentComments, muted, sessionId, question, conversation, java.util.TimeZone.getDefault().id, replyTo, named))
+        jsonBody(DecideRequest(trigger, transcript, mode, wit, recentComments, muted, sessionId, question, conversation, java.util.TimeZone.getDefault().id, replyTo, named, turn))
     } } ?: throw BackendException("That took too long to answer.")
 
     override suspend fun sendFeedback(

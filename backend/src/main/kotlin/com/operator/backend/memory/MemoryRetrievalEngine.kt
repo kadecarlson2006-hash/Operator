@@ -122,7 +122,9 @@ class MemoryRetrievalEngine(
                 }
             }
 
+        // Nobody asked, so a code or a password is not handed to whatever the room was talking about.
         val ranked = candidates.values
+            .filterNot { trigger == RetrievalTrigger.AMBIENT && MemoryScopePolicy.mayBeSecret(it.memory.content) }
             .map { it.copy(score = score(it)) }
             .filter { it.score >= MIN_SCORE }
             .sortedByDescending { it.score }

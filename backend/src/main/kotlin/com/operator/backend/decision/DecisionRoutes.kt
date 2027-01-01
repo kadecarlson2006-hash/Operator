@@ -40,6 +40,8 @@ data class DecideRequest(
     val replyTo: String? = null,
     /** Whether Operator's name was used. */
     val named: Boolean = true,
+    /** The phone's count of what was said by name. A gap means it answered something itself. */
+    val turn: Long? = null,
     /** What the user and Operator said to each other lately, older than [transcript] reaches. */
     val conversation: List<String> = emptyList(),
     /** The phone's time zone, such as America/Chicago. */
@@ -137,10 +139,10 @@ fun Route.decisionRoutes(
         // said, with no model call. Spoken requests arrive here, so without this the one way people
         // naturally ask for something to be remembered got a promise from a model that stored nothing.
         if (question != null && trigger == DecisionTrigger.DIRECT_ADDRESS && !body.muted && mode != OperatorMode.OFF) {
-            memory?.answer(question, mode, sourceReference = body.sessionId?.let { "session:$it" }, named = body.named)?.let { done ->
+            memory?.answer(question, mode, sourceReference = body.sessionId?.let { "session:$it" }, named = body.named, turn = body.turn)?.let { done ->
                 return@post call.respond(
                     DecideResponse(
-                        shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = if (done.forgot) "MEMORY_FORGOTTEN" else "MEMORY_COMMAND",
+                        shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = if (done.text == MemoryVoice.NAME_FIRST) "NAME_FIRST" else if (done.forgot) "MEMORY_FORGOTTEN" else "MEMORY_COMMAND",
                         response = done.text, confidence = 1f, relevance = 1f,
                     ),
                 )
@@ -154,6 +156,7 @@ fun Route.decisionRoutes(
             }
         }
 
+        val keptMemory = memory?.takeLeft() == true
         val request = DecisionRequest(
             trigger = trigger,
             recentTranscript = transcript.joinToString("\n"),
@@ -196,7 +199,7 @@ fun Route.decisionRoutes(
                 shouldSpeak = decision.shouldSpeak,
                 category = decision.category.name,
                 reasonCode = decision.reasonCode,
-                response = decision.response,
+                response = decision.response?.let { if (keptMemory && decision.shouldSpeak) "$KEPT $it" else it },
                 notice = if (decision.shouldSpeak && trigger != DecisionTrigger.AMBIENT) spend?.warning() else null,
                 confidence = decision.confidence,
                 urgency = decision.urgency,
@@ -221,4 +224,6 @@ fun Route.decisionRoutes(
 // "speaks readily" - which is not what an unspecified mode should get. This also matches
 // the app's own OPERATOR_DEFAULT_MODE.
 private const val MAX_CONVERSATION_LINES = 8
+/** Said before the next answer, so nobody thinks that what they did not confirm was done. */
+private const val KEPT = "I've kept that memory."
 private val DEFAULT_MODE = OperatorMode.STANDBY

@@ -919,17 +919,21 @@ the model cannot load, everything is sent as before, because a name that does no
   asked for. The model is not shown memories either when the name was not used.
 - **Kept until it reached the user.** Saved in the app's private settings, watched by a coroutine and by an exact
   Android alarm, set again after a restart of the phone or an update. Each one is left as a notification, with its
-  words hidden on the lock screen, and with the glasses on it is also said, in the phone's own voice after a chime.
+  words kept off the lock screen and always with a sound, and with the glasses on it is also said, in the phone's own voice after a chime.
   Without them it is not said to the room. If neither worked it is kept and tried again at the next
-  unmute or start. An alarm rings with the phone's alarm sound for up to as long as Android lets it. Android clears
+  unmute or start. An alarm rings with the phone's alarm sound until it is stopped, or for five
+  minutes, and is refused when notifications are off. Android clears
   alarms when an app is force-stopped, and nothing here can prevent that.
 - **A bare hour** is the next one between seven in the morning and midnight, and a wake-up is in the morning.
 - **The rest of the sentence.** Before changing anything, and before speaking, it waits up to two seconds for
-  whoever is talking to finish. "Never mind" within fifteen seconds takes back what was set.
+  whoever is talking to finish. "Operator, never mind" within fifteen seconds takes back what was set.
 - **Memory by voice** (`MemoryVoice`) asks no model either. "Forget that" deletes only what was stored by the
   sentence before; otherwise it drops the conversation and says that nothing saved changed. Anything
   found by its words is deleted only by "Operator, yes" and nothing longer. What a memory says is never read
   back to ask about it. Forgetting really deletes: that is what the word promises.
+- **When unsure it does nothing and says so** (added after review round 11). Words that came without the name are
+  read back. The phone numbers what was said by name, so that the computer knows when "that" is no longer what
+  it stored. Asked what it knows, it gives subjects and not contents, and a possible secret is never used unasked.
 - **A newer value does not replace the old.** Both are kept, and where there is one of the thing (a code, a
   birthday) it offers to set the old one aside, which can be undone on the memory screen.
 - **The conversation**: the last four exchanges with Operator, up to ten minutes, in memory on the phone.

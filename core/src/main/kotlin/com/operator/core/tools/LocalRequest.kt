@@ -60,14 +60,14 @@ object LocalRequests {
     private val HOUR = """\d{1,2}|$ONES|ten|eleven|twelve"""
     private val TIME = """(?:(?<word>noon|midnight)|(?<hour>$HOUR)(?:[: ](?<minute>[0-5]\d|oh (?:$ONES)|(?:twenty|thirty|forty|fifty)(?:[ -](?:$ONES))?|ten|\w+teen))?(?: ?o'?clock)?(?: ?(?<half>[ap])\.?m\b\.?)?)"""
     private const val PART_OF_DAY = "morning|afternoon|evening|night"
-    private val AT = """(?:(?<day>today|tomorrow|tonight)(?: (?<part>$PART_OF_DAY))? )?(?:at|ALARM) $TIME(?: (?:(?<later>today|tomorrow|tonight)|in the|this))?(?: (?<laterpart>$PART_OF_DAY))?(?=$|,| to\b| that\b| about\b)"""
+    private val AT = """(?:(?:(?<day>today|tomorrow|tonight)(?: (?<part>$PART_OF_DAY))?|this (?<thispart>$PART_OF_DAY)) )?(?:at|ALARM) $TIME(?: (?:(?<later>today|tomorrow|tonight)|in the|(?<of>this)))?(?: (?<laterpart>$PART_OF_DAY))?(?=$|,| to\b| that\b| about\b)"""
 
     private val IN = Regex("""\bin (?:about )?(?<length>$LENGTH)\b|\b(?<from>$LENGTH) from now\b""")
     private val AT_TIME = Regex("""\b""" + AT.replace("|ALARM", ""))
     private val ALARM_TIME = Regex("""\b""" + AT.replace("ALARM", "for"))
     private val ONE_PART = Regex("""\b$PART\b""")
     private val JUST_LENGTH = Regex("(?:for )?($LENGTH)")
-    private val OTHER_DAY = Regex("""\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\bnext (?:week|month|year)\b""")
+    private val OTHER_DAY = Regex("""\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\bnext (?:week|month|year)\b|\bin (?:about )?(?:an?|a few|a couple(?: of)?|\d+|ten|eleven|twelve|$ONES) (?:week|month|year)s?\b""")
 
     private val POLITE = Regex("""^(?:(?:please|can you|could you|would you|will you|okay|ok|and|now|so|well|hey|i want you to|i need you to),? )+""")
     private const val WHAT_FOR = "(?: (?:for|to) .+)?"
@@ -98,6 +98,7 @@ object LocalRequests {
     private val YEAR_NOW = Regex("""what year is (?:it|this)""")
     private val QUIET = Regex("""(?:be quiet|stay quiet|keep quiet|quiet|don't talk|don't say anything|stop talking|hush|shush|no comments?)(?: please)? for (?:the next )?(?<length>$LENGTH|an hour)""")
 
+    private val SAYS_WHEN = setOf("is", "are", "starts", "begins", "leaves", "ends", "opens", "closes")
     const val WAKE_UP = "wake up"
     private val WORDS = Regex("""[\w']+""")
     private val LITTLE = setOf("the", "a", "an", "my", "to", "for", "about", "of", "and", "at", "other")
@@ -106,7 +107,7 @@ object LocalRequests {
     private const val LONGEST_MILLIS = 7 * 86_400_000L
 
     /** Said to be remembered or forgotten, which the backend does. */
-    private val MEMORY = Regex("""(?:remember|forget|make a note|note that|store th|keep in mind|don't let me forget)\b.*""")
+    private val MEMORY = Regex("""(?:remember|forget|make a note|note that|store th|keep (?:that |this )?in mind|don't forget that|don't let me forget)\b.*""")
 
     /** Whether doing this changes something, and so is worth a moment's wait for the rest of the sentence. */
     fun changes(said: String, now: ZonedDateTime): Boolean =
@@ -146,7 +147,7 @@ object LocalRequests {
             if (OTHER_DAY.containsMatchIn(q) && !IN.containsMatchIn(q)) return LocalRequest.TooFar
             val wake = q.startsWith("wake")
             val text = if (wake) WAKE_UP else null
-            return whenIn(q, now, ALARM_TIME, wake)?.first?.let { LocalRequest.Remind(it, text, alarm = true) }
+            return whenIn(q, now, ALARM_TIME, wake, alarm = true)?.first?.let { LocalRequest.Remind(it, text, alarm = true) }
                 ?: LocalRequest.NeedsTime(text, HAS_DAY.find(q)?.value, alarm = true)
         }
         val reminder = REMIND.matchEntire(q) ?: return null
@@ -172,7 +173,10 @@ object LocalRequests {
         }
         val (at, where) = found
         if (at - now.toInstant().toEpochMilli() > LONGEST_MILLIS) return LocalRequest.TooFar
-        return LocalRequest.Remind(at, about(original.removeRange(where)))
+        val what = about(original.removeRange(where))
+        // "That the meeting is in ten minutes" says when the meeting is, not when to say so.
+        if (rest.startsWith(" that ") && what?.substringAfterLast(' ') in SAYS_WHEN) return LocalRequest.NeedsTime(about(original))
+        return LocalRequest.Remind(at, what)
     }
 
     private fun timer(millis: Long, now: ZonedDateTime): LocalRequest =
@@ -192,24 +196,24 @@ object LocalRequests {
     private fun plainReply(said: String) = said.lowercase().replace('’', '\'').trim { !it.isLetterOrDigit() }.removeSuffix(" please").trimEnd(',')
 
     /** A time said on its own, in answer to "When?". [day] is the one already said. */
-    fun time(said: String, now: ZonedDateTime, day: String? = null, wake: Boolean = false): Long? {
+    fun time(said: String, now: ZonedDateTime, day: String? = null, wake: Boolean = false, alarm: Boolean = wake): Long? {
         val q = plainReply(said).let { if (day == null || HAS_DAY.containsMatchIn(it)) it else "$day at ${it.removePrefix("at ")}" }
         JUST_LENGTH.matchEntire(q)?.let { m -> return length(m.groupValues[1])?.let { now.toInstant().toEpochMilli() + it } }
-        return whenIn(q, now, AT_TIME, wake)?.first ?: whenIn("at $q", now, AT_TIME, wake)?.first
+        return whenIn(q, now, AT_TIME, wake, alarm)?.first ?: whenIn("at $q", now, AT_TIME, wake, alarm)?.first
     }
 
-    private fun whenIn(q: String, now: ZonedDateTime, atTime: Regex, wake: Boolean = false): Pair<Long, IntRange>? {
+    private fun whenIn(q: String, now: ZonedDateTime, atTime: Regex, wake: Boolean = false, alarm: Boolean = wake): Pair<Long, IntRange>? {
         IN.find(q)?.let { m ->
             val millis = length((m.groups["length"] ?: m.groups["from"])!!.value) ?: return null
             return now.toInstant().toEpochMilli() + millis to m.range
         }
         val m = atTime.find(q) ?: return null
-        return clock(m, now, wake)?.let { it.toInstant().toEpochMilli() to m.range }
+        return clock(m, now, wake, alarm)?.let { it.toInstant().toEpochMilli() to m.range }
     }
 
-    private fun clock(m: MatchResult, now: ZonedDateTime, wake: Boolean): ZonedDateTime? {
-        val day = (m.groups["day"] ?: m.groups["later"])?.value
-        val part = (m.groups["part"] ?: m.groups["laterpart"])?.value
+    private fun clock(m: MatchResult, now: ZonedDateTime, wake: Boolean, alarm: Boolean): ZonedDateTime? {
+        val day = (m.groups["day"] ?: m.groups["later"])?.value ?: "today".takeIf { m.groups["thispart"] != null || m.groups["of"] != null }
+        val part = (m.groups["part"] ?: m.groups["laterpart"] ?: m.groups["thispart"])?.value
         val first = now.toLocalDate().plusDays(if (day == "tomorrow") 1 else 0)
         val word = m.groups["word"]?.value
         val hour = if (word != null) 12 else number(m.groups["hour"]!!.value) ?: return null
@@ -222,15 +226,16 @@ object LocalRequests {
             part == "morning" -> false
             part != null || day == "tonight" -> hour != 12 || part == "afternoon"
             wake && hour in EARLIEST_ALARM..11 -> false
+            alarm && day == "tomorrow" && hour in EARLIEST_ALARM..11 -> false
             day == "tomorrow" -> hour !in 7..11
             else -> null
         }
         val hours = if (hour > 12 || hour == 0) listOf(hour) else if (afternoon == null) listOf(hour % 12, hour % 12 + 12) else listOf(hour % 12 + if (afternoon) 12 else 0)
         // Without a day it is the next time a clock reads that. Midnight tonight is tomorrow's.
-        val days = if (day == null || word == "midnight" || day == "tonight" && hours == listOf(0)) listOf(0L, 1L) else listOf(0L)
+        val days = if (day == "tomorrow" && part == "night" && hours == listOf(0)) listOf(1L) else if (day == null || word == "midnight" || day == "tonight" && hours == listOf(0)) listOf(0L, 1L) else listOf(0L)
         return days.flatMap { d -> hours.map { h -> first.plusDays(d).atTime(LocalTime.of(h, minute)).atZone(now.zone) } }
             // At four in the afternoon "at three" is not the middle of the night, unless that was said.
-            .firstOrNull { it.isAfter(now) && (afternoon != null || hour > 12 || hour == 0 || it.hour >= WAKING) }
+            .firstOrNull { it.isAfter(now) && (afternoon != null || hour > 12 || hour == 0 || it.hour >= if (alarm) EARLIEST_ALARM else WAKING) }
     }
 
     private fun length(text: String): Long? {
@@ -257,12 +262,12 @@ object LocalRequests {
     fun sayTime(at: ZonedDateTime): String = at.format(CLOCK)
     fun sayDate(at: ZonedDateTime): String = at.format(DATE)
 
-    /** "1 hour and 30 minutes". Seconds only when there is nothing longer to say. */
-    fun sayLength(millis: Long): String {
+    /** "1 hour and 30 minutes". Seconds only when there is nothing longer to say, or all of it has to be [exact]. */
+    fun sayLength(millis: Long, exact: Boolean = false): String {
         val seconds = (millis + 500) / 1_000
         fun of(n: Long, unit: String) = if (n == 0L) null else "$n $unit${if (n == 1L) "" else "s"}"
         if (seconds < 60) return of(maxOf(seconds, 1), "second")!!
-        if (seconds < 300 && seconds % 60 != 0L) return listOfNotNull(of(seconds / 60, "minute"), of(seconds % 60, "second")).joinToString(" and ")
+        if (seconds < (if (exact) 3_600 else 300) && seconds % 60 != 0L) return listOfNotNull(of(seconds / 60, "minute"), of(seconds % 60, "second")).joinToString(" and ")
         val minutes = (seconds + 30) / 60
         return listOfNotNull(of(minutes / 1_440, "day"), of(minutes / 60 % 24, "hour"), of(minutes % 60, "minute")).joinToString(" and ")
     }

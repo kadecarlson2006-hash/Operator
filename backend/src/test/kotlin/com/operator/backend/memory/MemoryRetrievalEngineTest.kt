@@ -37,6 +37,15 @@ class MemoryRetrievalEngineTest {
     }
 
     @Test
+    fun `a code is for who asks for it, and not for a room that mentions it`() = runTest {
+        val store = InMemoryMemoryStore()
+        listOf("The garage code is 4417", "The garage door sticks when it rains").forEach { store.create(DEFAULT_USER_ID, NewMemory(MemoryType.LONG_TERM_MEMORY, it, importance = 0.8f)) }
+        suspend fun found(trigger: RetrievalTrigger) = MemoryRetrievalEngine(store, NoEmbeddingProvider).retrieve("I wonder what the garage code is", trigger = trigger).memories.map { it.memory.content }.toSet()
+        assertEquals(setOf("The garage door sticks when it rains"), found(RetrievalTrigger.AMBIENT))
+        assertTrue("The garage code is 4417" in found(RetrievalTrigger.DIRECT_REQUEST))
+    }
+
+    @Test
     fun `works without embeddings, falling back to lexical and structured matching`() = runTest {
         val (store, _) = seeded()
         val engine = MemoryRetrievalEngine(store, NoEmbeddingProvider)

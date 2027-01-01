@@ -37,13 +37,16 @@ class LocalRequestTest {
         "wake me up tomorrow at 6" to "15H50M wake up", "wake me at 6" to "15H50M wake up", "remind me at 12 to eat" to "21H50M eat", "wake me up at 7 am" to "16H50M wake up",
         "remind me to buy food for two people" to "NeedsTime(text=buy food for two people, day=null, alarm=false)", "remind me to look at two houses" to "NeedsTime(text=look at two houses, day=null, alarm=false)",
         "remind me tomorrow to call Sam" to "NeedsTime(text=call Sam, day=tomorrow, alarm=false)", "remember to call Dana" to "NeedsTime(text=call Dana, day=null, alarm=false)",
+        "set an alarm for tomorrow at 6" to "15H50M", "set an alarm for 6" to "3H50M", "remind me tomorrow night at 12 to lock up" to "33H50M lock up", "remind me this afternoon at 4 to go" to "1H50M go",
+        "remind me that the meeting is in 10 minutes" to "NeedsTime(text=the meeting is in 10 minutes, day=null, alarm=false)", "remind me that Dana is here in 10 minutes" to "10M Dana is here",
         "remind me to buy milk for tomorrow" to "NeedsTime(text=buy milk for tomorrow, day=null, alarm=false)", "don't let me forget to lock up at 9 pm" to "6H50M lock up",
     ).forEach { (said, want) -> assertEquals(want, told(said), said) }
 
     @Test
     fun `a day it cannot do is never turned into today`() {
-        listOf("remind me on Friday at three to call", "remind me next week to call Dana", "remind me in 12 days to pay", "set an alarm for Monday at 6").forEach { assertEquals(LocalRequest.TooFar, parse(it), it) }
+        listOf("remind me on Friday at three to call", "remind me next week to call Dana", "remind me in 12 days to pay", "remind me in a week to pay rent", "remind me to pay rent in two weeks", "set an alarm for Monday at 6").forEach { assertEquals(LocalRequest.TooFar, parse(it), it) }
         assertEquals(LocalRequest.Passed("call"), parse("remind me today at 9 am to call"), "already past")
+        listOf("remind me this afternoon at 2 to go", "remind me at 2 this afternoon to go").forEach { assertEquals(LocalRequest.Passed("go"), parse(it, now.withHour(16)), it) }
     }
 
     @Test

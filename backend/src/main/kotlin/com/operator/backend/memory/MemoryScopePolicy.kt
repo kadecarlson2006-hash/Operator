@@ -24,6 +24,15 @@ object MemoryScopePolicy {
         return base
     }
 
+    private val SECRET_WORDS = Regex("""\d|\b(?:password|passcode|pin|combination|code|secret|diagnos\w+|pregnan\w+)\b""", RegexOption.IGNORE_CASE)
+    private val ONE_WORD_VALUE = Regex("""^.+ (?:is|are) \S+$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Whether a memory may be a code, a password or the like. Those are for when they are asked for, and
+     * are kept out of anything Operator says unasked, whatever their scope. It errs towards yes.
+     */
+    fun mayBeSecret(content: String): Boolean = content.trim().trimEnd('.').let { SECRET_WORDS.containsMatchIn(it) || ONE_WORD_VALUE.matches(it) }
+
     /** True when a memory may be written with this scope in this mode. Writing is stricter than reading. */
     fun mayWrite(mode: OperatorMode, scope: PrivacyScope): Boolean = when {
         mode == OperatorMode.OFF -> false

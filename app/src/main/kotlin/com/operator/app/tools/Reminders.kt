@@ -39,7 +39,8 @@ class Reminders(
             parts.getOrNull(0)?.toLongOrNull()?.takeIf { parts.size == 3 }?.let { at -> Reminder(at, parts[2], Kind.entries.firstOrNull { it.name.equals(parts[1], ignoreCase = true) } ?: Kind.REMINDER) }
         }
         waiting.forEach { prepare(it.line) }
-        if (waiting.isNotEmpty()) check()
+        // What is overdue waits for check(): while this is being made, there may be nothing yet to say it with.
+        if (waiting.isNotEmpty()) arm()
     }
 
     fun all(): List<Reminder> = waiting.sortedBy { it.atMillis }

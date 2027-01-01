@@ -128,6 +128,56 @@ class LocalToolsTest {
     }
 
     @Test
+    fun `somebody else's words do not become the reminder, nor end the wait for the user's`() = runTest {
+        val r = reminders(); val t = tools(r)
+        t.answer("remind me in an hour")
+        assertEquals("I heard: pass the salt. Is that right?", t.answer("pass the salt", named = false))
+        assertEquals("It's 2:10 PM.", t.answer("what time is it", named = false))
+        assertEquals("You asked me to remind you now.", r.all().single().line)
+        assertEquals("Then what about?", t.answer("no", named = false))
+        assertEquals("I heard: call Dana. Is that right?", t.answer("call Dana", named = false))
+        assertEquals("I'll remind you in 1 hour: call Dana.", t.answer("yes", named = false))
+        t.answer("remind me in an hour"); t.answer("what time is it", named = false)
+        assertEquals("I'll remind you in 1 hour: eat.", t.answer("eat"))
+        r.clear()
+    }
+
+    @Test
+    fun `forget that is about what was just set`() = runTest {
+        val r = reminders(); val t = tools(r)
+        t.answer("remind me in an hour to eat"); t.answer("what's up over there", named = false)
+        assertEquals("Cancelled: eat, in 1 hour.", t.answer("Forget that."))
+        assertNull("not the phone's to forget", t.answer("forget that"))
+        t.answer("remind me in an hour to eat"); t.answer("what's the weather")
+        assertNull(t.answer("forget that"))
+        assertEquals(1, r.all().size)
+        r.clear()
+    }
+
+    @Test
+    fun `never mind from nobody in particular changes nothing, and is answered once`() = runTest {
+        val r = reminders(); val t = tools(r)
+        assertTrue(!t.stillSet())
+        t.answer("remind me in an hour to eat")
+        assertTrue(t.stillSet() && !t.stillSet())
+        assertTrue(t.undo())
+    }
+
+    @Test
+    fun `an alarm is not promised when it could not ring, and can be told to stop`() = runTest {
+        val r = reminders()
+        var ringing = true
+        val silent = LocalTools(r, clock = { start + currentTime }, canRing = { false })
+        assertTrue("can't ring" in silent.answer("set an alarm for 6")!!)
+        assertEquals(0, r.all().size)
+        val t = LocalTools(r, clock = { start + currentTime }, stopRinging = { ringing.also { ringing = false } })
+        assertEquals("Stopped.", t.answer("stop the alarm"))
+        assertEquals("No alarm is set.", t.answer("stop the alarm"))
+        assertEquals("5 minutes and 30 seconds, starting now.", t.answer("set a timer for five minutes and thirty seconds"))
+        r.clear()
+    }
+
+    @Test
     fun `never mind takes it back, for a moment`() = runTest {
         val r = reminders(); val t = tools(r)
         t.answer("set a timer for ten minutes")

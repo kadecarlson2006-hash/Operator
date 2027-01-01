@@ -17,6 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class ReminderAlarm : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val container = (context.applicationContext as OperatorApplication).container
+        if (intent.action == STOP) { container.stopRinging(); return }
         val saying = container.reminders.check() ?: return
         // Without this Android may end the process in the middle of the sentence. It allows about ten seconds.
         val pending = goAsync()
@@ -27,6 +28,12 @@ class ReminderAlarm : BroadcastReceiver() {
     }
 
     companion object {
+        private const val STOP = "com.operator.app.STOP_ALARM"
+
+        /** What the STOP button on a ringing alarm does. */
+        fun stop(context: Context): PendingIntent =
+            PendingIntent.getBroadcast(context, 1, Intent(context, ReminderAlarm::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
+
         private const val MOST_MILLIS = 9_000L
 
         fun set(context: Context, atMillis: Long?) {

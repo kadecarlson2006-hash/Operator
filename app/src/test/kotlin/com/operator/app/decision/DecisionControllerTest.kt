@@ -50,7 +50,7 @@ class DecisionControllerTest {
             wit: String?,
             recentComments: List<String>,
             muted: Boolean,
-            sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean
+            sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean, turn: Long?
         ): DecideResponse {
             calls++
             lastTrigger = trigger
@@ -255,7 +255,7 @@ class DecisionControllerTest {
             throw UnsupportedOperationException()
         override suspend fun decide(
             trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>,
-            muted: Boolean, sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean
+            muted: Boolean, sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean, turn: Long?
         ): DecideResponse {
             asked += question
             delay(delayMillis)
@@ -445,7 +445,7 @@ class DecisionControllerTest {
         var reason = "ANSWERED"
         val sent = mutableListOf<List<String>>()
         val backend = object : OperatorBackend by SlowBackend(reply = { speaks }) {
-            override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean): DecideResponse {
+            override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean, turn: Long?): DecideResponse {
                 sent += conversation
                 return speaks.copy(response = "Yes.", reasonCode = reason)
             }
@@ -494,7 +494,7 @@ class DecisionControllerTest {
         var asked = 0
         val said = mutableListOf<String>()
         val backend = object : OperatorBackend by SlowBackend(reply = { speaks }) {
-            override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean): DecideResponse {
+            override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean, turn: Long?): DecideResponse {
                 replies += replyTo
                 return speaks.copy(response = "Which town do you mean?", reasonCode = "WHICH_TOWN", expectsReply = true)
             }
@@ -527,6 +527,19 @@ class DecisionControllerTest {
         works = false
         c.ask("what time is it"); advanceUntilIdle()
         assertEquals(1, paid.size)
+    }
+
+    @Test
+    fun `say my name first is said once, by the phone`() = runTest {
+        var now = 0L
+        val paid = mutableListOf<String>(); val own = mutableListOf<String>()
+        val c = DecisionController(answering(), RollingTranscript(), this, speak = { paid += it; true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },
+            onPhone = { _, _, _ -> com.operator.app.tools.LocalTools.NAME_FIRST }, sayOnPhone = { own += it; true }, audible = { false }, clock = { now })
+        suspend fun heard() { c.ask(com.operator.core.conversation.Turn.Question("set a timer", unnamed = true)); advanceUntilIdle() }
+        heard(); heard(); heard()
+        assertEquals(1 to 0, own.size to paid.size)
+        now = 61_000; heard()
+        assertEquals(2, own.size)
     }
 
     @Test

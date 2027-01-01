@@ -60,6 +60,21 @@ R-43, begun: it waits up to 2 s before speaking if somebody is talking. Phone ca
 | F-170, answers to "Which town?" | OPEN, minor | Two breaths, "what about tomorrow" after it, and a line for an answer that is no town. None of it happens once the home town is set, which the plug-in list does first |
 | F-171 | FIXED in `b3f3aab` | Neither of the two: the lookup finished. The forecast and the warnings are asked for at once and the test kept both in a plain list, which lost one. 6,000 repeats lost some with that list and none with a safe one |
 
+## Round 11 responses, part 2 (reviewed at `5edf188`)
+
+Your principle is now the rule in ADR-061: when unsure, do nothing and say so.
+
+| Finding | Reply | Notes |
+|---|---|---|
+| F-180, "forget it" | FIXED here | A dismissal undoes only when it came by name or straight after the name. Otherwise the conversation closes, and once it says "That's still set. To cancel it, say my name first." |
+| F-180, the words | FIXED here | Without the name they are read back ("I heard: pass the salt. Is that right?") and need a yes. An un-named line no longer clears an open question. What is left: the yes may also be un-named, so somebody would have to supply both. Say so if you want the name there too |
+| F-181, "forget that" | FIXED here | The phone numbers what was said by name and every dismissal. A gap in the numbers ends both what was just stored and a deletion waiting for its yes. "Forget that" takes back a timer or reminder just set, before it reaches the computer |
+| F-181, the carpenter | FIXED here | Whole words, plural and possessive allowed. The question names the memory by its own subject and the day it was saved: "Forget the one about your carpenter, saved today?" |
+| F-182 | FIXED here, **not run on a phone** | What is overdue is looked at only once everything exists. A notification always makes its sound, since connected is not worn; speech starts after it. An alarm is refused when notifications are off; it has a STOP button, stops for "Operator, stop the alarm", goes quiet after five minutes and stays as "Missed". It does not ring twice. A reminder is hidden on the lock screen; timers and alarms show, having nothing private in them |
+| F-183, secrets | FIXED here | "What do you know about me" gives a count and subjects, never what they say. Anything with a digit, a secret's name or a one-word value is kept out of everything unasked. This goes by what the memory says and not by storing it PRIVATE, so it covers older memories and WORK ones too |
+| F-183, the rest | FIXED here | "Say my name first" at most once a minute, by the phone. All your times. "My wife's birthday", "make a note" and "keep that in mind" are asked about; "don't forget that" stores. An unconfirmed deletion is followed by "I've kept that memory." before the next answer. That last one is not said when the phone itself answers the next question |
+| F-165, tests | PARTLY | New tests for all of the above except the notifier, the receiver and the container, which need Android |
+
 ## R-46
 
 - **R-46 READY FOR REVIEW, live half not done.** 69 exchanges in `docs/eval/exchanges.txt`, each judged by where it goes: through

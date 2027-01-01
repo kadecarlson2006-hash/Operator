@@ -67,6 +67,7 @@ import com.operator.core.model.SubsystemStatus
 import com.operator.core.remote.RemoteAction
 import com.operator.core.state.OperatorStateManager
 import com.operator.core.transcription.RollingTranscript
+import com.operator.core.tools.LocalRequest
 import com.operator.core.transcription.Speaker
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -255,22 +256,33 @@ class OperatorContainer(app: Application) {
     )
 
     private val reminderNotifier = ReminderNotifier(app)
+    private val alreadyShown = mutableSetOf<Reminder>()
+
+    fun stopRinging(): Boolean = reminderNotifier.stopRinging()
+
+    private suspend fun announce(reminder: Reminder): Boolean = tell(reminder).also { if (it) alreadyShown -= reminder }
 
     /** Shown always and said where only the wearer hears it. True when it reached them in either way. */
-    private suspend fun announce(reminder: Reminder): Boolean {
+    private suspend fun tell(reminder: Reminder): Boolean {
         val line = reminder.line
         val worn = audioSelection().output?.usesCommunicationLink == true
-        val shown = reminderNotifier.show(reminder, aloud = worn && !silenced())
-        // Shown now, and said when the call is over.
-        if (calls.active.value) return false
+        // One kept to be said later does not sound, or ring, a second time.
+        val before = reminder in alreadyShown
+        val shown = before || reminderNotifier.show(reminder)
+        if (shown) alreadyShown += reminder
+        val rang = shown && reminder.kind == LocalRequest.Kind.ALARM
+        if (rang && !before) appScope.launch { delay(ReminderNotifier.RING_MILLIS); reminderNotifier.settle(reminder) }
+        // Shown now, and said when the call is over. An alarm that rang has done what it is for.
+        if (calls.active.value) return rang
         if (stateManager.current.muted) {
             // Not a word while muted, but a timer that says nothing at all is a broken one. It is said at unmute.
             cues.attention()
-            return false
+            return rang
         }
         // A room has no business hearing it from the phone's own speaker.
         if (!worn) return shown
         speechFree()
+        if (shown && !before) delay(NOTIFICATION_SOUND_MILLIS)
         // The app may have been started for this, and the words are then still being recorded.
         withTimeoutOrNull(RECORDING_WAIT_MILLIS) { while (phoneVoice.line(line) == null) delay(100) }
         return cues.announce(line) || shown
@@ -284,7 +296,7 @@ class OperatorContainer(app: Application) {
         if (phoneVoice.line(text) == null) return false
         conversation.onAnswering()
         firstWord(ResponseTimes.Kind.PHONE)
-        return cues.sayNow(text).also { phoneVoice.drop(text); if (it) conversation.onOperatorFinished(System.currentTimeMillis()) }
+        return cues.sayNow(text).also { phoneVoice.drop(text); if (it && text != LocalTools.NAME_FIRST) conversation.onOperatorFinished(System.currentTimeMillis()) }
     }
 
     /** Until whoever is talking stops, and what they said has come back as words. */
@@ -299,6 +311,8 @@ class OperatorContainer(app: Application) {
         quietFor = { ambient.hushFor(it) },
         calendar = PhoneCalendar(app, { calendarPermission.granted }),
         onCalendarWanted = { calendarPermission.want() },
+        canRing = reminderNotifier::canRing,
+        stopRinging = ::stopRinging,
     )
 
     private val responseTimes = ResponseTimes()
@@ -351,6 +365,7 @@ class OperatorContainer(app: Application) {
                     decision.cancelQuestion()
                     responseTimes.dropped()
                     if (conversation.tookBack && localTools.undo()) cues.undone()
+                    else if (conversation.wantedBack && localTools.stillSet()) appScope.launch { sayOnPhone(LocalTools.STILL_SET) }
                 }
                 Turn.Ambient -> Unit
             }
@@ -507,6 +522,8 @@ class OperatorContainer(app: Application) {
         audioRouteMonitor.routes
             .onEach { loopback.onRoutesChanged(it.inputs, it.outputs) }
             .launchIn(appScope)
+        // Whatever came due while the app was not running, now that there is something to say it with.
+        reminders.check()
     }
 
     private companion object {
@@ -515,6 +532,8 @@ class OperatorContainer(app: Application) {
         const val CONFIRMATION_WAIT_MILLIS = 1_500L
         const val TALKER_WAIT_MILLIS = 2_000L
         const val RECORDING_WAIT_MILLIS = 3_000L
+        /** About how long the phone's own notification sound lasts. */
+        const val NOTIFICATION_SOUND_MILLIS = 1_500L
         const val ROUTE_SETTLE_MILLIS = 700L
     }
 }

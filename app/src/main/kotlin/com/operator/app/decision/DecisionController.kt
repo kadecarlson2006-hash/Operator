@@ -5,6 +5,7 @@ import com.operator.app.audio.Cues
 import com.operator.app.audio.SilentCues
 import com.operator.app.backend.DecideResponse
 import com.operator.app.backend.OperatorBackend
+import com.operator.app.tools.LocalTools
 import com.operator.core.model.OperatorMode
 import com.operator.core.model.WitLevel
 import com.operator.core.decision.DecisionTrigger
@@ -96,6 +97,7 @@ class DecisionController(
     private val look: suspend (question: String, mode: OperatorMode, muted: Boolean, continues: Boolean) -> DecideResponse? = { _, _, _, _ -> null },
     /** The question is no longer wanted, so neither is a picture being taken for it. */
     private val onDropped: () -> Unit = {},
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val _state = MutableStateFlow(DecisionState())
     val state: StateFlow<DecisionState> = _state.asStateFlow()
@@ -106,7 +108,15 @@ class DecisionController(
     /** Asked while another question was being answered. One, the newest: older ones have gone stale. */
     private var pending: Asked? = null
 
-    private class Asked(val question: String, val mayLook: Boolean, val continues: Boolean, val named: Boolean, val replyTo: String?)
+    private class Asked(val question: String, val mayLook: Boolean, val continues: Boolean, val named: Boolean, val replyTo: String?, val turn: Long)
+
+    /**
+     * Counts what was said to Operator by name, and what ended a conversation. The computer does not
+     * hear about what the phone answers, and by a gap it knows that "yes" and "forget that" may be
+     * about something else.
+     */
+    private var turn = 0L
+    private var nudgedAt = Long.MIN_VALUE / 2
 
     /** The reason code of the last thing Operator said that wants an answer. */
     private var wantsAnswer: String? = null
@@ -126,7 +136,7 @@ class DecisionController(
      * Operator's name: without it nothing said, by anyone, can reach the camera.
      */
     fun ask(question: String, replaces: Boolean = false, mayLook: Boolean = false, named: Boolean = true, reply: Boolean = false): Boolean {
-        val asked = Asked(question, mayLook, replaces, named, wantsAnswer.takeIf { reply })
+        val asked = Asked(question, mayLook, replaces, named, wantsAnswer.takeIf { reply }, if (named) ++turn else turn)
         wantsAnswer = null
         if (job?.isActive == true) {
             // What it completes is the newest question, which may be the one still waiting.
@@ -144,6 +154,7 @@ class DecisionController(
 
     /** "Never mind." Drops the question in flight and anything queued behind it. */
     fun cancelQuestion() {
+        turn++
         pending = null
         if (answeringQuestion) job?.cancel()
         onDropped()
@@ -177,7 +188,7 @@ class DecisionController(
             try {
                 // What is being said now may be the rest of it, and then this is cancelled and asked again whole.
                 if (question != null && changes(question)) awaitQuiet()
-                val decision = asked?.let { onPhone(it.question, it.continues, it.named)?.let(::done) ?: notMeant(it) } ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window) } ?: withTimeoutOrNull(ANSWER_MILLIS) { backend.decide(
+                val decision = (asked?.let { onPhone(it.question, it.continues, it.named)?.let(::done) ?: notMeant(it) } ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window) } ?: withTimeoutOrNull(ANSWER_MILLIS) { backend.decide(
                     trigger = trigger,
                     transcript = window.map { "${it.speaker.label}: ${it.text}" },
                     mode = mode.name,
@@ -191,7 +202,8 @@ class DecisionController(
                     conversation = if (wanted) transcript.conversation() else emptyList(),
                     replyTo = asked?.replyTo,
                     named = asked?.named ?: true,
-                ) } ?: DecideResponse(reasonCode = TOO_SLOW).also { if (wanted && question == null) cues.failed() }
+                    turn = asked?.turn,
+                ) } ?: DecideResponse(reasonCode = TOO_SLOW).also { if (wanted && question == null) cues.failed() }).let(::nudge)
                 if (question != null) awaitSpeechFree()
                 // Nobody is talked over.
                 if (decision.shouldSpeak || question != null) awaitQuiet()
@@ -214,6 +226,15 @@ class DecisionController(
         job = started
         started.start()
         return true
+    }
+
+    /** "Say my name first" is said once. The room saying more of the same is not told again each time. */
+    private fun nudge(decision: DecideResponse): DecideResponse {
+        if (decision.response != LocalTools.NAME_FIRST) return decision
+        val now = clock()
+        if (now - nudgedAt < NUDGE_MILLIS) return DecideResponse(reasonCode = NOT_A_REPLY)
+        nudgedAt = now
+        return decision.copy(reasonCode = ON_PHONE)
     }
 
     private fun done(said: String) =
@@ -337,6 +358,7 @@ class DecisionController(
     }
 
     private companion object {
+        private const val NUDGE_MILLIS = 60_000L
         const val ON_PHONE = "ON_PHONE"
         const val TOO_SLOW = "TOO_SLOW"
         /** A little more than the backend allows itself, which has better words for it. */
