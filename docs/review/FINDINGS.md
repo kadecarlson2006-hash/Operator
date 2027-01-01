@@ -1,10 +1,20 @@
 # Review findings
 
-Reviewed up to: 1e1285b (f40677f, 27058dc, 3603121 and 40bd02c are being checked)
+Reviewed up to: 27058dc (3603121, 44a2ef9, c3b30a5 and 57ce2de are being checked)
 Verdict: CHANGES NEEDED
 Round: 19
 
 Open: 2 BLOCKER, 38 MAJOR, 13 MINOR. Verified: 84. Plus the build requirements in Part 2.
+
+## Round 19, part 2 (f40677f, 27058dc): speech, calendar, logs, screens
+
+- No blocker. Nothing said, no key and no calendar title reached a log or left the phone in
+  what was run; the new 256 KB limit does not touch transcription or looking.
+- Each area is narrower: the listed prices are right, the calendar's privacy is tested on all
+  four answer kinds, 15 of 18 log breakages are caught, the screens say what a tap does.
+- New: "Operator, cancel that please" now gets the falling tone and cancels nothing; after a
+  name only the phone heard, short requests without a question word get only a tone.
+- `docs/PLUG_IN_DAY.md` is good. Eight rows to add are in section Y.
 
 ## Round 19, part 1 (8d54bcf, 1e1285b)
 
@@ -2539,6 +2549,7 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-211 [MAJOR] Words for the ear (R-44): ranges of money and temperature are garbled, and "go on" is ignored
 - Status: OPEN
+- Round 19 (27058dc): the listed strings are right now ("5 to 10 million dollars", "5 to 10 percent", "5 dollars per month", "20 dollars, 5 left", "5 euros and 50 cents"); the earlier input files show only improvements. Left (run): **"Operator, cancel that please"**, "Operator, okay, cancel that", "Operator, please cancel", "Operator, never mind, thanks" are now dismissals: the falling tone plays and the reminder stays set, because the politeness words are stripped for "is it a dismissal" and not for "does it take something back" (c3b30a5 may have changed this; being checked). "No, more." is now a dismissal (the comma is removed). A spaced dash before a percentage joins unrelated numbers: "High 45, low 15 - 60% chance of snow." is "low 15 to 60 percent chance". Still wrong: "$3.19-10 cents less", "It is 5° - 3 degrees colder", "$5-7pm", "$20-30 minutes". Un-named "That's enough, tell him to stop." is now sent as a question.
 - Round 15 (4ede81d): thirteen outputs changed, all for the better; spaced dashes are ranges only between two prices or two temperatures. Still wrong (run): "$1.00 million" is "1.00 million dollars"; "€5,50" is "5 euros,50"; "US$5" is "US5 dollars"; "a 5-10% chance" and "5 - 10%" keep the dash; "$5/month" is "5 dollars/month"; "$5 to $10 million" is "5 dollars to 10 million dollars"; "75°F—20% chance" (unspaced dash) is "75 degrees to 20 percent chance"; "$20-5 left" is "20 dollars to 5 dollars left"; "It was $3-2 at the half." is "3 dollars to 2 dollars"; "$0.50 tip" is "50 cents tip". "No more." and "That's enough." are dismissals now, but not "Enough!", "That is enough.", "Okay, that's enough.", "No more, thanks."; and "that's enough about that, what about tomorrow" loses the follow-up. None of the `AsksForMore` or dismissal changes has a test (six of seven changes pass).
 - Round 14 (4ce4247): run on about 240 strings: every earlier case is right or unchanged, "go on" and its kin are follow-ups, and room lines that start the same way are not. New faults: the price range now eats the next number: "Gas is $3.19 - 10 cents less than last week." is spoken "19 cents to 10 dollars cents less"; "Tickets are $20 - 5 left." is "20 dollars to 5 dollars left."; "$1.5-$2 million" is "1.5 dollars to 2 million dollars"; "$3.50 tip" is "3 dollar and 50 cents tip"; "High of 75° — 20% chance of rain." is "75 degrees to 20 percent chance". "No more." after an answer is now a request for more and earns six sentences; so are "Go ahead.", "Carry on.", "then". A range only when unspaced or when both ends carry the sign; "no more" is a dismissal.
 - Commit: e77b910   File: core/.../tts/SpeakableText.kt:34-72; core/.../conversation/ConversationTracker.kt:169-175;
@@ -2565,6 +2576,7 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-212 [MAJOR] The calendar (R-42): holidays crowd out appointments, titles can reach the model, and a reading cannot be stopped
 - Status: OPEN
+- Round 19 (27058dc): the privacy of all four answer kinds is tested now (removing the flag from any one fails); "an appointment", "a call tomorrow" parse; an overnight event reads "until 6:00 AM"; find says how many more; 12 a.m., 12 p.m. and minute 99 are tested; no reminder request is eaten by the calendar. Left: the "I can only read your calendar, not change it." sentence takes requests that are not about the calendar ("put the meeting notes in my memory", "create a meeting agenda for Monday", "add a meeting note"; and with a 3 o'clock alarm set, "cancel my 3 o'clock"); "what do I have at 11" asked at 11:30 during an 11 to 12 meeting answers for 11 PM; still to the model: "am I available tomorrow", "what are my meetings", "how many meetings do I have today", "am I free now"; un-named "When is my flight?" in the room draws a spoken "Say my name first"; 42 earlier one-line changes and 9 new ones still pass. (5) the phone's voice: HW.
 - Round 14 (dd43267): the privacy half is fixed and run: a calendar answer is marked private where it is made and reached neither the paid voice, the transcript, the next question's context nor a rating on any path tried; the earlier race is gone; appointments come before all-day entries ("Today: Dentist at 2:30 PM; Review at 4:10 PM; and 4 all-day."); the un-named gate covers the new handlers. Left: (1) F-280; (2) only the day reading's privacy is tested: removing `private = true` from the "at three", "found appointment" or "next" answers passes every test and would send titles to the paid voice, the transcript and the database; (3) still to the model, which knows nothing of the calendar and may invent: "do I have an appointment today" (the pattern lacks "an"), "do I have a call tomorrow", "what time is my meeting", "when is my flight", "do I have anything after 5", "am I free", "how does my week look", and "cancel my 3 o'clock" / "add a meeting at 3" / "move my dentist appointment": a named question about my appointment, meeting, calendar or schedule that does not parse should get the phone's "I can only read your calendar, one day at a time"; (4) wrong readings: an event that spans midnight is read under the next day with yesterday's time; at 3 PM "am I free at 9" answers for 9 AM today; find says nothing of a second match and searches "job" for "my job interview"; (5) the phone's voice is whatever text-to-speech engine the phone has, and if that voice needs the network the titles go to its vendor: choose one that does not, or do not read aloud (HW); (6) 53 of 89 one-line changes pass, including "12 p.m." becoming hour 24 and minute 99, which would crash.
 - Commit: e77b910   File: app/.../tools/LocalTools.kt:30,64,100-116; app/.../tools/CalendarReader.kt:41;
   app/.../decision/DecisionController.kt:263,298-304; app/.../transcription/ListenController.kt:215
@@ -2594,6 +2606,7 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-213 [MAJOR] Waiting times (R-45): not every answer is measured, failures are filed as quick phone answers, and 11 s is under the project's own search time
 - Status: OPEN
+- Round 19 (27058dc): done: the measurement ends when nothing is said; the Alamo question no longer gets the memory wording; a test holds the phone's limit above the computer's. Left: "Still looking." closes the microphone while it is said; the first two have no test.
 - Round 14 (6160378): fixed: counted from the last word; failures and memory have their own kinds; 15 s / 16.5 s with "Still looking." at 8 s, once, in the phone's voice, not over the answer; a timed-out memory command says "I'm not sure it went through. Ask me what I remember before you try again." Left: a question that ends in silence still voids the next measurement; "Still looking." deafens the microphone for about a second, so "never mind" said then is lost; the memory wording is also given to "do you remember the Alamo?"; the 16.5 s can be set below the backend's 15 s with tests green.
 - Commit: e77b910   File: app/.../decision/ResponseTimes.kt:18-22; OperatorContainer.kt:345,349,480-482;
   ListenController.kt:233; core/.../config/OperatorConfig.kt:78,203; backend/.../decision/ModelDecisionEngine.kt:144,237,325
@@ -2796,6 +2809,7 @@ pictures. Nothing was built or run; on-device behaviour is inference and marked 
 
 ### F-232 [MAJOR] The look: close on the home screen, not there on first run and Settings
 - Status: OPEN
+- Round 19 (27058dc): the pictures are in at 40bd02c and I looked at the ten that changed: step 3 titles follow the state, the trouble lines end "Tap to try again.", the chip and Mute stack at large text, the notification says "Stop listening", Voice says it cannot be changed from the phone, and the build agent puts a voice picker after plug-in day: accepted as a stated limit, since the owner has not asked for it by name. The words match what a tap does in every trouble state (read). Left: at 200 % the caption's thumbs are cut by the bottom row; "Find your computer" says "Tap to try again" above a "Try again" button; the chime and stacking rule is a font-scale threshold, not a measure of width.
 - Round 15 (4ede81d): done at 4ede81d (seen in the pictures and read): dots and orb steady across the first-run steps at normal text size, a call has its own face with no Mute, the address label, the Memory row texts, step 2 drawn still. Left: (2) Voice is not a choice and speaks of a "settings file"; (5) no cue that step 2 scrolls at 200 %; the chip wraps to "No / glasses" at 200 % (no line limit); the trouble sentences on home do not say that a tap tries again; step 3 keeps "Say ..." as its title while the line under it says "One moment...", "Looking for your computer..." or "Thinking..."; step 3 not in session shows "Tap the circle to start" with nothing under it even when the microphone is blocked; the notification's button still reads "Stop".
 - Round 14 (4ce4247): done: ringed asleep orb, bars when speaking, step dots, pinned buttons, values and chevrons, titled privacy pairs, dim Diagnostics, line height. Left: (1) the first-run orb and dots change height on every step, because the column spaces dots, orb and text evenly: pin the dots and the orb and let only the text move; (2) Voice is still not a choice and says "the one in Operator's settings file on your computer"; (3) the on-a-call screen shows the muted orb beside a button that says "Mute": give a call its own face and hide the button; (4) the address field's floated label is still monospace (`bodySmall`); (5) at 200 % the sentence "answers out loud" is the one below the fold on step 2, with nothing to show it scrolls; (6) the Memory row is blank while loading and on error; (7) step 2 with glasses connected draws the live listening orb while the microphone is closed; (8) the chevron and the caption do not use the one curve; (9) "paired" and "Install the app again from this computer" still reach the Memory row from the backend's 401 text.
 - Commit: ede8a4b   File: app/.../ui/{HomeScreen,Orb,FirstRun,SettingsSheet}.kt; ui/theme/OperatorTheme.kt;
@@ -2870,6 +2884,7 @@ exported, and the tile is bound by the system only.
 
 ### F-240 [MAJOR] Ways to reach Operator (R-30): what is wrong in the ones that were built
 - Status: OPEN
+- Round 19 (27058dc): a single headset press while muted unmutes with the rising tone; while the glasses are away it carries on with the phone, with the tone and no words (read). The button is held while muted, so a play/pause meant for music may unmute instead (HW). Muted and away together: the first press unmutes with no tone.
 - Round 14 (6160378): fixed: next and previous ignored; the session reports paused unless speaking (whether the button then still arrives is HW); the tile says "Speaking". Not as the reply says: the button is kept while muted "because it is how to unmute", but a headset press while muted does nothing; only the tile unmutes.
 - Round 14 (4ce4247): fixed and run: a press counts from when it was made (a line begun before the press is room talk, in the tracker and the gate); Ask while speaking survives; the shortcut is ignored when launched from history. The media-session items are answered in 85a78b6, being checked.
 - Commit: ede8a4b   File: core/.../conversation/ConversationTracker.kt:94; core/.../wake/NameGate.kt:103;
@@ -2911,6 +2926,7 @@ exported, and the tile is bound by the system only.
 
 ### F-241 [MAJOR] The chime (R-31, R-32): it can promise what the engine then refuses, and a tap deafens the first word
 - Status: OPEN
+- Round 19 (27058dc): as claimed: after a name only the phone heard, "pass the salt" is sent nowhere and ends in the falling tone, and a question is answered. The cost is wider than "Chiefs score": "a request" means a question mark or one of about 35 opening words, so "weather tomorrow", "capital of Australia", "spell necessary", "define ubiquitous", "translate hello to Spanish", "turn up the volume", "take a picture", "directions to the airport", "the news" get only the tone whenever the half-second name clip is written "Oprah.", "Thank you." or comes back blank; "Chiefs score?" with a question mark is answered. How often that clip is miswritten is the HW question that decides this. Until then, prefer the sentence to the tone for a short line after a chime: the user did hear "go ahead".
 - Round 16 (db09d4a): the thinking tick is fixed (modelled: sounds when the answer is not ready 1.5 s after the last word, silent when it is). The falling tone for "it was not for Operator" is not what happens in the main case: after a false hit, "pass the salt" goes to the model and its answer is spoken, or "I don't have an answer for that one." For a by-ear line, end in the falling tone instead.
 - Round 14 (6160378): fixed and run: the five spellings are answered after the promise; no go-ahead after a long lead or with the name last; the falling tone on a lapse; user-floor chimes do not deafen. Not fixed: the thinking tick. It is armed before the question is asked, on a dispatcher that runs in place, so when transcription takes 0.8 s or more the check runs before "answering" is true and the tick never sounds: silence until the answer or "Still looking." at 8 s. And the fix went too far: F-270.
 - Commit: ede8a4b   File: app/.../di/OperatorContainer.kt:232,270-273,423; app/.../audio/CuePlayer.kt:86-163;
@@ -2944,6 +2960,7 @@ exported, and the tile is bound by the system only.
 
 ### F-242 [MAJOR] The log test (R-52) covers one class
 - Status: OPEN
+- Round 19 (27058dc): 15 of the 18 log breakages are caught (10 before), the three that would have leaked among them. The 256 KB limit applies to JSON only: a 640 KB clip to `/transcribe` and a picture to `/look` pass (their own limits are 10 MB and 6 MB), run on a real server; the phone answers a 413 with the failure tone and does not retry. Left: an unparseable model or vision reply is still logged whole (two sites), and the weather failure message, uncaught; JSON without a length is read at any size (60 MB was); "openai/dana-biopsy2" passes the model-name filter; `voice_not_found` is dropped; a wrong content type gives 500 where 415 is meant.
 - Round 16 (0be9c30): `/look` with no question or a garbled one is refused with 400, tested, the old `?question=` included. The phone then says "I took a picture but couldn't make it out. Try again.", which cannot help; say the app and the computer are different versions. The three unguarded log sites stand.
 - Round 15 (4975ec0): the question for `/look` is now in a header, encoded the same way at both ends, under the size limit, and not logged. Left: a missing or garbled header, or an older phone, gets a confident answer to "What is in front of me?" with status 200; answer 400 instead, and test both. Plus the three unguarded log sites above.
 - Round 14 (dd43267): much better. A real server over HTTP, 23 requests, providers that answer and providers that quote the request; provider messages are reduced to an allow-list of words before logging; five more failure modes I added (5xx page, timeout, garbage, bare string, oversized body) logged no marker; the wrong token is not logged; the `/look` address is logged as a path only. Left: restoring the raw message is caught at 7 of 11 sites; not caught, and each would leak: the "asking the fallback" line (`ModelDecisionEngine.kt:415`), the error page logging `cause.message` (`Application.kt:286`; a database "Failing row contains" carries memory text), and `MemoryVoice.kt:67`. The phone test drives the controller and the tools only. Anything shaped like a model name passes the filter ("dana/biopsy2"), and useful codes are lost (`quota_exceeded`, request ids). `/decide` accepts a 2.8 MB question.
@@ -2962,6 +2979,19 @@ exported, and the tile is bound by the system only.
   on any hit; the same for the phone side with a capturing `Log`.
 
 ### Y. For the day the phone is plugged in
+
+Round 20: this list is now `docs/PLUG_IN_DAY.md` on main, written for the owner, with the
+install steps. It covers the twelve below. Please add: (a) press "Stop listening" in the middle
+of an answer and of a calendar reading: it stops at once; (b) start a voice recorder, or the
+camera's video, while Operator listens: it says another app has the microphone, and recovers;
+(c) have somebody say "the operator said so" or "smooth operator", then "set a timer for ten
+minutes": nothing is set; (d) ask from the lock-screen notification, the quick-settings tile and
+the widget; (e) "Operator, remind me at five to call Dana", then "Operator, never mind" at once
+(cancelled), and again after another answer (it asks first); (f) which voice the phone's own
+speech uses, and whether a calendar reading works in airplane mode; (g) say "Hey Operator",
+wait for the chime, then "weather tomorrow" ten times: how many get an answer and how many a
+tone (F-241); (h) a line at the top: this is a debug build, it works on home Wi-Fi only, and
+live runs cost money against the day's limit.
 
 The owner has asked whether plugging the phone in would help. It would, more than anything else
 now. Build agent: if the phone and glasses become available to you, stop adding features and run
@@ -3749,3 +3779,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 18 part 1, defa2bb: exchange suite at 25 of 105 unnoticed; F-340 opened.
 - Round 18 part 2, d0261c2: F-320 verified; F-350 (blocker) opened; F-261, F-250, F-231 narrowed.
 - Round 19 part 1, 1e1285b: F-360 (blocker) opened; F-330, F-271, F-220, F-250 narrowed; one take-back rule proposed.
+- Round 19 part 2, 27058dc: no blocker; F-211, F-212, F-242, F-241, F-213, F-240, F-232 narrowed; plug-in page rows requested.
