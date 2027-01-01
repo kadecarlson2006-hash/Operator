@@ -172,6 +172,13 @@ class NothingSaidIsLoggedByTheServerTest {
                 HttpResponse.BodyHandlers.ofString(),
             ).statusCode()
             assertEquals(listOf(200, 413), listOf(status(1_000), status(200_000)))
+            fun send(type: String, body: HttpRequest.BodyPublisher) = HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI("$at/decide")).version(HttpClient.Version.HTTP_1_1).header("Authorization", "Bearer $token").header("Content-Type", type).POST(body).build(),
+                HttpResponse.BodyHandlers.ofString(),
+            ).statusCode()
+            val words = decide("a")
+            assertEquals(411, send("application/json", HttpRequest.BodyPublishers.ofInputStream { words.byteInputStream() }), "of no stated length")
+            assertEquals(415, send("text/plain", HttpRequest.BodyPublishers.ofString(words)))
         }
     }
 
@@ -181,6 +188,8 @@ class NothingSaidIsLoggedByTheServerTest {
         assertEquals("OpenRouter 400: google/gemini-3.5-flash is not a valid model", ProviderError.forLog("OpenRouter 400: google/gemini-3.5-flash is not a valid model"))
         assertEquals("OpenRouter 400: … input …", ProviderError.forLog("OpenRouter 400: Dana's garage input 4417"))
         assertEquals("OpenRouter 400: … quota_exceeded", ProviderError.forLog("OpenRouter 400: dana/biopsy2 quota_exceeded"))
+        assertEquals("ElevenLabs 404: … voice_not_found", ProviderError.forLog("ElevenLabs 404: openai/dana-biopsy2 voice_not_found"))
+        listOf("openai/gpt-5.6-luna", "google/gemini-3.5-flash-lite", "openai/whisper-large-v3-turbo", "openai/text-embedding-3-small", "deepseek/deepseek-v4-flash", "openai/gpt-4o").forEach { assertEquals("model $it", ProviderError.forLog("model $it")) }
         assertEquals("no reason given", ProviderError.forLog(null))
     }
 }

@@ -3,6 +3,7 @@ package com.operator.core.tools
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 
 /** A question about the user's calendar, or null. Only reading: nothing here can change it. */
@@ -39,7 +40,8 @@ sealed interface CalendarQuestion {
             Regex("""(?:do i have|have i got) (?:any |a )?(?:calls?|interviews?|reservations?|flights?) (?:for )?(?<day>$DAYS)"""),
             Regex("""(?:do i have|have i got) (?:anything|something) (?:(?:on|going on|scheduled|planned|to do) )?(?:for )?(?<day>$DAYS)"""),
             Regex("""(?:what do i have|what have i got) (?:(?:on|going on|scheduled|planned) )?(?:for )?(?<day>$DAYS)"""),
-            Regex("""am i (?:free|busy)(?: (?<day>$DAYS))"""),
+            Regex("""am i (?:free|busy|available) (?<day>$DAYS)"""),
+            Regex("""(?:how many|what are my|what) (?:meetings|appointments|events)(?: (?:do i have|have i got|are there))?(?: (?:on|scheduled|planned))?(?: (?:for )?(?<day>$DAYS|(?:this|next) week(?:end)?))?"""),
             Regex("""what does (?:my )?(?<day>$DAYS) look like"""),
             Regex("""(?:what does|how does|what's|how's) my day (?:look(?: like)?|like|looking)(?: (?<day>$DAYS))?"""),
         )
@@ -49,6 +51,8 @@ sealed interface CalendarQuestion {
             Regex("""am i (?:free|busy|available)(?: (?<day>$DAYS))? at $CLOCK(?: (?<later>$DAYS))?"""),
             Regex("""(?:what do i have|what's on my calendar|what is on my calendar)(?: (?<day>$DAYS))? at $CLOCK(?: (?<later>$DAYS))?"""),
         )
+        private val NOW = Regex("""am i (?:free|busy|available) (?:right )?now|(?:do i have|have i got) (?:any |a )?(?:meeting|anything|something)(?: on)? (?:right )?now""")
+        private const val JUST_GONE_MINUTES = 90L
         private val HOURS = listOf("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
         private const val OCCASION = "appointment|meeting|interview|call|reservation|flight"
         private val FIND = listOf(
@@ -75,13 +79,14 @@ sealed interface CalendarQuestion {
         fun parse(said: String, today: LocalDate, now: LocalTime? = null): CalendarQuestion? {
             val q = plain(said).replace(OPENING, "")
             NEXT.matchEntire(q)?.let { return if (q.endsWith("next ") || q.endsWith(" next")) null else Next }
+            if (now != null && NOW.matches(q)) return At(today, now.truncatedTo(ChronoUnit.MINUTES))
             AT.firstNotNullOfOrNull { it.matchEntire(q) }?.let { m ->
                 val on = day(m.groups["day"]?.value ?: m.groups["later"]?.value ?: "today", today) as? Day
                 val time = clock(m.groups["hour"]!!.value, m.groups["minute"]?.value, m.groups["half"]?.value, evening = on?.evening == true)
                 if (on == null || time == null) return null
                 val half = m.groups["half"] != null || m.groups["hour"]!!.value == "noon"
-                // At three in the afternoon, nine is tonight. At half past eleven, eleven is the meeting going on. Unless it is tomorrow's, or the morning was said.
-                return At(on.date, if (!half && on.date == today && now != null && time.hour < 12 && time.plusHours(1) <= now) time.plusHours(12) else time)
+                // At three in the afternoon, nine is tonight. At noon, eleven may still be the meeting going on. Unless it is tomorrow's, or the morning was said.
+                return At(on.date, if (!half && on.date == today && now != null && time.hour < 12 && time.plusMinutes(JUST_GONE_MINUTES) <= now) time.plusHours(12) else time)
             }
             FIND.firstNotNullOfOrNull { it.matchEntire(q) }?.let { m ->
                 val words = m.groups["what"]!!.value.split(' ', '.').map { it.removeSuffix("'s") }.filter { it.isNotBlank() && it !in SMALL }

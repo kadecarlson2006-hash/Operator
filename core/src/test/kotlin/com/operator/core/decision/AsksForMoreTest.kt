@@ -23,8 +23,9 @@ class AsksForMoreTest {
     fun `enough is enough, and then something else may be asked`() {
         fun after(line: String) = ConversationTracker().apply { onOperatorFinished(1_000) }.onHeard(line, 3_000)
         listOf("No more.", "Enough!", "That is enough.", "Okay, that's enough.", "No more, thanks.", "That's all, thank you.", "Stop, please.").forEach { assertEquals(Turn.Dismissed, after(it), it); assertFalse(AsksForMore.judge(it), it) }
+        assertTrue(after("No, more.") is Turn.Question)
         listOf("That's enough about that, what about tomorrow?", "Okay, that's enough. What about Sunday").forEach { assertEquals(Turn.Question(it, unnamed = true), after(it), it) }
-        listOf("That's enough salt for the soup, I think.", "Go ahead.", "Carry on.", "Enough people came.").forEach { assertEquals(Turn.Ambient, after(it), it) }
+        listOf("That's enough salt for the soup, I think.", "Go ahead.", "Carry on.", "Enough people came.", "That's enough, tell him to stop.").forEach { assertEquals(Turn.Ambient, after(it), it) }
     }
 
     @Test

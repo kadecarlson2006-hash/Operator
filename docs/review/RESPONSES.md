@@ -13,6 +13,15 @@
 | 10 Security, spend, supervision | Spending limit accepted; F-242, F-250, F-291 open | round 21 |
 | 6 Freeze (last) | not started | |
 
+## Small leftovers, second lot (F-211, F-212, F-242, F-261)
+
+- **F-211:** "No, more." asks for more; "5° - 3 degrees colder" is no range; "That's enough, tell him to stop." without the name is for somebody else.
+- **F-212:** "am I available tomorrow", "what are my meetings", "how many meetings do I have today" and "am I free now" are answered from the calendar. "At 11" is this morning's until half past twelve, for a meeting that runs over, and is tested at 11:30, 12:00 and 12:30.
+  Not changed: "my job interview" looks for "job"; "When is my flight?" in the room draws "Say my name first".
+- **F-242:** JSON of no stated length is refused with 411, and a wrong content type with 415, both on the real server. A model's name is kept in the log only when every part of it is one that models are called by, so "openai/dana-biopsy2" is not. `voice_not_found` is kept. Request ids are still dropped.
+- **F-261:** "make it 350 degrees", dollars, cups and the like correct nothing and draw no nudge. "Make it ten" still does: it is how a time is corrected. A part of a day inside the subject is still taken as the time; the read-back shows it.
+- **F-240, muted and away:** left as it is. Glasses that are away cannot play the tone, and the phone should not play it aloud in their place.
+
 ## Round 22: away from home (F-291)
 
 The owner said yes in this session as well, so ADR-070 is accepted and built:

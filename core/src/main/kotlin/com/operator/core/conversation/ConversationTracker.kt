@@ -359,7 +359,10 @@ class ConversationTracker(
         private val ASSISTANTS = setOf("siri", "alexa", "google", "cortana", "bixby")
 
         fun isDismissal(text: String): Boolean =
-            bare(text) in DISMISSALS
+            bare(text) in DISMISSALS && !NO_COMMA_MORE.containsMatchIn(text)
+
+        /** "No, more" wants more, and "no more" does not. */
+        private val NO_COMMA_MORE = Regex("""^\W*no[,.!]+\s*more\b""", RegexOption.IGNORE_CASE)
 
         /** Without what is only manners: "cancel that, please" takes back what "cancel that" does. */
         private fun bare(text: String): String =
@@ -369,7 +372,9 @@ class ConversationTracker(
 
         /** "That's enough about that, what about tomorrow?" is done with one thing and asks another. */
         private val ENOUGH_OF_THAT = Regex("""^\W*(?:(?:okay|ok|alright|well)\W+)?(?:that's|that is) enough\b[^,.!?;]*[,.!;]\s*(?=\w)""", RegexOption.IGNORE_CASE)
-        private fun movesOn(text: String): Boolean = text.replace('’', '\'').let { t -> ENOUGH_OF_THAT.find(t)?.let { soundsLikeARequest(t.substring(it.range.last + 1)) } ?: false }
+        private fun movesOn(text: String): Boolean = text.replace('’', '\'').let { t -> ENOUGH_OF_THAT.find(t)?.let { t.substring(it.range.last + 1) }?.let { soundsLikeARequest(it) && !TO_A_PERSON.containsMatchIn(it) } ?: false }
+        /** "Tell him to stop": Operator talks to nobody but the user. */
+        private val TO_A_PERSON = Regex("""^(?:tell|ask|give|show|remind) (?:him|her|them)\b""", RegexOption.IGNORE_CASE)
 
         /** A question mark, or a first real word that asks or instructs. */
         fun soundsLikeARequest(text: String): Boolean {

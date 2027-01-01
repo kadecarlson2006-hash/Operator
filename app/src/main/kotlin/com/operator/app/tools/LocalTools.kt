@@ -145,7 +145,7 @@ class LocalTools(
             return if (FORGET_THAT.matches(q) && last != null) askToCancel(last) else if (asked == null && q.startsWith("cancel")) nothingRecent() else null
         }
         // "I meant to ask about the weather" corrects nothing that was set.
-        CORRECTION.matchEntire(q)?.takeIf { TIMELY.containsMatchIn(it.groupValues[1]) }?.let { m ->
+        CORRECTION.matchEntire(q)?.takeIf { TIMELY.containsMatchIn(it.groupValues[1]) && !MEASURED.containsMatchIn(it.groupValues[1]) }?.let { m ->
             val last = latest?.takeIf { !aside && clock() - latestAt <= FORGET_MILLIS && it in reminders.all() } ?: return@let
             return if (named) correct(last, m.groupValues[1]) else WITH_NAME
         }
@@ -492,6 +492,8 @@ class LocalTools(
         /** Said to an alarm going off. */
         private val RINGING = Regex("""(?:(?:okay|ok|please|yes|alright),? )*(?:turn (?:it|that) off|shut (?:it|that) off|i'm (?:up|awake)|i am (?:up|awake)|stop ringing)(?: now| please)?""")
         private val TIMELY = Regex("""\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|half|quarter|noon|midnight|hours?|minutes?|morning|afternoon|evening|tonight|tomorrow)\b""")
+        /** "Make it 350 degrees" is said to whoever is at the oven. */
+        private val MEASURED = Regex("""\b(?:degrees?|percent|dollars?|pounds?|ounces?|inch(?:es)?|feet|miles?|people|cups?|slices?)\b|[°%$]""")
         private const val CHANGED = "Changed. "
         /** "Wake me when dinner's ready" is asked of somebody in the house. */
         private val WAKE_ME = Regex("""\bwake me\b""")

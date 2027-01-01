@@ -65,6 +65,7 @@ import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.plugins.ContentTransformationException
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
@@ -274,6 +275,7 @@ fun Application.operatorModule(deps: BackendDependencies, access: AccessPolicy =
         exception<MemoryValidationException> { call, cause -> call.respond(HttpStatusCode.BadRequest, mapOf("error" to cause.message)) }
         exception<BadRequestException> { call, cause -> call.respond(HttpStatusCode.BadRequest, mapOf("error" to (cause.cause?.message ?: cause.message ?: "bad request"))) }
         exception<JsonConvertException> { call, cause -> call.respond(HttpStatusCode.BadRequest, mapOf("error" to (cause.message ?: "malformed JSON"))) }
+        exception<ContentTransformationException> { call, _ -> call.respond(HttpStatusCode.UnsupportedMediaType, mapOf("error" to "That is not JSON.")) }
         exception<MemoryNotFoundException> { call, cause -> call.respond(HttpStatusCode.NotFound, mapOf("error" to cause.message)) }
         exception<EntityNotFoundException> { call, cause -> call.respond(HttpStatusCode.NotFound, mapOf("error" to cause.message)) }
         exception<DuplicateMemoryException> { call, cause -> call.respond(HttpStatusCode.Conflict, mapOf("error" to cause.message, "existingId" to cause.existingId)) }

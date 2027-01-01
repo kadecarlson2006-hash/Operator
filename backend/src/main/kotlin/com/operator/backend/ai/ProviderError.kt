@@ -40,14 +40,16 @@ internal object ProviderError {
 
     private val FROM = Regex("""^(?:OpenRouter|Embeddings|Vision|Transcription|ElevenLabs) \d{3}: """)
     private val WORD = Regex("""[\p{L}\p{N}][\p{L}\p{N}'/.:_-]*""")
-    private val MODEL = Regex("""(?:openai|google|anthropic|deepseek|meta-llama|mistralai|x-ai|qwen|cohere|microsoft|nvidia|perplexity|amazon|moonshotai|z-ai)/[a-z]+[a-z0-9.:-]*\d[a-z0-9.:-]*""")
+    /** What models are called by. Anything else after the slash could be somebody's words. */
+    private const val PART = """(?:v?\d+[a-z]?|gpt|o\d|gemini|gemma|claude|deepseek|llama|mistral|grok|qwen\d*|whisper|text|embedding|flash|lite|pro|mini|nano|luna|opus|sonnet|haiku|fable|turbo|large|small|medium|preview|latest|instruct|chat|image|free|r\d)(?![a-z0-9])"""
+    private val MODEL = Regex("""(?:openai|google|anthropic|deepseek|meta-llama|mistralai|x-ai|qwen|cohere|microsoft|nvidia|perplexity|amazon|moonshotai|z-ai)/$PART(?:[-.:]$PART)*""")
     private val PLAIN = (
         "a access account again allowed an and api are at audio authentication available bad balance be busy bytes cannot category choice code connect connection context " +
             "could credit credits daily data denied down embedding embeddings empty endpoint endpoints error exceeded exhausted expired failed failure finish for forbidden found free from gateway had has " +
             "image in input insufficient internal invalid is it json key length limit limited lookup matching max maximum method missing mode model models moderation must no not of on or output overloaded " +
             "parameter payment per policy privacy provider providers quota rate reached reason refused rejected reply request requests required reset response result retention returned returning route routing " +
             "search server service settings slow spending stopped stream support supported temporarily temporary text that the this time timed timeout to today's token tokens too try unauthorized " +
-            "unavailable unknown unparseable unreachable unreadable unsupported upstream usage user valid vision was while with within without your"
+            "unavailable unknown unparseable unreachable unreadable unsupported upstream usage user valid vision voice was while with within without your"
         ).split(' ').toSet()
 
     private fun JsonPrimitive.text(): String? = content.trim().takeIf { it.isNotEmpty() && it != "null" }

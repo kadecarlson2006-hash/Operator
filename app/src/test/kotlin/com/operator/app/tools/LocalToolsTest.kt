@@ -193,6 +193,7 @@ class LocalToolsTest {
         assertEquals("Changed. I'll remind you at 6:00 PM: call Dana.", t.answer("No, make it six."))
         assertEquals("and again", "Changed. I'll remind you at 6:30 PM: call Dana.", t.answer("change that to half past six"))
         assertNull("about something else", t.answer("make it stop raining"))
+        listOf("make it 350 degrees", "make it ten dollars", "no, make it two cups").forEach { assertNull(it, t.answer(it, named = false)); assertNull(it, t.answer(it)) }
         t.answer("remind me at six to call Dana")
         assertEquals("I've left that set as it was.", t.answer("make it half"))
         assertEquals("Cancel the reminder for 6:00 PM: call Dana? Say: Operator, yes.", t.answer("undo"))
