@@ -43,7 +43,7 @@ data class WeatherReport(val place: String, val text: String)
  * start time and is named relative to now, in the zone of the place, before a model sees it.
  *
  * All that leaves is the coordinates of a town (see [Places]). Shapes taken from the National
- * Weather Service OpenAPI document (3.12.2). UNKNOWN TO VERIFY: it has not been called from here.
+ * Weather Service OpenAPI document (3.12.2). Checked against the real service by LiveWeatherTest.
  * Any failure returns null, and the question is searched for as before.
  */
 class WeatherService(
@@ -213,7 +213,8 @@ class WeatherService(
         val messageType: String? = null,
     ) {
         val isWarning: Boolean get() = event.endsWith("Warning", ignoreCase = true)
-        private val isEmergency: Boolean get() = event.endsWith("Emergency", ignoreCase = true)
+        /** Not every "Emergency": one is for a telephone outage. */
+        private val isEmergency: Boolean get() = event.equals("Tornado Emergency", ignoreCase = true) || event.equals("Flash Flood Emergency", ignoreCase = true)
 
         /** Every warning but those that are about fields, boats and brush. */
         val toBeSaidFirst: Boolean get() = isEmergency || rank < MOST_DANGEROUS.size || isWarning && CAN_WAIT.none { event.contains(it, ignoreCase = true) }
@@ -267,7 +268,7 @@ class WeatherService(
         private val log = LoggerFactory.getLogger(WeatherService::class.java)
         private val SEVERITY = listOf("Extreme", "Severe", "Moderate", "Minor")
         private val MOST_DANGEROUS = listOf(
-            "Tornado Warning", "Flash Flood Warning", "Tsunami Warning", "Hurricane Warning", "Extreme Wind Warning", "Severe Thunderstorm Warning", "Tornado Watch", "Blizzard Warning", "Ice Storm Warning",
+            "Tornado Warning", "Flash Flood Warning", "Tsunami Warning", "Hurricane Warning", "Storm Surge Warning", "Extreme Wind Warning", "Severe Thunderstorm Warning", "Tornado Watch", "Blizzard Warning", "Ice Storm Warning",
         )
         private val CAN_WAIT = listOf("Red Flag", "Freeze", "Frost", "Gale", "Marine", "Surf", "Seas", "Freezing Spray", "Lakeshore")
         private const val KEEP_MILLIS = 10 * 60_000L

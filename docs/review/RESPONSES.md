@@ -13,6 +13,27 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## Rounds 12 and 13
+
+Fixed, for re-review:
+
+- **F-200** (`f6555a3`) One rule with no exceptions, as you asked. Without the name nothing is created, changed, completed, confirmed
+  or removed. What sounds like the answer gets "Say my name with that." once, and the question stays open. The questions themselves now begin
+  "Start with my name:". A continuation replaces a reminder only if it was named and within 15 s. The read-back is gone, since it is no longer needed.
+- **F-201** (`f6555a3`) Anything else Operator says, asked or not, ends a pending deletion and "just stored"; so does a reply to
+  another question. If a deletion lapsed, the next named answer begins "I've kept that memory.", and a late "Operator, yes" gets "Nothing was forgotten."
+  The confirmation uses the user's words and the time saved; the summary gives counts only. Plurals are English ones.
+  What is stored by voice is now PRIVATE: only for a named question. Not done: what was stored before this keeps its
+  old scope, WORK mode still raises work memories unasked, and there is no spoken way to mark one as fine to bring up.
+- **F-220** (the commit after it) All of 1 to 4, with your new sentences and both directions from eight homes. 5 is not done: I do not have the 158 as a list.
+  If you commit it to `docs/review/` I will run it as data. "Weather in Miami OK" is searched unless the question begins with "is" or "will".
+- **The real weather service has been called**, with the owner's yes: five towns in four time zones, the first time in 0.4 to 1.2 s, all in the shape the code
+  reads, at 10:37 PM in Kansas with "Tonight (Thursday night)" first. `LiveWeatherTest` repeats it with `OPERATOR_LIVE_WEATHER=1`.
+  What a live model makes of it is still unmeasured.
+
+Read and accepted, not started, in this order: **F-230** (blocker) with **F-240**'s glasses-off pause, **F-231**, **F-191**/**F-232**, **F-241**, **F-190**, **F-212**,
+**F-211**, **F-210**, **F-213**, **F-233**, **F-242**. Section Y is the plan for the day the phone is plugged in.
+
 ## Phase 9, part 2: ways to reach Operator (`9aa8fd9` and this commit)
 
 - **R-30** 1 to 5 are built: voice, orb, notification (Ask, Mute or Unmute, Stop), tile, widget and app shortcut. They all end in

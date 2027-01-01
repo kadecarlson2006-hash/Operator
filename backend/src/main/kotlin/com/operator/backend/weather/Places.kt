@@ -80,6 +80,7 @@ object Places {
     private val CAPITALS = (
         "i im ill ive id operator am pm day eve fourth veterans valentines mothers fathers hey hi hello ok okay please thanks and but so or if " +
             "will is are was what whats how hows when where do does did should would could can may any has have give tell " +
+            "temperature temperatures temp temps conditions outlook humidity high low " +
             "tornado flash flood severe thunderstorm blizzard winter heat hurricane warning watch advisory weather forecast national service"
         ).split(' ').toSet()
 
@@ -129,19 +130,36 @@ object Places {
     /** What may stand before "weather" without being where it is. */
     private val KINDS_OF_WEATHER = (
         "current latest local severe good bad nice great awful hot cold warm cool dry wet rainy sunny snowy stormy weekend hourly daily weekly extended full whole same crazy terrible beautiful lovely outside outdoor " +
+            "high low highest lowest average record overnight morning afternoon evening night day daytime nighttime outdoors " +
             "check get give tell show and is was will be to of more much better worse winter summer actual official usual typical normal"
         ).split(' ').toSet()
     private val SKY = "anything sunny rainy snowy cold hot warm dry windy nice storms showers thunderstorms umbrella jacket sun clouds cloudy humid sir thing things".split(' ').toSet()
     private val WHEN_NEXT = setOf("this", "today", "tonight", "tomorrow", "next", ",")
 
+    private val OPENING = Regex("""^(?:(?:well|u+m+|u+h+|e+r+|h+m+|oh|yeah|yes|no|nope|so|okay|ok|alright|all right|right|and|hey|anyway|actually|listen|look|now|man|wow)\b[\s,.!]+)+""", RegexOption.IGNORE_CASE)
+
+    /** What may follow "at" and be where the user is, or be no place at all. */
+    private const val AT_HOME = "noon|midnight|night|dawn|dusk|sunrise|sunset|lunch|lunchtime|dinner|breakfast|bedtime|christmas|easter|thanksgiving|halloween|home|work|school|church|town|office|game|lake(?! (?!today|tonight|tomorrow|this|on|in|right|now|later)\\w)|park|pool|airport|gym|store|" +
+        "moment|minute|end|start|beginning|time|same|weekend|all|any|least|most|once|first|last|this|that|it|what|which|about|around|approximately|exactly|my|our|your|his|her|their|a|an|" +
+        "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter|present|hand|my|be|see|get|go|going|do|check|know|tell|bring|wear"
+    private const val ON_A_DAY = "monday|tuesday|wednesday|thursday|friday|saturday|sunday|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays|weekend|weekends|weekday|weekdays|" +
+        "january|february|march|april|may|june|july|august|september|october|november|december|christmas|easter|thanksgiving|halloween|new|labor|memorial|independence|valentine|valentines|mother|mothers|father|fathers|veterans|presidents|" +
+        "first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|twenty|thirtieth|thirty|last|next|that|this|it|my|our|your|his|her|their|a|an|" +
+        "average|top|radar|way|ground|road|roads|streets|lake|water|day|days|night|nights|evening|evenings|morning|mornings|afternoon|afternoons|drive|commute|walk|run|trip|deck|patio|porch|grill|tap|and|right|now|today|tomorrow|what|which|all|any|both"
+
     /** Somewhere that is not where the user is, without its name. */
     private val SOMEWHERE_ELSE = listOf(
         Regex("""\b(?:up|down|back|out) (?:north|south|east|west)\b""", RegexOption.IGNORE_CASE),
-        Regex("""\b(?:weather|forecast|raining|snowing|rain|snow|cold|hot|warm|like)\b.*\bwhere (?!i am\b|i'm\b|we are\b|we're\b|i live\b|we live\b)\w+""", RegexOption.IGNORE_CASE),
+        Regex("""\b(?:weather|forecast|raining|snowing|rain|snow|cold|hot|warm|like)\b.*\bwhere (?!(?:i am|i'm at|we are|we're at|i live|we live)(?: (?:now|right now|today|tonight|tomorrow|this \w+|next \w+))*\W*$)\w+""", RegexOption.IGNORE_CASE),
+        Regex("""\b(?:overseas|abroad|in (?:the )?(?:us|u\.s\.?|usa|united states|states|country|nation)(?! \w+ly)|(?:the|that) (?:\w+ )?coast)\b""", RegexOption.IGNORE_CASE),
+        // "In martha's vineyard", and not "in today's forecast".
+        Regex("""\b(?:in|at|on) (?!today|tomorrow|tonight)\w+['’]s\b""", RegexOption.IGNORE_CASE),
+        // Small letters hide a name: "at lake tahoe", "on maui", "heading to yellowstone".
+        Regex("""\bat (?:the )?+(?!(?:$AT_HOME)\b)[a-z]\w+|\bon (?:the )?+(?!(?:$ON_A_DAY)\b)[a-z]\w+|\b(?:driving|drive|headed|heading|flying|trip|travell?ing|way) to (?:the )?+(?!(?:$AT_HOME)\b)[a-z]\w+"""),
         Regex("""\b(?:my|our) (?!own\b)[\w'’]+ (?:house|home|place|apartment|town|city|cabin|farm|ranch)\b|\b(?:his|her|their|your) (?:house|home|place|apartment|town|city|cabin|farm|ranch)\b""", RegexOption.IGNORE_CASE),
     )
     /** "In Denver or here" is two places. */
-    private val AND_HERE = Regex("""\b(?:or|and) (?:here|at home|home)\b|\bhere (?:or|and)\b""", RegexOption.IGNORE_CASE)
+    private val AND_HERE = Regex("""\b(?:or|and|versus|vs\.?|than|compared (?:to|with)) (?:here|at home|home)\b|\b(?:here|home) (?:or|and|versus|vs\.?|compared)\b""", RegexOption.IGNORE_CASE)
 
     /** Large cities that are first names too. "What about Austin" may be about his jacket. */
     private val ALSO_PEOPLE = setOf("austin", "charlotte", "eugene", "norman", "madison", "savannah", "lincoln", "orlando", "aurora", "dallas", "phoenix", "houston", "chandler", "garland", "grant", "jordan", "paris")
@@ -199,10 +217,12 @@ object Places {
     private class Found(val where: Whereabouts, val end: Int)
 
     /**
-     * The place in [said]. [near] is the user's own town. [followUp] also takes "and Denver?", where
+     * The place in what was [spoken]. [near] is the user's own town. [followUp] also takes "and Denver?", where
      * nothing but the place is said.
      */
-    fun find(said: String, near: Town? = null, followUp: Boolean = false): Whereabouts {
+    fun find(spoken: String, near: Town? = null, followUp: Boolean = false): Whereabouts {
+        // "Well, what's the weather": the first word is not a place, whatever it is.
+        val said = OPENING.replace(spoken, "").ifBlank { spoken }
         val words = WORD.findAll(said).map { it.value }.toList()
         val found = LinkedHashSet<Town>()
         var i = 0
@@ -303,6 +323,10 @@ object Places {
             val next = if (words.getOrNull(end) == ",") end + 1 else end
             val (state, after) = stateAt(words, next, comma = next > end)
             val towns = listing.towns[key].orEmpty()
+            // Miami, Oklahoma, or is the weather in Miami okay? There is a town of that name in both, so it is looked up.
+            val code = words.getOrNull(end)
+            if (state == null && code != null && code in CODES_THAT_ARE_WORDS && towns.any { it.state == code } && words[0].lowercase() !in setOf("is", "will", "are", "isn't"))
+                return Found(Whereabouts.Elsewhere, end + 1)
             // Said in full, it is that town, even one called Normal, Nevada or Home.
             if (state != null && (next > end || spoken !in PARTS_OF_A_STATE)) towns.firstOrNull { it.state == state }?.let { return Found(Whereabouts.In(it), after) }
 

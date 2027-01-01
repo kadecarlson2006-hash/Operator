@@ -21,6 +21,29 @@ class PlacesTest {
 
     private fun home(name: String) = assertNotNull(Places.town(name), name)
 
+    /** The commonest questions there are, however they are begun (F-220). */
+    private val plain = listOf("Well, ", "Um, ", "Oh, ", "Yeah, ", "No, ", "So ", "").flatMap { o -> listOf("what's the weather", "what's the weather tomorrow", "what's the high temperature today", "what's the low tonight").map { o + it } } +
+        listOf(
+            "what's the overnight forecast", "Temperature today?", "High today?", "weather on friday", "weather on the fourth", "will it rain on my way to work", "how's the weather on the drive home", "is it going to rain at all",
+            "will it rain at lunch", "will it rain at the game", "what will it be like at the lake", "weather on the weekend", "do I need to wear a jacket at five", "is it going to be cold on christmas", "do I need to bring an umbrella to work",
+            "what's the weather where I am", "what's the weather like where I live tomorrow", "is there any rain on the radar",
+        )
+
+    /** In small letters, or not by name. None of these is home. */
+    private val notHome = listOf(
+        "weather at lake tahoe", "weather at yellowstone", "weather at disney world", "weather at wrigley field", "weather on maui", "weather on the coast", "weather at the cabin", "weather at grandma's", "weather overseas", "weather abroad",
+        "what's the weather in the US", "weather in martha's vineyard", "what's the weather like where we're going", "what's the weather where I'm from", "weather where we're staying", "is it raining at yosemite", "will it snow on the east coast",
+        "what's the weather in Denver versus here", "what's the weather at home and in Denver", "weather in Denver compared to home", "weather in Miami OK", "weather in Salina OK", "I'm driving to yellowstone, what's the weather",
+    )
+
+    @Test
+    fun `somewhere else is never answered with home`() {
+        listOf("Salina, Kansas", "Dallas, TX", "Chicago, IL", "Los Angeles, CA", "Columbus, Ohio", "Portland, OR", "Phoenix, AZ", "Houston, TX").forEach { from ->
+            assertEquals(notHome.associateWith { "elsewhere" }, notHome.associateWith { find(it, home(from)) }, "from $from")
+            assertEquals(plain.associateWith { null }, plain.associateWith { find(it, home(from)) }, "from $from")
+        }
+    }
+
     @Test
     fun `nothing that could be a place leaves it at home`() = check(
         listOf(
@@ -28,7 +51,7 @@ class PlacesTest {
             "what's the weather today", "weather for the weekend", "will it rain in an hour", "is it going to rain on my daughter's game tonight", "I'm cold, will it rain", "is there a Tornado Warning",
             "will it rain on the Fourth of July", "will it snow for Christmas this year", "will it rain in spring", "what's the current weather", "severe weather tonight", "Rain this weekend?", "Anything this weekend, rain or snow?",
             "how's the weather at the moment", "weather for tomorrow", "is the weather good for golf", "Will it rain at Christmas", "what's the weather like for driving", "will it be hot for Independence Day", "weather for Labor Day",
-        ).associateWith { null } + listOf("is it raining here", "is it cold outside", "what's the weather at home", "is it going to rain in my area", "what's the weather at my house", "weather here where I live", "is it raining in my town", "is it too hot for reading outside").associateWith { "here" },
+        ).associateWith { null } + listOf("is it raining here", "is it cold outside", "what's the weather at home", "is it going to rain in my area", "what's the weather at my house", "weather here where I live", "is it raining in my town", "is it too hot for reading outside").associateWith { "here" } + plain.associateWith { null },
     )
 
     @Test
