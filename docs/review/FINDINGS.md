@@ -1,10 +1,25 @@
 # Review findings
 
-Reviewed up to: 4dc3e73
+Reviewed up to: e0aedd7
 Verdict: CHANGES NEEDED
-Round: 5
+Round: 6
 
-Open: 0 BLOCKER, 21 MAJOR, 6 MINOR. Verified: 41. Plus the build requirements in Part 2.
+Open: 1 BLOCKER, 21 MAJOR, 7 MINOR. Verified: 45. Plus the build requirements in Part 2.
+
+## Round 6 summary (e0aedd7): Phase 4
+
+Core and backend tests pass on e0aedd7 and CI is green. A sub-review read the whole diff and
+replayed the commit's own patterns in a scratch JVM; I read the new prompt and the weather
+question code myself. Nothing in this commit has met a live model or either weather service, as
+the reply says.
+
+- Verified: the new voice prompt (F-013), JSON mode (F-015), the data-not-instructions rule
+  (F-047), and the zero-retention warning (F-042).
+- **Phase 4 is not accepted.** The direct weather lookup is the right idea, but as built it sends
+  fragments of speech to a third party (F-100, BLOCKER), often answers for the wrong town
+  (F-101), misjudges what is a weather question both ways (F-102), and can still name the wrong
+  day near midnight (F-103).
+- Phases 1 to 3 are marked DONE in RESPONSES.md; agreed.
 
 ## Round 5 summary (5796f47, adf4a6f)
 
@@ -227,7 +242,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   date without a model call (R-42).
 
 ### F-010 [MAJOR] The search gate misses everyday questions and catches personal ones
-- Status: OPEN
+- Status: REOPENED
+- Round 6 (e0aedd7): the list is wider, my examples are tests, and the model may ask for one search. Still wrong, with the new weather path in front of it: F-101 and F-102. The decline of "memory alongside every search" is accepted; but the memories already fetched in the first attempt are thrown away on the searched retry, which would cost nothing to keep.
 - Commit: 25fae9d   File: backend/.../ai/NeedsCurrentInformation.kt:25-47; ModelDecisionEngine.kt:150
 - What goes wrong (traced against the keyword list): not searched, so answered from training data:
   "is it going to rain tomorrow", "did the Chiefs win last night", "what's the temperature
@@ -272,7 +288,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: R-41.
 
 ### F-013 [MAJOR] The model that writes every spoken word never sees the persona, mode or wit rules
-- Status: OPEN
+- Status: VERIFIED
+- Round 6 (e0aedd7): `operator-decision-v2` carries persona, modes, wit, mishearings, "Someone", numbers for the ear, a speak example and a silence example, and the two prompts now agree on STANDBY. It is the one loaded, and the backend refuses to start without it. Wording quality is unmeasured until a live run. Leftovers in F-104.
 - Commit: 25fae9d   File: ModelDecisionEngine.kt:160-171; operator-prompts/system/operator-decision-v1.txt
 - What goes wrong (traced): the voice path loads only `operator-decision-v1`. It receives "Mode:
   WORK / Wit: UNHINGED" with no definition of either, no "no markdown, no lists", and none of the
@@ -301,7 +318,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   reports what was actually spoken. R-45.
 
 ### F-015 [MAJOR] Reply parsing: no JSON mode, temperature 0.7, and leaked reasoning can be read aloud
-- Status: OPEN
+- Status: VERIFIED
+- Round 6 (e0aedd7): JSON mode is sent on decision calls and dropped per model on a 400/404/422. Unmeasured live. Leftover in F-104.
 - Round 5 (adf4a6f): `shouldSpeak:false` respected, salvage filtered, my examples are test cases. JSON mode is Phase 4 and stays open until then.
 - Round 3 (48d9a3f): temperature is 0.3. The salvage only works when the cut falls after the closing quote of `response`; it ignores `shouldSpeak` (a `shouldSpeak:false` reply with text is spoken); salvaged text skips the reasoning filter. The filter rejects real answers ("JSON stands for JavaScript Object Notation.", "As an AI, I don't have a favourite colour.") and passes real leaks ("User asks for the capital of France. Answer: Paris.", "Okay, the question is about the weather in Salina. Let me check the results. It is 72 degrees."). JSON mode remains the fix.
 - Commit: 25fae9d   File: OpenRouterProvider.kt:58,147; OpenRouterApi.kt:77-95; ModelDecisionEngine.kt:395-407
@@ -569,7 +587,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: strip credentials from the query; show keys as "set"; test the jdbc form.
 
 ### F-042 [MAJOR] Zero-data-retention is not applied to embeddings or camera frames
-- Status: OPEN
+- Status: VERIFIED
+- Round 6 (e0aedd7): startup warns and the transcription status line says audio is not covered by zero retention. The privacy screen line is owed in Phase 8 (R-52).
 - Round 5 (adf4a6f): transcription still sends no retention preference. The build agent will not send a field it cannot show is honoured and points to the account-level setting. That is a reasonable position; what is missing is telling the user. When zero-retention is on and transcription goes through the same provider, say at startup and on the privacy screen that audio is not covered. Until that line exists this stays open as MAJOR, not BLOCKER.
 - Round 3 (48d9a3f): embeddings and vision now carry the preference and the flag parser is strict. The rawest data does not: the transcription upload sends no preference, and HANDOFF.md shows transcription runs through the same provider. No test asserts the embedding or vision request body.
 - Commit: 25fae9d   File: backend/.../ai/EmbeddingProvider.kt:105; camera/VisionApi.kt:38-43;
@@ -624,7 +643,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: R-53.
 
 ### F-047 [MAJOR] Search results are declared authoritative with no defence against what they say
-- Status: OPEN
+- Status: VERIFIED
+- Round 6 (e0aedd7): the prompt names transcript, memories, live data and results as data and asks for doubtful sources to be called doubtful. As the reply says, that lowers the odds and no more; a live check belongs in R-46.
 - Commit: 25fae9d   File: operator-prompts/system/operator-decision-v1.txt:47-61
 - What goes wrong (reasoned from the prompt, not measured): "they outrank anything you remember
   ... never contradict them" with no rule that results and transcript lines are data, not
@@ -1035,6 +1055,125 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - b3a234f failed CI and was fixed by 9dcaaa0; fine, noted only because intermediate commits are
   not proven.
 
+
+### J. New in round 6 (e0aedd7): Phase 4, weather and search
+
+### F-100 [BLOCKER] Words that are not a place are sent to a third-party geocoder
+- Status: OPEN
+- Commit: e0aedd7   File: backend/.../weather/WeatherQuestion.kt:28-31,52-53; weather/WeatherService.kt:87;
+  decision/ModelDecisionEngine.kt (`lastPlace`)
+- What goes wrong (a sub-review replayed the commit's exact patterns in a scratch JVM; I re-read
+  the patterns and agree): `PLACE` takes up to 60 characters of anything after in/for/at/near/
+  around, filtered only on its first word, and sends it as `name=` to Open-Meteo.
+  "do I need a jacket for Sarah's funeral" sends "Sarah's funeral". "what's the weather forecast
+  for Dave's chemo appointment" sends "Dave's chemo appointment". The follow-up "what about Dave's
+  surgery" sends "Dave's surgery". `lastPlace` also reads the previous four transcript lines,
+  which include other people. This is on by default, is outside the zero-retention setting, and
+  still runs with web search switched off. ADR-058 and `.env.example` say only a town leaves.
+- Suggested fix: send only what looks like a place (at most four words, no possessive, not a
+  common noun; better, a bundled US gazetteer and no geocoder at all), never from a bystander's
+  line, and put the feature behind the same switch as search. Correct the ADR.
+
+### F-101 [MAJOR] The forecast is often for the wrong town
+- Status: OPEN
+- Commit: e0aedd7   File: WeatherService.kt:87-90; WeatherQuestion.kt:28,33-36,45-46
+- What goes wrong (replayed by the sub-review):
+  - The geocoder is restricted to the US, so "what's the weather in Paris" (or London, Rome,
+    Dublin) answers for the US town of that name, and because a report exists, search is off.
+  - The largest town of a name always wins and a spoken state is never compared: from Salina,
+    "weather in Abilene" is Texas, "Minneapolis" is Minnesota, "Manhattan" is New York, and with
+    the test's own data "Salina Utah" returns Salina, Kansas.
+  - "<weather> for <time> in <place>" loses the place: "what's the forecast for the weekend in
+    Denver", "the weather for tomorrow in Kansas City", "for Friday in Wichita" all return no
+    place, so with a home location set the user is given Salina's forecast.
+  - Non-places become places: "near me" gives "me", "at home" gives "home" (a real town), "at
+    noon", "in two hours", "for Christmas" (a real town), "in west virginia" is split into city
+    "west", state "Virginia".
+  - A bystander's "I heard the weather in Phoenix is brutal" decides the place of the user's next
+    "will it rain tomorrow".
+- Suggested fix: geocode without a country filter and use the weather service only when the best
+  match is in the US; filter on the state when one was said, else prefer nearest to home; stop the
+  place at in/near/at; a proper not-a-place list; say the state when the town resolved is not in
+  the user's state, so a wrong town is at least heard.
+
+### F-102 [MAJOR] What counts as a weather question is wrong in both directions
+- Status: OPEN
+- Commit: e0aedd7   File: WeatherQuestion.kt:11-17; backend/.../ai/NeedsCurrentInformation.kt:43-50;
+  ModelDecisionEngine.kt:178,204,254; ai/PersonalQuestion.kt
+- What goes wrong (replayed):
+  - Taken as weather, which also switches off search and the model's own request for one: "will
+    the Storm win tonight", "is the storm playing tonight", "how did they weather the storm", "my
+    wife is feeling under the weather", "what's an umbrella policy", "how hot is it on the sun";
+    and after any weather exchange, "what about the Chiefs", "why", "really", "are you sure".
+  - Recognised by neither the forecast nor the search list: "what's the temperature", "is it
+    cold outside", "is it sunny out", "what's it like outside", "will it be hot tomorrow",
+    "should I bring a coat", "when will the rain stop", "is there a tornado warning", "what's the
+    humidity". The only route left is the model asking for a search, and that retry skips the
+    forecast.
+  - "what about tomorrow" loses the official forecast whenever Operator's own answer contained
+    "today", "tonight" or "now", because that line becomes the topic. The test uses "Operator:
+    Showers."
+  - `PersonalQuestion` blocks world questions from search: "do you remember who won the Chiefs
+    game last night", "remind me who won the Super Bowl". And with no home location set, "is it
+    going to rain on my daughter's game tonight" now gets no forecast, no search and no offer of
+    one, where it used to be searched.
+- Suggested fix: keep the model's "this is not what was asked, search instead" escape when a
+  report is attached; add temperature/cold/hot/sunny/freeze/humidity/wind/tornado shapes; skip
+  Operator's own lines when choosing the topic; let the searched retry try the forecast first.
+
+### F-103 [MAJOR] Timing: stale labels from the cache, a slow hourly call discards a good forecast, and the searched retry has what is left
+- Status: OPEN
+- Commit: e0aedd7   File: WeatherService.kt:70,101-108,115; ModelDecisionEngine.kt:116-124,264
+- What goes wrong (traced by the sub-review):
+  - The cache keeps rendered text. "What's the weather in Salina" at 23:55 Thursday, then "and
+    tomorrow?" at 00:03 Friday: the cached text says "Tomorrow (Friday)" while the prompt says it
+    is Friday. This is the "wrong day at night" bug the phase exists to remove, within ten minutes
+    of midnight, 06:00 and 18:00.
+  - The hourly call is "worth having, not worth failing for", but it is awaited inside the 4 s
+    budget; a slow one times the whole lookup out and the forecast already in hand is thrown away.
+  - The model-requested search shares the first attempt's clock. If the first attempt took more
+    than about 6 s, the searched retry cannot finish and the user gets the apology. The reason
+    code is matched exactly, so "needs_search" is plain silence; and an already-searched first
+    attempt that asks again is paid for twice.
+- Suggested fix: cache the periods and render per request; a short separate wait for hourly; cap
+  the first attempt when a search may follow; compare the reason code case-insensitively and only
+  retry when the first attempt was unsearched.
+
+### F-104 [MINOR] Smaller items from round 6
+- Status: OPEN
+- Commit: e0aedd7
+- Prompt v2: it never mentions the "ask for a search" signal that the user turn introduces, and
+  "silence is a failure to answer" pulls against it; "Do not repeat" Operator's lines contradicts
+  the deliberate allowance for "what did you say?"; the context block prints `Trigger:
+  DIRECT_REQUEST` while the user turn and the prompt say DIRECT_ADDRESS; the only speak example
+  contains a joke and is shown at wit OFF; "never a link" sits only under live data; "Sir" still
+  assumes the user's gender; the live-data path lacks the "late in the evening, today's weather
+  is tonight's" line the search path has.
+- JSON mode: one unrelated 400/404/422 followed by a successful retry marks the model as refusing
+  JSON until restart.
+- `config.redacted()` does not show whether official weather is on, against its own rule that
+  settings which change what leaves the machine are visible.
+- Unknown places are geocoded again on every question; the place cache stops at 50 and never
+  evicts.
+- HW/live: whether the geocoder accepts "Salina, Kansas" (the documented home format) at all is
+  unknown; if it matches on name only, every no-place weather question falls back to search. One
+  live call settles it; ask the owner before making it.
+
+### F-105 [MAJOR] The new tests pass with the behaviour removed
+- Status: OPEN
+- Commit: e0aedd7
+- No test loads the shipped `operator-decision-v2.txt`; every decision test writes a one-line
+  stub. Empty the shipped file and everything is green.
+- `WeatherTest`: every fixture has an empty `detailedForecast`, so the text real data produces is
+  never seen; no fixture period has ended, so the "still to come" filters can be deleted; the
+  clock is fixed, so cache expiry and rendering across midnight are untested; the mock returns
+  Salina for any query, so place handling in follow-ups is unproven; the "Paris" case uses an
+  empty geocoder reply, which is not what a US-only geocoder returns.
+- `LookingUpTest`: all four "personal" inputs are in the never-search set, so the "memory first"
+  term can be deleted; no retrieval is wired, so memory being consulted is never observed; the
+  follow-up test uses "Operator: Showers." (see F-102).
+- Suggested fix: as F-087. A test that loads the shipped prompt and checks its required sections.
+
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
 
@@ -1276,3 +1415,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 4 addendum, 4f56ecf: CI for eb20724 and 26245cc failed in the new emulator job (the name was not heard when it ran straight into the question); 4f56ecf sets the spotter to need one trailing blank instead of two and is green in all jobs. Core and backend unchanged since eb20724. No replies to rounds 3 and 4 yet; nothing re-marked.
 - Round 5, adf4a6f: 18 verified; Phases 1-3 accepted off-hardware pending green CI.
 - Round 5 addendum, 4dc3e73: CI is green in all three jobs (adf4a6f failed only because the CI health check did not send the token). The condition on Phases 1, 2 and 3 is met: accepted as done off the hardware. Please mark them DONE. Code unchanged since adf4a6f.
+- Round 6, e0aedd7: Phase 4 reviewed, not accepted; 4 verified, F-010 reopened, 6 opened (F-100 to F-105).
