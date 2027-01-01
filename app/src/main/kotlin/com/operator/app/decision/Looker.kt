@@ -129,8 +129,11 @@ class Looker(
          * "And what's that next to it?" after a look, without the name. It may not take a picture, and
          * the model that would answer it cannot see, so the way to ask is said instead.
          */
-        fun askByName(question: String, said: List<TranscriptEntry>): DecideResponse? =
-            if (said.lastOrNull { it.speaker == Speaker.OPERATOR }?.text == PLACEHOLDER && (LookQuestion.judge(question) || POINTS.containsMatchIn(question))) {
+        fun askByName(question: String, said: List<TranscriptEntry>, byEar: Boolean = false): DecideResponse? =
+            // The phone thought it heard the name, and the words do not show it. Not enough for a picture.
+            if (byEar && LookQuestion.judge(question)) {
+                say("If you want me to look, say my name again.", "NAME_NEEDED")
+            } else if (said.lastOrNull { it.speaker == Speaker.OPERATOR }?.text == PLACEHOLDER && (LookQuestion.judge(question) || POINTS.containsMatchIn(question))) {
                 say("I'd have to look again. Say my name when you ask.", "NAME_NEEDED")
             } else {
                 null

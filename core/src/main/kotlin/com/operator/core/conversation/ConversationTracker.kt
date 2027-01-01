@@ -14,6 +14,8 @@ sealed interface Turn {
         val unnamed: Boolean = false,
         /** Short, and said after Operator asked something: it may be the answer. */
         val reply: Boolean = false,
+        /** The phone heard the name, and the transcript does not show it. Good enough to answer, not to take a picture. */
+        val byEar: Boolean = false,
     ) : Turn
 
     /** The name was said and nothing asked yet. The next line is the question. */
@@ -51,6 +53,9 @@ class ConversationTracker(
 
     /** After a press, when it was pressed: what somebody was already saying is not the question. */
     private var invitedAt = Long.MIN_VALUE
+
+    /** When the phone heard the name and then a pause, and said "go ahead". */
+    private var promisedAt = Long.MIN_VALUE
     private var followUpUntil = Long.MIN_VALUE
     private var openQuestion: String? = null
     private var openUnnamed = false
@@ -78,13 +83,15 @@ class ConversationTracker(
         if (text.isEmpty()) return Turn.Ambient
 
         if (named && !WakeWord.isAddressed(text, name)) {
+            // It was told to go ahead and did, whatever the name was written down as.
+            if (promisedAt in startedAtMillis..endedAtMillis) requestIn(text)?.let { return question(it, endedAtMillis, byEar = true) }
             when (val request = mangledAddress(text)) {
                 null -> Unit
                 "" -> {
                     listenFrom(endedAtMillis)
                     return Turn.Attention
                 }
-                else -> return question(request, endedAtMillis)
+                else -> return question(request, endedAtMillis, byEar = true)
             }
         }
 
@@ -126,6 +133,14 @@ class ConversationTracker(
         invitedAt = nowMillis - PRESS_MILLIS
     }
 
+    /** The phone heard the name by itself and answered it, so the question is wanted whatever the transcript makes of the name. */
+    @Synchronized
+    fun nameHeard(atMillis: Long) {
+        listenFrom(atMillis)
+        invitedAt = atMillis
+        promisedAt = atMillis
+    }
+
     private fun listenFrom(atMillis: Long) {
         attentionUntil = atMillis + attentionMillis
         invitedAt = Long.MIN_VALUE
@@ -164,7 +179,7 @@ class ConversationTracker(
         awaitingReply = false
     }
 
-    private fun question(text: String, endedAtMillis: Long, unnamed: Boolean = false): Turn {
+    private fun question(text: String, endedAtMillis: Long, unnamed: Boolean = false, byEar: Boolean = false): Turn {
         if (isDismissal(text)) return dismiss(text, named = !unnamed)
         attentionUntil = Long.MIN_VALUE
         invitedAt = Long.MIN_VALUE
@@ -174,7 +189,7 @@ class ConversationTracker(
         openQuestion = text
         openUnnamed = unnamed
         openQuestionEndedAt = endedAtMillis
-        return Turn.Question(text, unnamed = unnamed, reply = reply)
+        return Turn.Question(text, unnamed = unnamed, reply = reply, byEar = byEar)
     }
 
     private fun dismiss(text: String, named: Boolean): Turn {
@@ -234,6 +249,9 @@ class ConversationTracker(
             }
             return if (greeted && found.size in 2..MANGLED_WORDS) "" else null
         }
+
+        private fun requestIn(text: String): String? =
+            WORD.findAll(text.lowercase().replace('’', '\'')).drop(1).take(MANGLED_WORDS).firstOrNull { it.value in REQUEST_OPENERS }?.let { text.substring(it.range.first) }
 
         private val WORD = Regex("[\\p{L}\\p{N}']+")
         private fun words(text: String) = WORD.findAll(text.lowercase()).map { it.value }.toList()

@@ -23,20 +23,27 @@ interface NameFollower {
  * At once if the user stops after it, and not at all if they carry straight on into the question:
  * the microphone is open, and a chime over somebody's words is worse than none.
  */
-class NameChime(private val pauseFrames: Int, private val wordFrames: Int) {
+class NameChime(
+    private val pauseFrames: Int,
+    private val wordFrames: Int,
+    /** More speech than this before the name, and it ends a question rather than opening one: "What's the weather, Operator?" */
+    private val leadFrames: Int = Int.MAX_VALUE,
+) {
     private var heard = false
     private var done = false
     private var quiet = 0
     private var loudSince = 0
+    private var loudBefore = 0
 
     /** True for the one frame on which to chime. */
     fun due(heardYet: Boolean, loud: Boolean): Boolean {
         quiet = if (loud) 0 else quiet + 1
+        if (loud && !heardYet) loudBefore++
         if (heardYet && heard && loud) loudSince++
         heard = heardYet
         if (!heard || done) return false
         // The model reports a name a little late, so a stray frame or two may still be the name itself.
-        if (loudSince > wordFrames) done = true
+        if (loudSince > wordFrames || loudBefore > leadFrames) done = true
         else if (quiet >= pauseFrames) { done = true; return true }
         return false
     }

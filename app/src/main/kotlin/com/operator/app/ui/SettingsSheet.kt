@@ -65,6 +65,8 @@ data class SettingsState(
     /** Why the voice could not be heard just now, when it could not. */
     val whyNoVoice: String? = null,
     val version: String = "",
+    /** A build for testing, where Diagnostics opens at a touch. */
+    val testing: Boolean = true,
 )
 
 data class SettingsActions(
@@ -131,7 +133,9 @@ internal fun SettingsContent(state: SettingsState, actions: SettingsActions, sti
         }
         Text("About", style = MaterialTheme.typography.bodyLarge, color = OperatorColors.Cream, modifier = Modifier.padding(top = 20.dp))
         Words("Operator ${state.version}")
-        TextButton(onClick = actions.onDiagnostics, modifier = Modifier.heightIn(min = 48.dp).testTag("diagnostics")) { Text("Diagnostics", style = MaterialTheme.typography.bodyMedium, color = OperatorColors.CreamDim) }
+        var warned by rememberSaveable { mutableStateOf(state.testing) }
+        if (!warned) Words("Diagnostics is for testing. What you change there can undo your choices here.")
+        TextButton(onClick = { if (warned) actions.onDiagnostics() else warned = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("diagnostics")) { Text("Diagnostics", style = MaterialTheme.typography.bodyMedium, color = OperatorColors.CreamDim) }
     }
 }
 

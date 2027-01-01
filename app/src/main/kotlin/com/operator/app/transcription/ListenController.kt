@@ -276,7 +276,7 @@ class ListenController(
     private class Following {
         @Volatile var heard = false
         var told = false
-        val chime = NameChime(pauseFrames = PAUSE_FRAMES, wordFrames = WORD_FRAMES)
+        val chime = NameChime(pauseFrames = PAUSE_FRAMES, wordFrames = WORD_FRAMES, leadFrames = LEAD_FRAMES)
     }
 
     private suspend fun follow(frames: Channel<Pair<Following, ShortArray>>) {
@@ -494,6 +494,8 @@ class ListenController(
         /** Quiet after the name that means it was all they said: 240 ms, where a pause between words is shorter. */
         const val PAUSE_FRAMES = 12
         /** Sound after the name is known that means they went on: 100 ms. */
+        /** "Um, hey, Operator" takes less than this. */
+        const val LEAD_FRAMES = 65
         const val WORD_FRAMES = 5
         /** Five seconds of speech waiting to be listened to for the name. */
         const val FOLLOW_FRAMES = 256

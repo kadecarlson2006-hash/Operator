@@ -39,6 +39,9 @@ class NameGateTest {
         assertEquals(6, chimesAt("llnl..."))
         assertEquals(-1, chimesAt("llnllll......"), "the pause belongs to the question")
         assertEquals(-1, chimesAt("llll......"), "no name")
+        val last = NameChime(3, 2, leadFrames = 4)
+        repeat(5) { last.due(false, loud = true) }
+        repeat(9) { assertFalse(last.due(true, loud = false), "the name came last") }
         // The model is late, and the quiet has already begun.
         val late = NameChime(3, 2)
         repeat(5) { assertFalse(late.due(false, loud = false)) }

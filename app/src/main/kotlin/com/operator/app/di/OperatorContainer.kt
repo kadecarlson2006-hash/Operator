@@ -86,6 +86,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -237,19 +238,49 @@ class OperatorContainer(app: Application) {
     val attentive: StateFlow<Boolean> = _attentive.asStateFlow()
     private var attention: Job? = null
 
-    private fun attend(on: Boolean) {
+    /** [promised] when a chime said to go ahead, so that a second one says when that is over. */
+    private fun attend(on: Boolean, promised: Boolean = false) {
         attention?.cancel()
         _attentive.value = on
-        if (on) attention = appScope.launch { delay(ATTENTION_MILLIS); _attentive.value = false }
+        if (on) attention = appScope.launch {
+            delay(ATTENTION_MILLIS)
+            _attentive.value = false
+            if (promised && glassesAudio.session.value && !silenced() && !hearing() && !speech.state.value.busy) cues.dismissed()
+        }
+    }
+
+    /** Somebody is talking, or what they said is being written down. */
+    private fun hearing(): Boolean = listen.state.value.status.let { it == ListenStatus.CAPTURING || it == ListenStatus.TRANSCRIBING }
+
+    private var tick: Job? = null
+
+    /** Heard, and taking a while. Only when it does, and never over anybody. */
+    private fun tickIfSlow(askedAtMillis: Long) {
+        tick?.cancel()
+        tick = appScope.launch {
+            delay((askedAtMillis + TICK_MILLIS - System.currentTimeMillis()).coerceAtLeast(0))
+            if (decision.state.value.answering && !speech.state.value.busy && listen.state.value.status != ListenStatus.CAPTURING) cues.working()
+        }
     }
 
     /** "I'm asking now": a tap in place of the name. */
     fun askNow() {
         if (silenced() || !glassesAudio.session.value) return
-        if (speech.state.value.busy) glassesAudio.stopSpeaking()
+        val talking = speech.state.value.busy
+        if (talking) glassesAudio.stopSpeaking()
         conversation.invite(System.currentTimeMillis())
-        attend(true)
-        cues.attention()
+        attend(true, promised = true)
+        // Not over the end of its own voice.
+        if (talking) appScope.launch { speechFree(); cues.attention() } else cues.attention()
+    }
+
+    /** A tap instead of saying it: whatever was asked, or about to be, is dropped. */
+    fun neverMind() {
+        conversation.reset()
+        attend(false)
+        decision.cancelQuestion()
+        responseTimes.dropped()
+        cues.dismissed()
     }
 
     /** Something is wrong, and the user has asked for another try. */
@@ -262,6 +293,8 @@ class OperatorContainer(app: Application) {
 
     /** [askNow], for something that has only just started listening. */
     fun askWhenReady() {
+        // Unmuting later is not asking.
+        if (stateManager.current.muted) return
         appScope.launch {
             withTimeoutOrNull(READY_MILLIS) {
                 glassesAudio.session.first { it }
@@ -290,7 +323,9 @@ class OperatorContainer(app: Application) {
     /** The name and then a pause: answered from the phone, without waiting for it to be written down. */
     private fun acknowledgeName() {
         acknowledgedAt = SystemClock.elapsedRealtime()
-        cues.acknowledge()
+        conversation.nameHeard(System.currentTimeMillis())
+        attend(true, promised = true)
+        cues.attention()
     }
 
     private val unheard = Unheard(cues, clock = SystemClock::elapsedRealtime, spotsName = nameSpotter != null)
@@ -319,6 +354,7 @@ class OperatorContainer(app: Application) {
         appScope,
         selectionSupplier = ::audioSelection,
         audioAllowed = { !silenced() && stateManager.current.isProcessing },
+        waiting = { calls.active.value && !stateManager.current.muted && stateManager.current.isProcessing },
     )
 
     /** Meta Wearables toolkit when compiled in, otherwise an honest no-op (ADR-004 / ADR-013). */
@@ -375,6 +411,8 @@ class OperatorContainer(app: Application) {
         phoneVoice.prepare(listOf(text))
         withTimeoutOrNull(CONFIRMATION_WAIT_MILLIS) { while (phoneVoice.line(text) == null) delay(50) }
         if (phoneVoice.line(text) == null) return false
+        // Not the answer, so nothing that waits for one is told.
+        if (text == DecisionController.STILL_LOOKING) return cues.sayNow(text)
         conversation.onAnswering()
         firstWord(ResponseTimes.Kind.PHONE)
         return cues.sayNow(text).also { phoneVoice.drop(text); if (it && text != LocalTools.NAME_FIRST) conversation.onOperatorFinished(System.currentTimeMillis()) }
@@ -437,13 +475,16 @@ class OperatorContainer(app: Application) {
         conversation = conversation,
         ask = { question -> if (isMute(question)) { stateManager.emergencyMute(); true } else decision.ask(question) },
         onAddressed = { turn ->
-            if (turn is Turn.Question) transcript.entries().lastOrNull { it.speaker != Speaker.OPERATOR }?.let { responseTimes.heard(it.atMillis, turn.continues) }
-            attend(turn == Turn.Attention)
+            // The last word, and not the end of the pause that showed it was the last.
+            val saidAt = transcript.entries().lastOrNull { it.speaker != Speaker.OPERATOR }?.let { it.atMillis - ListenController.HANGOVER_MILLIS }
+            if (turn is Turn.Question && saidAt != null) responseTimes.heard(saidAt, turn.continues)
+            attend(turn == Turn.Attention, promised = true)
             when (turn) {
                 // Already answered, if the phone heard the name as it was said.
-                Turn.Attention -> if (SystemClock.elapsedRealtime() - acknowledgedAt > ACKNOWLEDGED_MILLIS) cues.attention()
+                // They may have gone on without waiting for it, and nobody is chimed over.
+                Turn.Attention -> if (SystemClock.elapsedRealtime() - acknowledgedAt > ACKNOWLEDGED_MILLIS && listen.state.value.status != ListenStatus.CAPTURING) cues.attention()
                 // A remark that turns out to answer nothing is met with silence, so no chime promises otherwise.
-                is Turn.Question -> if (!isMute(turn) && !turn.continues && !(turn.reply && turn.unnamed)) cues.working()
+                is Turn.Question -> if (!isMute(turn) && !turn.continues && !(turn.reply && turn.unnamed)) tickIfSlow(saidAt ?: System.currentTimeMillis())
                 Turn.Dismissed -> {
                     decision.cancelQuestion()
                     responseTimes.dropped()
@@ -461,6 +502,8 @@ class OperatorContainer(app: Application) {
         if (allowed) {
             glassesAudio.unmute()
             reminders.check()
+            if (droppedByCall) appScope.launch { delay(ROUTE_SETTLE_MILLIS); sayOnPhone(DROPPED_BY_CALL) }
+            droppedByCall = false
             if (volunteeringBeforeMute) ambient.setEnabled(true)
             volunteeringBeforeMute = false
             return
@@ -470,12 +513,14 @@ class OperatorContainer(app: Application) {
         // Forget what was already heard: keeping it would feed prompts the conversation the user
         // just muted.
         transcript.clear()
+        droppedByCall = calls.active.value && decision.state.value.answering
         abandonConversation()
         volunteeringBeforeMute = ambient.state.value.enabled
         ambient.setEnabled(false)
     }
 
     private var volunteeringBeforeMute = false
+    private var droppedByCall = false
 
     /** Mute means forgetting the exchange too: nothing asked before it may be answered after it. */
     private fun abandonConversation() {
@@ -528,7 +573,7 @@ class OperatorContainer(app: Application) {
         bluetoothStatus.start()
         audioSubsystemReporter.start(appScope)
         glassesSubsystemReporter.start(appScope)
-        phoneVoice.prepare(listOf(CuePlayer.UNREACHABLE, CuePlayer.SPENT, CuePlayer.SAVING, CuePlayer.UNDONE))
+        phoneVoice.prepare(listOf(CuePlayer.UNREACHABLE, CuePlayer.SPENT, CuePlayer.SAVING, CuePlayer.UNDONE, DecisionController.STILL_LOOKING))
         locator.state
             .onEach { c ->
                 stateManager.updateSubsystem(
@@ -547,6 +592,10 @@ class OperatorContainer(app: Application) {
         combine(glassesAudio.session, calls.active) { on, onCall -> on && !onCall }.distinctUntilChanged().onEach(headsetButton::hold).launchIn(appScope)
         stateManager.state.map { it.muted }.distinctUntilChanged().drop(1)
             .onEach { if (glassesAudio.session.value && !calls.active.value) { if (it) cues.muted() else cues.unmuted() } }.launchIn(appScope)
+        calls.active.drop(1).onEach { if (glassesAudio.session.value && !stateManager.current.muted && !glassesAway.value) { if (it) cues.muted() else cues.unmuted() } }.launchIn(appScope)
+        speech.state.map { it.phase == SpeechPhase.PLAYING }.distinctUntilChanged().onEach(headsetButton::show).launchIn(appScope)
+        // One that ended in a tone instead of words is still a wait, and the next question is not it.
+        decision.state.map { !it.answering && it.error != null }.distinctUntilChanged().filter { it }.onEach { firstWord(ResponseTimes.Kind.FAILED) }.launchIn(appScope)
         // Muted counts as stopped: opening the app again must not undo a mute.
         combine(glassesAudio.session, stateManager.state.map { it.muted }) { on, muted -> on && !muted }
             .distinctUntilChanged().drop(1).onEach { settings.listening = it }.launchIn(appScope)
@@ -583,7 +632,7 @@ class OperatorContainer(app: Application) {
                     if (now.phase == SpeechPhase.ERROR) now.failure?.let(cues::failed) ?: cues.failed()
                 }
                 if (now.phase == SpeechPhase.PLAYING) decision.state.value.let {
-                    firstWord(if (it.reasonCode == Looker.LOOKED) ResponseTimes.Kind.LOOKED else if (it.searched) ResponseTimes.Kind.SEARCHED else if (it.modelCalled || it.liveSource != null) ResponseTimes.Kind.PLAIN else ResponseTimes.Kind.PHONE)
+                    firstWord(if (it.reasonCode in FAILURES) ResponseTimes.Kind.FAILED else if (it.reasonCode?.startsWith("MEMORY_") == true) ResponseTimes.Kind.MEMORY else if (it.reasonCode == Looker.LOOKED) ResponseTimes.Kind.LOOKED else if (it.searched) ResponseTimes.Kind.SEARCHED else if (it.modelCalled || it.liveSource != null) ResponseTimes.Kind.PLAIN else ResponseTimes.Kind.PHONE)
                 }
                 wasBusy = now.busy
             }
@@ -625,6 +674,9 @@ class OperatorContainer(app: Application) {
         /** Longer than any reply Operator gives; past it, something is stuck and the answer goes anyway. */
         /** Longer than writing down two words ever takes. */
         const val ACKNOWLEDGED_MILLIS = 15_000L
+        const val DROPPED_BY_CALL = "I dropped your question when the call came in."
+        val FAILURES = setOf("TOO_SLOW", "MODEL_UNAVAILABLE", "UNREADABLE_DECISION")
+        const val TICK_MILLIS = 1_500L
         const val READY_MILLIS = 10_000L
         const val ATTENTION_MILLIS = 8_000L
         const val SPEECH_WAIT_MILLIS = 30_000L

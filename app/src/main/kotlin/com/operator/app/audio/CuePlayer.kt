@@ -81,20 +81,24 @@ class CuePlayer(
     val sounding: Boolean get() = playing.get() > 0
     private val playing = AtomicInteger()
 
-    // Short as well, below ListenController.MIN_SPEECH_MILLIS: an echo that outlasts [sounding] is
-    // then discarded as a click instead of being transcribed.
-    override fun attention() = play(Tone(660.0, 60), Tone(990.0, 70))
-    /**
-     * The same chime while the user still has the floor. The microphone goes on listening through it,
-     * because the question may begin before it ends. Returns without waiting.
-     */
-    fun acknowledge() {
-        scope.launch { renderSafely(tones(listOf(Tone(660.0, 60), Tone(990.0, 70))), deafen = false) }
-    }
+    @Volatile private var askedAt = 0L
 
-    override fun working() = play(Tone(660.0, 60))
-    override fun looked() = play(Tone(1_320.0, 30), Tone(880.0, 30), Tone(1_320.0, 30))
-    override fun dismissed() = play(Tone(660.0, 60), Tone(495.0, 70))
+    // These four come while the user has the floor, so the microphone goes on listening through them: a
+    // question may begin before they end. Each is below ListenController.MIN_SPEECH_MILLIS, so that on
+    // its own it is discarded as a click instead of being transcribed.
+    override fun attention() {
+        val now = System.currentTimeMillis()
+        // Two quick taps are one invitation.
+        if (now - askedAt < ONE_INVITATION_MILLIS) return
+        askedAt = now
+        over(Tone(660.0, 60), Tone(990.0, 70))
+    }
+    override fun working() = over(Tone(660.0, 60))
+    override fun looked() = over(Tone(1_320.0, 30), Tone(880.0, 30), Tone(1_320.0, 30))
+    override fun dismissed() = over(Tone(660.0, 60), Tone(495.0, 70))
+
+    private fun over(vararg tones: Tone) { scope.launch { renderSafely(tones(tones.toList()), deafen = false) } }
+
     override fun muted() = play(Tone(495.0, 70), Tone(330.0, 110))
     override fun unmuted() = play(Tone(330.0, 70), Tone(495.0, 70), Tone(660.0, 70))
     override fun failed() = play(Tone(440.0, 80), Tone(330.0, 80))
@@ -185,6 +189,7 @@ class CuePlayer(
         private const val TAG = "CuePlayer"
         private const val SAMPLE_RATE_HZ = 16_000
         private const val FADE_MILLIS = 10
+        private const val ONE_INVITATION_MILLIS = 700L
         private const val DRAIN_MILLIS = 120L
         private const val VOLUME = 0.25
     }

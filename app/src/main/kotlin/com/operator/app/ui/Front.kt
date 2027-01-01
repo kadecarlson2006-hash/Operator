@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.operator.app.BuildConfig
 import com.operator.app.backend.Reach
 import com.operator.app.front.Personality
 import com.operator.app.front.Talk
@@ -59,6 +60,7 @@ internal fun Front(
         onPhoneSettings = onPhoneSettings,
         onRetry = viewModel::retry,
         onUsePhone = viewModel::carryOnWithPhone,
+        onCancel = viewModel::neverMind,
     )
 
     if (!setUp) {
@@ -98,6 +100,7 @@ internal fun Front(
                         else -> null
                     },
                     version = state.appVersion,
+                    testing = BuildConfig.DEBUG,
                 ),
                 SettingsActions(
                     onTalk = viewModel::setTalk, onPersonality = viewModel::setPersonality, onHearVoice = viewModel::hearVoice, onLoadMemories = viewModel::loadMemories,

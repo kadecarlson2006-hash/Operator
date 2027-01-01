@@ -13,6 +13,28 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## Round 13, part 2: F-241, F-213, F-210, and the rest of F-240 and F-231
+
+For re-review. Tested without a phone; every sound is HW.
+
+- **F-241** The phone hearing the bare name opens the question window by itself, and what follows is answered however the name was written down
+  (your five spellings are a test). No chime that comes while the user has the floor deafens the microphone. No "go ahead" when more than 1.3 s of speech came before
+  the name, when somebody has gone on talking, or twice for two quick taps. The thinking tick comes 1.5 s after the last word and only if there is no
+  answer yet. A falling tone when the window lapses unused. The camera needs the name in the transcript; if only the phone heard it, Operator asks for it again.
+  Open: the mute tone racing the link, the model loading on the main thread, every un-named utterance being decoded twice, and the 8 s after a false hit.
+- **F-213** Waits are counted from the last word. Failures and memory have kinds of their own, and a question that ends in a tone closes its measurement.
+  The limit is 15 s again, 16.5 s on the phone, with "Still looking." at 8 s. A memory command that runs out of time is no longer invited to be repeated.
+  The 5 s for the first look before a search is unchanged, until there are live numbers.
+- **F-210** A tone when a call begins and when it ends, and "I dropped your question when the call came in." START during a call keeps the session and
+  opens the microphone after it. Open: a test that Operator's own recording is not a call, speaking over a talker after 2 s, and a reminder due during a call
+  if Operator was stopped.
+- **F-240** The media session says "paused" unless Operator is speaking and ignores next and previous. The tile says "Speaking". Asking while muted no longer
+  asks at the unmute. Declined: giving the button up while muted, because it is how to unmute with the phone put away; music that is playing still gets it.
+- **F-231** The caption keeps its minute by the clock, and is not wiped by a later silent decision, so it can still be rated. A tap while it is thinking or
+  waiting means "never mind". Diagnostics warns first in a build that is not for testing. Open: a tap while the phone's own voice is speaking asks instead of stopping.
+
+Next: **F-190**, **F-212**, **F-233**, **F-242**, and the open parts above.
+
 ## Round 13: F-230, and most of F-231, F-232 and F-240
 
 For re-review. Nothing here has run with real glasses.

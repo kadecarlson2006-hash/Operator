@@ -8,7 +8,7 @@ import com.operator.core.model.WitLevel
 enum class Face { ASLEEP, LISTENING, HEARD, THINKING, SPEAKING, MUTED, TROUBLE }
 
 /** What a tap on the orb does in the state it is in. */
-enum class Tap(val label: String) { START("Start listening"), ASK("Ask without saying the name"), STOP("Stop speaking"), UNMUTE("Unmute"), RETRY("Try again"), USE_PHONE("Carry on with the phone"), NOTHING("") }
+enum class Tap(val label: String) { START("Start listening"), ASK("Ask without saying the name"), STOP("Stop speaking"), UNMUTE("Unmute"), RETRY("Try again"), USE_PHONE("Carry on with the phone"), CANCEL("Never mind"), NOTHING("") }
 
 /** Everything the front screen depends on, and nothing of how it looks (ADR-065). */
 data class Now(
@@ -85,7 +85,7 @@ data class Now(
             Face.TROUBLE -> if (glassesAway) Tap.USE_PHONE else Tap.RETRY
             Face.SPEAKING -> Tap.STOP
             Face.MUTED -> if (muted) Tap.UNMUTE else Tap.NOTHING
-            Face.HEARD, Face.THINKING -> Tap.NOTHING
+            Face.HEARD, Face.THINKING -> Tap.CANCEL
         }
 }
 

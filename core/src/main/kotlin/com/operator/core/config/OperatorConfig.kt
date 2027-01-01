@@ -75,7 +75,7 @@ data class OperatorConfig(
      */
     val searchRewriteTimeoutMillis: Long = 3_500,
     /** The most a spoken answer may take to decide, everything included. Past it Operator says it could not. */
-    val answerDeadlineMillis: Long = 11_000,
+    val answerDeadlineMillis: Long = 15_000,
     /** How many results to pull in. More context, more cost. */
     val webSearchMaxResults: Int = 3,
     /** Dollars a day, after which nothing paid is sent until midnight (ADR-060). Null for no limit. */
@@ -200,7 +200,7 @@ private val NO_LIMIT = setOf("off", "none", "no", "false", "unlimited")
                 searchQueryRewrite = flag(Keys.SEARCH_QUERY_REWRITE, str(Keys.SEARCH_QUERY_REWRITE)) ?: defaults.searchQueryRewrite,
                 searchRewriteTimeoutMillis = str(Keys.SEARCH_REWRITE_TIMEOUT_MS)?.toLongOrNull()?.coerceIn(500, 10_000)
                     ?: defaults.searchRewriteTimeoutMillis,
-                answerDeadlineMillis = str(Keys.ANSWER_DEADLINE_SECONDS)?.toLongOrNull()?.coerceIn(5, 11)?.times(1_000)
+                answerDeadlineMillis = str(Keys.ANSWER_DEADLINE_SECONDS)?.toLongOrNull()?.coerceIn(5, 15)?.times(1_000)
                     ?: defaults.answerDeadlineMillis,
                 webSearchMaxResults = str(Keys.WEB_SEARCH_MAX_RESULTS)?.toIntOrNull()?.coerceIn(1, 10)
                     ?: defaults.webSearchMaxResults,

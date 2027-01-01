@@ -28,6 +28,8 @@ class GlassesAudioCoordinator(
     private val scope: CoroutineScope,
     private val selectionSupplier: () -> RouteSelection,
     private val audioAllowed: () -> Boolean,
+    /** Not now, but soon and by itself: on a call. */
+    private val waiting: () -> Boolean = { false },
 ) {
     private val _session = MutableStateFlow(false)
 
@@ -36,10 +38,10 @@ class GlassesAudioCoordinator(
 
     private var resumeJob: Job? = null
 
-    /** Begins a session. False when Operator is muted or off. */
+    /** Begins a session. False when Operator is muted or off. During a call it begins without the microphone, which [unmute] opens after it. */
     @Synchronized
     fun startListening(): Boolean {
-        if (!audioAllowed()) return false
+        if (!audioAllowed() && !waiting()) return false
         _session.value = true
         openMicrophone()
         return true

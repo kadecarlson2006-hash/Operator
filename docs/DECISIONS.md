@@ -1005,3 +1005,10 @@ the model cannot load, everything is sent as before, because a name that does no
 - Starting without glasses is a choice, and the screen says that answers are out loud.
 - What nobody asked for is said only through something worn, whatever else is chosen.
 - Opening the app does not open the microphone. It used to go on where it had left off.
+
+## ADR-069: The phone's ear opens the conversation
+
+- When the phone hears its name and then a pause, it chimes and the question is wanted from that moment. The transcript is a second
+  opinion and no longer a veto: a chime that is followed by silence is the worst of both.
+- This means a false hit can have a stranger's next sentence answered. It cannot have a picture taken: the camera still needs the name
+  in the transcript.

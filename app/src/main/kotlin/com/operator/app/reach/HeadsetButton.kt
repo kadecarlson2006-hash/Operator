@@ -38,12 +38,6 @@ class HeadsetButton(
     private var wanted = false
     private val session by lazy {
         MediaSession(context, "Operator").apply {
-            setPlaybackState(
-                PlaybackState.Builder()
-                    .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE)
-                    .setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0f)
-                    .build(),
-            )
             setCallback(
                 object : MediaSession.Callback() {
                     override fun onMediaButtonEvent(intent: Intent): Boolean {
@@ -57,15 +51,27 @@ class HeadsetButton(
         }
     }
 
-    /** Holds the button for as long as Operator is listening. */
+    /** Holds the button for as long as Operator is listening, and muted too, because it is how to unmute with the phone put away. */
     fun hold(on: Boolean) {
         if (on == wanted) return
         wanted = on
+        if (on) show(speaking())
         session.isActive = on
     }
 
+    /** Playing only while there is something to hear: "playing" all day keeps the button from music that was paused. */
+    fun show(speaking: Boolean) {
+        if (!wanted) return
+        session.setPlaybackState(
+            PlaybackState.Builder()
+                .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE)
+                .setState(if (speaking) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0f)
+                .build(),
+        )
+    }
+
     private fun pressed(event: KeyEvent): Boolean {
-        if (event.keyCode !in REMOTE_KEYS) return false
+        if (event.keyCode !in PRESS_KEYS) return false
         if (audio?.isMusicActive == true && !speaking()) {
             session.isActive = false
             audio.dispatchMediaKeyEvent(event)
@@ -78,6 +84,8 @@ class HeadsetButton(
     }
 
     private companion object {
+        /** Next and previous belong to music, and mean nothing to Operator. */
+        val PRESS_KEYS = REMOTE_KEYS - setOf(KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
         const val HAND_BACK_MILLIS = 300L
     }
 }

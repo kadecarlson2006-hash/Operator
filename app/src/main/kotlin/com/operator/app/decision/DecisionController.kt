@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -62,6 +64,10 @@ data class DecisionState(
     val asked: String? = null,
     /** Working on something somebody is waiting for. */
     val answering: Boolean = false,
+    /** When [spoken] was said. */
+    val spokenAt: Long = 0,
+    /** The last one that was said, which a later decision to stay silent does not wipe. */
+    val said: DecisionState? = null,
 ) {
     /** Whether a verdict on [spoken] can be sent: what the camera saw is not to be stored. */
     val judgeable: Boolean get() = spoken != null && reasonCode != Looker.LOOKED
@@ -115,7 +121,7 @@ class DecisionController(
     /** Asked while another question was being answered. One, the newest: older ones have gone stale. */
     private var pending: Asked? = null
 
-    private class Asked(val question: String, val mayLook: Boolean, val continues: Boolean, val named: Boolean, val replyTo: String?, val turn: Long)
+    private class Asked(val question: String, val mayLook: Boolean, val continues: Boolean, val named: Boolean, val replyTo: String?, val turn: Long, val byEar: Boolean = false)
 
     /**
      * Counts what was said to Operator by name, what the phone said to anyone, and what ended a conversation. The computer does not
@@ -142,8 +148,8 @@ class DecisionController(
      * out not to be finished: the half already sent is abandoned. [mayLook] is for one that used
      * Operator's name: without it nothing said, by anyone, can reach the camera.
      */
-    fun ask(question: String, replaces: Boolean = false, mayLook: Boolean = false, named: Boolean = true, reply: Boolean = false): Boolean {
-        val asked = Asked(question, mayLook, replaces, named, wantsAnswer.takeIf { reply }, if (named) ++turn else turn)
+    fun ask(question: String, replaces: Boolean = false, mayLook: Boolean = false, named: Boolean = true, reply: Boolean = false, byEar: Boolean = false): Boolean {
+        val asked = Asked(question, mayLook, replaces, named, wantsAnswer.takeIf { reply }, if (named) ++turn else turn, byEar)
         wantsAnswer = null
         if (job?.isActive == true) {
             // What it completes is the newest question, which may be the one still waiting.
@@ -157,7 +163,7 @@ class DecisionController(
     }
 
     /** Only a question that used Operator's name may reach the camera. */
-    fun ask(turn: Turn.Question): Boolean = ask(turn.text, replaces = turn.continues, mayLook = !turn.unnamed, named = !turn.unnamed, reply = turn.reply)
+    fun ask(turn: Turn.Question): Boolean = ask(turn.text, replaces = turn.continues, mayLook = !turn.unnamed && !turn.byEar, named = !turn.unnamed, reply = turn.reply, byEar = turn.byEar)
 
     /** "Never mind." Drops the question in flight and anything queued behind it. */
     fun cancelQuestion() {
@@ -173,7 +179,7 @@ class DecisionController(
         job?.cancel()
         onDropped()
         // Off the screen as well, like the rest of what was being talked about.
-        _state.update { it.copy(spoken = null, asked = null) }
+        _state.update { it.copy(spoken = null, asked = null, said = null) }
     }
 
     private fun start(trigger: String, asked: Asked?): Boolean {
@@ -188,14 +194,20 @@ class DecisionController(
         val (mode, wit, muted) = stateSupplier()
         val window = transcript.entries()
         answeringQuestion = question != null
-
         _state.update { it.copy(inFlight = true, answering = wanted, error = null) }
         lateinit var started: Job
         started = scope.launch(start = CoroutineStart.LAZY) {
+            var begun = false
+            val patience = if (question == null) null else launch {
+                delay(STILL_LOOKING_MILLIS)
+                awaitQuiet()
+                begun = true
+                sayOnPhone(STILL_LOOKING)
+            }
             try {
                 // What is being said now may be the rest of it, and then this is cancelled and asked again whole.
                 if (question != null && changes(question)) awaitQuiet()
-                val decision = (asked?.let { onPhone(it.question, it.continues, it.named)?.let { said -> if (!it.named) turn++; done(said) } ?: notMeant(it) } ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window) } ?: withTimeoutOrNull(ANSWER_MILLIS) { backend.decide(
+                val decision = (asked?.let { onPhone(it.question, it.continues, it.named)?.let { said -> if (!it.named) turn++; done(said) } ?: notMeant(it) } ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window, it.byEar) } ?: withTimeoutOrNull(ANSWER_MILLIS) { backend.decide(
                     trigger = trigger,
                     transcript = window.map { "${it.speaker.label}: ${it.text}" },
                     mode = mode.name,
@@ -211,11 +223,13 @@ class DecisionController(
                     named = asked?.named ?: true,
                     turn = asked?.turn,
                 ) } ?: DecideResponse(reasonCode = TOO_SLOW).also { if (wanted && question == null) cues.failed() }).let(::nudge)
+                // Two words already being said are finished.
+                if (begun) patience?.join() else patience?.cancelAndJoin()
                 if (question != null) awaitSpeechFree()
                 // Nobody is talked over.
                 if (decision.shouldSpeak || question != null) awaitQuiet()
                 val saidHere = decision.reasonCode == ON_PHONE && sayOnPhone(decision.response.orEmpty())
-                apply(if (question != null) decision.orAdmission() else decision, trigger, question, saidHere)
+                apply(if (question != null) decision.orAdmission(question) else decision, trigger, question, saidHere)
             } catch (e: CancellationException) {
                 // Only if nothing has taken over: the decision that replaced this one is in flight.
                 if (job === started) _state.update { it.copy(inFlight = false, answering = false) }
@@ -224,6 +238,8 @@ class DecisionController(
                 Log.w(TAG, "Decision failed: ${e::class.simpleName}")
                 _state.update { it.copy(inFlight = false, answering = false, error = e.message) }
                 if (wanted) cues.failed(e)
+            } finally {
+                patience?.cancel()
             }
             if (job === started) pending?.let { next ->
                 pending = null
@@ -255,12 +271,13 @@ class DecisionController(
      * Turns a silent reply to a direct question into an admission. Silence is Operator's default
      * for a room, but to someone who just asked it something it is indistinguishable from broken.
      */
-    private fun DecideResponse.orAdmission(): DecideResponse {
+    private fun DecideResponse.orAdmission(question: String?): DecideResponse {
         if (shouldSpeak && !response.isNullOrBlank()) return this
         val said = when (reasonCode) {
             // The user silenced Operator; an apology would be exactly what they silenced.
             "MUTED", "MODE_OFF", NOT_A_REPLY -> return this
-            TOO_SLOW -> "That took too long. Try me again."
+            // It may have been done all the same, and asking again would do it twice.
+            TOO_SLOW -> if (question != null && CHANGES_MEMORY.containsMatchIn(question)) "That took too long, and I'm not sure it went through. Ask me what I remember before you try again." else "That took too long. Try me again."
             "MODEL_UNAVAILABLE", "UNREADABLE_DECISION" -> "Sorry, I couldn't get an answer. Try me again."
             else -> "I don't have an answer for that one."
         }
@@ -285,14 +302,14 @@ class DecisionController(
      * than surfacing an error over a comment the user has already moved past.
      */
     fun sendFeedback(verdict: String) {
-        val current = _state.value
+        val current = _state.value.let { it.said ?: it }
         val comment = current.spoken?.takeIf { it.isNotBlank() } ?: return
         // A verdict is stored with the words it is about, and these are not to be stored.
         if (current.feedbackSent != null || current.reasonCode == Looker.LOOKED) return
 
         // Optimistic: the tap is acknowledged immediately, because the point of the buttons is
         // that reacting to Operator is cheap.
-        _state.update { it.copy(feedbackSent = verdict) }
+        _state.update { it.copy(feedbackSent = verdict, said = it.said?.copy(feedbackSent = verdict)) }
         scope.launch {
             try {
                 backend.sendFeedback(
@@ -309,7 +326,7 @@ class DecisionController(
             } catch (e: Exception) {
                 Log.w(TAG, "Feedback not recorded", e)
                 // Put the buttons back rather than claiming a verdict was stored that was not.
-                _state.update { if (it.spoken == comment) it.copy(feedbackSent = null) else it }
+                _state.update { s -> s.copy(feedbackSent = if (s.spoken == comment) null else s.feedbackSent, said = s.said?.let { if (it.spoken == comment) it.copy(feedbackSent = null) else it }) }
             }
         }
     }
@@ -325,7 +342,7 @@ class DecisionController(
         val looked = decision.reasonCode == Looker.LOOKED
         if (actuallySpoke) scope.launch {
             // Nothing that was not heard is remembered as said.
-            if (!saidHere && !audible()) return@launch _state.update { if (it.spoken == text) it.copy(spoken = null, error = "The voice failed.") else it }
+            if (!saidHere && !audible()) return@launch _state.update { if (it.spoken == text) it.copy(spoken = null, said = null, error = "The voice failed.") else it }
             val kept = if (looked) Looker.PLACEHOLDER else if (decision.reasonCode == ON_PHONE) toKeep(text!!) else text!!
             if (decision.expectsReply) { wantsAnswer = decision.reasonCode; onAsked() }
             transcript.add(kept, Speaker.OPERATOR)
@@ -362,16 +379,20 @@ class DecisionController(
                 decisions = it.decisions + 1,
                 spokenCount = it.spokenCount + if (actuallySpoke) 1 else 0,
                 error = if (text != null && !actuallySpoke) "Decided to speak, but speech was refused." else null,
-            )
+            ).let { now -> if (actuallySpoke) now.copy(spokenAt = clock()).let { said -> said.copy(said = said.copy(said = null)) } else now }
         }
     }
 
-    private companion object {
+    companion object {
+        const val STILL_LOOKING = "Still looking."
         private const val NUDGE_MILLIS = 60_000L
         const val ON_PHONE = "ON_PHONE"
         const val TOO_SLOW = "TOO_SLOW"
         /** A little more than the backend allows itself, which has better words for it. */
-        const val ANSWER_MILLIS = 12_500L
+        const val ANSWER_MILLIS = 16_500L
+        /** A searched answer can take this long. Nobody should wonder whether it was heard. */
+        const val STILL_LOOKING_MILLIS = 8_000L
+        private val CHANGES_MEMORY = Regex("""\b(remember|forget|don't forget|note that|delete)\b""", RegexOption.IGNORE_CASE)
         const val NOT_A_REPLY = "NOT_A_REPLY"
         const val TAG = "DecisionController"
     }

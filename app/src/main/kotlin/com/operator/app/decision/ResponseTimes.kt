@@ -6,7 +6,7 @@ package com.operator.app.decision
  * and the voice are most of it, and the backend sees none of them.
  */
 class ResponseTimes(private val clock: () -> Long = System::currentTimeMillis) {
-    enum class Kind(val label: String) { PHONE("on the phone"), PLAIN("not searched"), SEARCHED("searched"), LOOKED("looked") }
+    enum class Kind(val label: String) { PHONE("on the phone"), PLAIN("not searched"), SEARCHED("searched"), LOOKED("looked"), MEMORY("memory"), FAILED("failed") }
 
     private class Waiting(val endedAt: Long, val chimeMillis: Long)
 

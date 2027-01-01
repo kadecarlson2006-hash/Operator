@@ -134,8 +134,8 @@ class ConversationTrackerTest {
     @Test
     fun `a name the phone heard but the transcript mangled is still an address`() {
         fun heard(line: String, named: Boolean = true) = ConversationTracker().onHeard(line, 0, 1_000, named)
-        assertEquals(Turn.Question("what's the weather?"), heard("Hey operate her, what's the weather?"))
-        assertEquals(Turn.Question("what time is it"), heard("Opera Tor, what time is it"))
+        assertEquals(Turn.Question("what's the weather?", byEar = true), heard("Hey operate her, what's the weather?"))
+        assertEquals(Turn.Question("what time is it", byEar = true), heard("Opera Tor, what time is it"))
         assertEquals(Turn.Attention, heard("Hey operate her."))
         assertEquals(Turn.Ambient, heard("Hey operate her, what's the weather?", named = false))
         // What the phone is known to mistake for the name.
@@ -209,5 +209,19 @@ class ConversationTrackerTest {
         t.onOperatorFinished(10_200)
         assertEquals(Turn.Question("the deadline for the press line"), t.onHeard("the deadline for the press line", 11_000, 12_000))
         assertEquals(Turn.Ambient, t.onHeard("the deadline for the press line.", 15_000, 16_000), "once")
+    }
+
+    @Test
+    fun `once the phone has answered its name the question is wanted, however the name was written`() {
+        listOf("Hey.", "Hay operator", "A operator", "The operator.", "Oprah.").forEach {
+            val t = ConversationTracker()
+            t.nameHeard(1_200)
+            t.onHeard(it, 0, 1_700, named = true)
+            assertEquals(Turn.Question("the population of Salina"), t.onHeard("the population of Salina", 3_000, 4_000), it)
+        }
+        val t = ConversationTracker()
+        t.nameHeard(1_200)
+        assertEquals(Turn.Question("what's the weather", byEar = true), t.onHeard("Hay operator, what's the weather", 0, 2_500, named = true))
+        assertEquals(Turn.Ambient, ConversationTracker().onHeard("The opera tonight, what's it about", 0, 2_500, named = true), "nobody was told to go ahead")
     }
 }

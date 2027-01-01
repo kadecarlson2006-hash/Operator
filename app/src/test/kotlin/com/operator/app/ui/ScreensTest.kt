@@ -47,7 +47,7 @@ class ScreensTest {
     @get:Rule val compose = createComposeRule()
 
     private val on = Now(inSession = true, glasses = "Ray-Ban Meta")
-    private val said = DecisionState(spoken = "In Salina, 79 and partly cloudy.", asked = "What's the weather?", decisions = 1)
+    private val said = DecisionState(spoken = "In Salina, 79 and partly cloudy.", asked = "What's the weather?", decisions = 1, spokenAt = System.currentTimeMillis())
 
     private fun show(fontScale: Float = 1f, content: @Composable () -> Unit) = compose.setContent {
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) { OperatorTheme { content() } }
@@ -105,7 +105,7 @@ class ScreensTest {
         val now = androidx.compose.runtime.mutableStateOf(Now())
         val actions = HomeActions(
             onStart = { did += "start" }, onAsk = { did += "ask" }, onStopSpeaking = { did += "quiet" }, onStopListening = { did += "stop" },
-            onToggleMute = { did += "mute" }, onPhoneSettings = { did += "phone" }, onRetry = { did += "retry" }, onUsePhone = { did += "carry on" },
+            onToggleMute = { did += "mute" }, onPhoneSettings = { did += "phone" }, onRetry = { did += "retry" }, onUsePhone = { did += "carry on" }, onCancel = { did += "never mind" },
         )
         show { HomeScreen(now.value, { 0f }, DecisionState(), still = true, actions = actions) }
         listOf(Now(), on, on.copy(speaking = true), on.copy(muted = true), on.copy(answering = true), Now(microphoneBlocked = true), on.copy(reconnecting = true), on.copy(glassesAway = true)).forEach {
@@ -116,7 +116,7 @@ class ScreensTest {
         compose.onNodeWithTag("orb").performTouchInput { longClick() }
         compose.onNodeWithTag("mute").performClick()
         compose.onNodeWithTag("stop").performClick()
-        assertEquals(listOf("start", "ask", "quiet", "mute", "phone", "retry", "carry on", "stop", "mute", "stop"), did)
+        assertEquals(listOf("start", "ask", "quiet", "mute", "never mind", "phone", "retry", "carry on", "stop", "mute", "stop"), did)
     }
 
     @Test

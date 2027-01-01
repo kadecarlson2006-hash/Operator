@@ -556,10 +556,39 @@ class DecisionControllerTest {
     fun `an answer that takes too long is given up on in words`() = runTest {
         val spoken = mutableListOf<String>()
         val c = asker(SlowBackend(60_000) { speaks }, this, spoken)
-        c.ask("who won"); advanceTimeBy(13_000)
+        c.ask("who won"); advanceTimeBy(17_000)
         assertEquals(listOf("That took too long. Try me again."), spoken)
         advanceUntilIdle()
         assertEquals(1, spoken.size)
+        c.ask("remember the gate code"); advanceUntilIdle()
+        assertTrue("it may have gone through", "not sure it went through" in spoken.last())
+    }
+
+    @Test
+    fun `a long wait is explained once, and a short one is not`() = runTest {
+        suspend fun saidWhile(takes: Long): List<String> {
+            val onPhone = mutableListOf<String>()
+            DecisionController(SlowBackend(takes) { speaks }, RollingTranscript(), this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) }, sayOnPhone = { onPhone += it; true }).ask("who won")
+            advanceUntilIdle()
+            return onPhone
+        }
+        assertEquals(listOf("Still looking."), saidWhile(12_000))
+        assertEquals(emptyList<String>(), saidWhile(5_000))
+    }
+
+    @Test
+    fun `what was said can be judged after Operator has chosen to stay silent`() = runTest {
+        var reply = speaks
+        val c = asker(SlowBackend(10) { reply }, this, mutableListOf())
+        c.ask("who won"); advanceUntilIdle()
+        val said = c.state.value.spoken
+        reply = com.operator.app.backend.DecideResponse(reasonCode = "NOTHING_TO_ADD")
+        c.request("AMBIENT"); advanceUntilIdle()
+        assertEquals(null to said, c.state.value.spoken to c.state.value.said?.spoken)
+        c.sendFeedback("HELPFUL")
+        assertEquals("HELPFUL", c.state.value.said?.feedbackSent)
+        c.abandon()
+        assertEquals(null, c.state.value.said)
     }
 
     @Test

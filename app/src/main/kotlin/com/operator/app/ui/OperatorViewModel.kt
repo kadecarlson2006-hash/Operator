@@ -179,6 +179,7 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
 
     fun askNow() = container.askNow()
     fun retry() = container.retry()
+    fun neverMind() = container.neverMind()
     fun carryOnWithPhone() = container.carryOnWithPhone()
 
     /** From a shortcut, the tile or the widget: start if need be, then ask. Without permission the screen says what is missing. */

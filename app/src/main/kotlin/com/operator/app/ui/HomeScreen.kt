@@ -65,6 +65,7 @@ data class HomeActions(
     val onPhoneSettings: () -> Unit = {},
     val onRetry: () -> Unit = {},
     val onUsePhone: () -> Unit = {},
+    val onCancel: () -> Unit = {},
 )
 
 internal fun HomeActions.tap(now: Now) = when (now.tap) {
@@ -74,6 +75,7 @@ internal fun HomeActions.tap(now: Now) = when (now.tap) {
     Tap.UNMUTE -> onToggleMute()
     Tap.RETRY -> onRetry()
     Tap.USE_PHONE -> onUsePhone()
+    Tap.CANCEL -> onCancel()
     Tap.NOTHING -> Unit
 }
 
@@ -100,7 +102,7 @@ internal fun HomeScreen(now: Now, level: () -> Float, last: DecisionState, still
             }
             Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 // Room is kept for it, so that the orb stays where it is when an answer comes.
-                Box(Modifier.fillMaxWidth().heightIn(min = 130.dp), contentAlignment = Alignment.BottomCenter) { LastExchange(last, actions.onVerdict) }
+                Box(Modifier.fillMaxWidth().heightIn(min = 130.dp), contentAlignment = Alignment.BottomCenter) { LastExchange(last.said ?: last, actions.onVerdict) }
             }
         }
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(min = BOTTOM), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
@@ -161,8 +163,10 @@ private fun MuteButton(muted: Boolean, onToggle: () -> Unit) {
 /** What was asked and what was said, for a minute. */
 @Composable
 private fun LastExchange(last: DecisionState, onVerdict: (String) -> Unit) {
-    var faded by remember(last.decisions) { mutableStateOf(false) }
-    LaunchedEffect(last.decisions) { delay(CAPTION_MILLIS); faded = true }
+    // By the clock, so turning the phone or coming back to the screen does not begin the minute again.
+    fun left() = last.spokenAt + CAPTION_MILLIS - System.currentTimeMillis()
+    var faded by remember(last.spokenAt) { mutableStateOf(left() <= 0) }
+    LaunchedEffect(last.spokenAt) { delay(left().coerceAtLeast(0)); faded = true }
     AnimatedVisibility(visible = last.spoken != null && !faded, enter = fadeIn(), exit = fadeOut()) {
         Column(Modifier.fillMaxWidth().background(OperatorColors.Surface, RoundedCornerShape(16.dp)).padding(16.dp).testTag("captions")) {
             last.asked?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = OperatorColors.CreamDim) }
