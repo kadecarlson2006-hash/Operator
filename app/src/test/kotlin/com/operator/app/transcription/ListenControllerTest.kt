@@ -456,6 +456,28 @@ class ListenControllerTest {
         mic.frames.close()
     }
 
+    @Test
+    fun `a microphone another app has taken is not a quiet room`() = runTest {
+        val mic = FakeMic()
+        val backend = FakeBackend()
+        var taken = false
+        val controller = ListenController(mic, backend, this, taken = { taken })
+        controller.start(RouteSelection.Default)
+        mic.speakAndHold(); runCurrent()
+        taken = true
+        mic.frames.send(ShortArray(FRAME)); runCurrent()
+        assertEquals(ListenStatus.TAKEN, controller.state.value.status)
+        assertTrue("it has not stopped, and comes back by itself", controller.listening)
+        repeat(100) { mic.frames.send(ShortArray(FRAME)) }; runCurrent()
+        assertEquals(ListenStatus.TAKEN, controller.state.value.status)
+        taken = false
+        mic.speakOnce(); advanceUntilIdle()
+        assertEquals("only what was said afterwards", 1, backend.uploads.size)
+        assertNull(controller.state.value.error)
+        controller.stop()
+        mic.frames.close()
+    }
+
     /** Speaks without the pause afterwards, so the utterance is still open. */
     private suspend fun FakeMic.speakAndHold() {
         repeat(ListenController.CALIBRATION_FRAMES + 5) { frames.send(ShortArray(FRAME)) }

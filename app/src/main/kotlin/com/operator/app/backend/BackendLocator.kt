@@ -34,8 +34,11 @@ class BackendLocator(
     private val probe: suspend (String) -> Reach,
     /** Calls out on the home network. Given a port worth trying as well as the usual one. */
     private val discover: suspend (Int?) -> String?,
+    /** What the user typed is kept apart and tried first: away from home it is the only one that can work, and one missed answer must not lose it. */
+    private val loadTyped: () -> String? = { null },
+    private val saveTyped: (String?) -> Unit = {},
 ) {
-    private val _state = MutableStateFlow(Connection(load() ?: builtIn?.takeIf { it.isNotBlank() }))
+    private val _state = MutableStateFlow(Connection(loadTyped() ?: load() ?: builtIn?.takeIf { it.isNotBlank() }))
     val state: StateFlow<Connection> = _state.asStateFlow()
     val address: String? get() = _state.value.address
 
@@ -50,7 +53,7 @@ class BackendLocator(
         try {
             _state.update { it.copy(reach = Reach.LOOKING) }
             var unpaired: String? = null
-            for (candidate in listOfNotNull(address, builtIn?.takeIf { it.isNotBlank() }).distinct()) {
+            for (candidate in listOfNotNull(loadTyped(), address, load(), builtIn?.takeIf { it.isNotBlank() }).distinct()) {
                 when (probe(candidate)) {
                     Reach.CONNECTED -> return found(candidate)
                     Reach.NOT_PAIRED -> unpaired = unpaired ?: candidate
@@ -68,14 +71,16 @@ class BackendLocator(
     }
 
     private fun found(at: String) {
-        if (at != load()) save(at)
+        if (at != load() && at != loadTyped()) save(at)
         _state.value = Connection(at, Reach.CONNECTED)
     }
 
     /** What the user typed. An empty box goes back to the address the app was built with. */
     fun use(typed: String): Boolean {
-        val next = if (typed.isBlank()) builtIn?.takeIf { it.isNotBlank() } else normalize(typed) ?: return false
-        save(next)
+        val said = if (typed.isBlank()) null else normalize(typed) ?: return false
+        saveTyped(said)
+        if (said == null) save(null)
+        val next = said ?: builtIn?.takeIf { it.isNotBlank() }
         _state.value = Connection(next)
         return true
     }

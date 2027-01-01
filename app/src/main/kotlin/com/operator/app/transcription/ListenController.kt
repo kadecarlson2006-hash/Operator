@@ -41,7 +41,11 @@ enum class ListenStatus(val label: String) {
     CAPTURING("Capturing speech"),
     TRANSCRIBING("Transcribing"),
     RECONNECTING("Reconnecting to the microphone"),
-    ERROR("Error"),
+    TAKEN("Another app is using the microphone"),
+    ERROR("Error");
+
+    /** Nothing said now would be heard. */
+    val deaf: Boolean get() = this == RECONNECTING || this == TAKEN || this == ERROR
 }
 
 /** One finished utterance. Held in memory only, and only until the panel is cleared. */
@@ -124,6 +128,8 @@ class ListenController(
     private val spares: (PcmClip, Long) -> Boolean = { _, _ -> false },
     /** Where to listen now, asked again after a failure: Android renumbers a headset that reconnects. */
     private val reselect: (RouteSelection) -> RouteSelection = { it },
+    /** Another app has the microphone, and what arrives is not the room being quiet. */
+    private val taken: () -> Boolean = { false },
 ) : ListeningSession {
     private val _state = MutableStateFlow(ListenState())
     val state: StateFlow<ListenState> = _state.asStateFlow()
@@ -225,6 +231,14 @@ class ListenController(
             launch(admitOn) { follow(toFollow) }
             try {
                 listenWithRetry(selection) { frame ->
+                    if (taken()) {
+                        if (_state.value.status != ListenStatus.TAKEN) {
+                            segmenter.reset()
+                            following = null
+                            _state.update { it.copy(status = ListenStatus.TAKEN, level = 0f, error = ListenStatus.TAKEN.label) }
+                        }
+                        return@listenWithRetry
+                    }
                     if (ignoring()) return@listenWithRetry
                     val segment = segmenter.accept(frame)
                     if (segmenter.capturing) {
@@ -241,7 +255,7 @@ class ListenController(
                         it.copy(
                             level = segmenter.level,
                             discardedAsNoise = segmenter.discardedAsNoise,
-                            error = if (it.status == ListenStatus.RECONNECTING) null else it.error,
+                            error = if (it.status == ListenStatus.RECONNECTING || it.status == ListenStatus.TAKEN) null else it.error,
                             route = microphone.actualRoute?.summary ?: it.route,
                             throughHeadset = microphone.actualRoute?.usesCommunicationLink,
                             status = when {

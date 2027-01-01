@@ -1021,8 +1021,8 @@ the model cannot load, everything is sent as before, because a name that does no
 Operator reaches its computer over home Wi-Fi in plain HTTP. That must not cross anybody else's network.
 
 - **Chosen for now: a private tunnel (Tailscale).** Each device gets a 100.x.y.z address that stays the same when it changes networks, and what passes between them is encrypted with
-  WireGuard. Typed once as the computer's address it works at home and away, and nothing in the app or the backend changes: the token is still needed (ADR-055), and the address is
-  tried before the home network is asked. The computer has to be on, awake and online, and stays the one thing everything depends on.
+  WireGuard. The address is typed once and kept: it is tried first, and one found at home does not replace it. The token is still needed (ADR-055). Before it can be relied on: HTTPS through
+  the tunnel's own name, the computer's key set not to expire, the tunnel always on, and Operator saying when it is off (F-291). The computer has to be on, awake and online, and stays the one thing everything depends on.
 - **Better in the end: no computer.** Running the engine on the phone, with the keys in the Android Keystore and memories in a database there, removes that. It moves every provider, the
   prompts and the memory store, and puts provider keys on the phone, which ADR-005 rules out today. That is a project and not a step before the first day of use.
 - **Not chosen: opening a port at home.** The traffic would be readable and the door public.

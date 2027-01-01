@@ -24,6 +24,7 @@ class FrontTest {
         on.copy(reach = Reach.NOT_FOUND) to Triple(Face.TROUBLE, "Can't reach your computer. Is Operator running on it?", Tap.RETRY),
         on.copy(microphoneTrouble = true) to Triple(Face.TROUBLE, "I can't hear anything. Another app may be using the microphone.", Tap.RETRY),
         on.copy(reconnecting = true) to Triple(Face.TROUBLE, "I can't hear you. Reconnecting…", Tap.RETRY),
+        on.copy(micTaken = true) to Triple(Face.TROUBLE, "Another app is using the microphone. I'll listen again when it's done.", Tap.RETRY),
         on.copy(settling = true) to Triple(Face.LISTENING, "One moment…", Tap.ASK),
         on.copy(reach = Reach.LOOKING) to Triple(Face.LISTENING, "Looking for your computer…", Tap.ASK),
         on.copy(glasses = null, glassesAway = true, answering = true) to Triple(Face.TROUBLE, "Glasses disconnected. Tap to carry on with the phone.", Tap.USE_PHONE),

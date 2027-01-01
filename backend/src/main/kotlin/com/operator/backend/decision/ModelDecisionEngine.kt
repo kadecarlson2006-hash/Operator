@@ -17,6 +17,7 @@ import com.operator.backend.memory.MemoryRetrievalEngine
 import com.operator.backend.memory.RetrievalResult
 import com.operator.backend.memory.RetrievalTrigger
 import com.operator.backend.weather.Places
+import com.operator.backend.weather.Town
 import com.operator.backend.weather.WeatherQuestion
 import com.operator.backend.weather.WeatherReport
 import com.operator.backend.weather.WeatherService
@@ -496,8 +497,13 @@ class ModelDecisionEngine(
         if (where == Whereabouts.Elsewhere) return if (direct && PersonalQuestion.neverSearch(asked)) ASK_WHICH else null
         val town = (where as? Whereabouts.In)?.town ?: service.home
             ?: return ASK_WHICH
-        return service.forecast(town, warningsAsked = WARNINGS.containsMatchIn(asked))
+        val report = service.forecast(town, warningsAsked = WARNINGS.containsMatchIn(asked)) ?: return null
+        // "At the lake of the ozarks", and home was assumed. Said out loud, a wrong guess costs one more question instead of an umbrella.
+        return if (where == null && WeatherQuestion.saysSomewhere(asked)) report.copy(text = report.text + "\n" + assumedHome(town)) else report
     }
+
+    private fun assumedHome(town: Town) =
+        "The user mentioned a place that was not recognised, so this is for their home town. Begin the answer with \"In ${town.name}:\" so that they can tell."
 
     /** The lines before the question that were put to Operator: by name, or because it answered them. */
     private fun askedBefore(lines: String): List<String> = lines.lines().let { all ->

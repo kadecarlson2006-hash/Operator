@@ -219,4 +219,15 @@ class LookingUpTest {
         assertEquals(listOf(at("Salina, Kansas")), points())
         assertTrue("Seventy-nine and wet." in sent.last(), "and the model is shown the exchange")
     }
+
+    @Test
+    fun `when home is only assumed the town is said`(): Unit = runBlocking {
+        suspend fun told(question: String, before: String = ""): Boolean {
+            sent.clear()
+            engine(home = "Salina, Kansas") { speaks }.decide(ask(question, before))
+            return "Begin the answer with \\\"In Salina:\\\"" in sent.last()
+        }
+        listOf("what's the weather at the lake of the ozarks", "will it rain at the state fair tomorrow", "what's the weather on the outer banks").forEach { assertTrue(told(it), it) }
+        listOf("what's the weather today", "will it rain on Friday", "how hot will it be at 5", "will it rain in the morning", "what's the weather in Salina", "what's the weather at home", "will it rain in an hour", "is it cold outside").forEach { assertFalse(told(it), it) }
+    }
 }

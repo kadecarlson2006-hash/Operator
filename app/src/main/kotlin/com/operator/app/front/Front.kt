@@ -26,6 +26,8 @@ data class Now(
     val microphoneTrouble: Boolean = false,
     /** Lost for the moment, and being opened again. */
     val reconnecting: Boolean = false,
+    /** Another app has the microphone. */
+    val micTaken: Boolean = false,
     /** Still learning how loud the room is, so the name might be missed. */
     val settling: Boolean = false,
     /** They were in use, and went away. Nothing is heard or said until they are back. */
@@ -53,6 +55,7 @@ data class Now(
     private val trouble: String?
         get() = when {
             glassesAway -> "Glasses disconnected. Tap to carry on with the phone."
+            micTaken -> "Another app is using the microphone. I'll listen again when it's done."
             reconnecting -> "I can't hear you. Reconnecting…"
             microphoneTrouble -> "I can't hear anything. Another app may be using the microphone."
             reach == Reach.NOT_PAIRED -> "This phone doesn't know your computer yet. Put the app on again from there."

@@ -32,7 +32,7 @@ class FramesTest {
     @Test
     fun `it can be closed while nothing is coming, and pauses shorter than a stall are waited out`() = runTest {
         var frames = 0
-        val job = launch { readFrames(1, { into, at, _ -> if (currentTime in 2_900L..2_905L) { into[at] = 1; 1 } else 0 }, { currentTime }) { frames++; kotlinx.coroutines.delay(10) } }
+        val job = launch { readFrames(1, { into, at, _ -> if (currentTime in 2_900L..2_914L) { into[at] = 1; 1 } else 0 }, { currentTime }) { frames++; kotlinx.coroutines.delay(10) } }
         advanceTimeBy(5_000)
         assertEquals(1, frames)
         assertTrue(job.isActive)

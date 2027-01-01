@@ -63,7 +63,8 @@ fun Route.visionRoutes(
 
     post("/look") {
         val question = call.request.headers[QUESTION_HEADER]?.let { runCatching { URLDecoder.decode(it, Charsets.UTF_8) }.getOrNull() }?.trim()?.takeIf { it.isNotEmpty() }
-            ?: DEFAULT_QUESTION
+            // An older app, or one that got it wrong. Describing the view would answer a question nobody asked.
+            ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("error" to "No question. Is the app as new as this computer's Operator?"))
         val mimeType = call.request.headers["Content-Type"]
             ?.substringBefore(';')
             ?.trim()
@@ -135,7 +136,6 @@ fun Route.visionRoutes(
 
 private const val QUESTION_HEADER = "X-Operator-Question"
 private const val MAX_QUESTION_CHARS = 500
-private const val DEFAULT_QUESTION = "What is in front of me?"
 private val ALLOWED_IMAGE_TYPES = setOf("image/jpeg", "image/png", "image/webp")
 
 /** A glasses photo, not a raw sensor dump. Large enough for a JPEG, small enough to bound cost. */

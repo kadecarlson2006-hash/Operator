@@ -10,8 +10,10 @@ interface OperatorSettings {
     var wit: WitLevel?
     /** Whether Operator may speak up by itself. Takes effect at START, never by opening the app. */
     var volunteers: Boolean?
-    /** Where the backend was last found, or was said to be. */
+    /** Where the backend was last found. */
     var backendAddress: String?
+    /** Where the user says it is. Never replaced by what was found. */
+    var typedAddress: String?
     /** Timers and reminders not yet due, as [com.operator.app.tools.Reminders] writes them. */
     var reminders: String?
     /** The first-run steps are done. */
@@ -39,6 +41,10 @@ class SavedOperatorSettings(context: Context) : OperatorSettings {
         get() = text(ADDRESS)
         set(value) = put(ADDRESS, value)
 
+    override var typedAddress: String?
+        get() = text(TYPED)
+        set(value) = put(TYPED, value)
+
     override var reminders: String?
         get() = text(REMINDERS)
         set(value) = put(REMINDERS, value)
@@ -61,6 +67,7 @@ class SavedOperatorSettings(context: Context) : OperatorSettings {
         const val WIT = "wit"
         const val VOLUNTEERS = "volunteers"
         const val REMINDERS = "reminders"
+        const val TYPED = "typed-address"
         const val ADDRESS = "backend-address"
     }
 }

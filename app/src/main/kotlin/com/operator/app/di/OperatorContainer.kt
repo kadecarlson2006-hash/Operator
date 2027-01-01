@@ -90,6 +90,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -196,6 +197,8 @@ class OperatorContainer(app: Application) {
     val locator: BackendLocator = BackendLocator(
         builtIn = config.backendUrl,
         load = { settings.backendAddress },
+        loadTyped = { settings.typedAddress },
+        saveTyped = { settings.typedAddress = it },
         save = { settings.backendAddress = it },
         probe = { backendClient.probe(it) },
         discover = { port -> BackendLocator.askNetwork(BuildConfig.OPERATOR_ACCESS_TOKEN, port) },
@@ -299,7 +302,7 @@ class OperatorContainer(app: Application) {
     fun askNow() {
         if (silenced() || !glassesAudio.session.value) return
         // Nothing would be heard, so nothing may say "go ahead".
-        if (listen.state.value.status.let { it == ListenStatus.ERROR || it == ListenStatus.RECONNECTING }) return retry()
+        if (listen.state.value.status.deaf) return retry()
         val talking = talking()
         if (talking) stopTalking()
         conversation.invite(System.currentTimeMillis())
@@ -374,7 +377,7 @@ class OperatorContainer(app: Application) {
     val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, ignoring = { cues.sounding }, admits = nameGate::admit, follows = { rate -> nameSpotter()?.follow(rate) }, onName = { attend(true) }, onNameAlone = ::acknowledgeName, admitOn = Dispatchers.Default, onFailed = { failure, admission ->
         if (failure.spent && admission == Admission.OVERHEARD) nameGate.roomRefused(System.currentTimeMillis())
         unheard.report(failure, admission)
-    }, spares = nameGate::spares, reselect = { audioSelection() })
+    }, spares = nameGate::spares, reselect = { audioSelection() }, taken = { calls.micTaken.value })
 
     /**
      * Milestone 10 decides *who holds the microphone*; Milestone 11's TranscriptionService keeps
@@ -634,6 +637,12 @@ class OperatorContainer(app: Application) {
         combine(glassesAudio.session, calls.active) { on, onCall -> on && !onCall }.distinctUntilChanged().onEach(headsetButton::hold).launchIn(appScope)
         stateManager.state.map { it.muted }.distinctUntilChanged().drop(1)
             .onEach { if (glassesAudio.session.value && !calls.active.value) { if (it) cues.muted() else if (!glassesAway.value) cues.unmuted() } }.launchIn(appScope)
+        // Heard once each way, so that nobody talks to a microphone somebody else has. Not for the blink in which another app only looks.
+        var toldTaken = false
+        appScope.launch { listen.state.map { it.status == ListenStatus.TAKEN }.distinctUntilChanged().collectLatest { taken ->
+            if (taken) { attend(false); delay(TAKEN_MILLIS); if (!silenced()) { toldTaken = true; cues.muted() } }
+            else if (toldTaken) { toldTaken = false; if (glassesAudio.session.value && !silenced()) cues.unmuted() }
+        } }
         calls.active.drop(1).onEach { if (glassesAudio.session.value && !stateManager.current.muted && !glassesAway.value) { if (it) cues.muted() else cues.unmuted() } }.launchIn(appScope)
         voice.map { it.phase == SpeechPhase.PLAYING }.distinctUntilChanged().onEach(headsetButton::show).launchIn(appScope)
         // One that ended in a tone instead of words is still a wait, and the next question is not it.
@@ -725,6 +734,7 @@ class OperatorContainer(app: Application) {
         const val ACKNOWLEDGED_MILLIS = 15_000L
         const val DROPPED_BY_CALL = "I dropped your question when the call came in."
         val FAILURES = setOf("TOO_SLOW", "MODEL_UNAVAILABLE", "UNREADABLE_DECISION")
+        const val TAKEN_MILLIS = 1_000L
         const val TICK_MILLIS = 1_500L
         const val READY_MILLIS = 10_000L
         const val ATTENTION_MILLIS = 8_000L

@@ -72,6 +72,7 @@ data class OperatorUiState(
         microphoneAllowed = microphonePermissionGranted,
         microphoneBlocked = microphoneBlocked && !microphonePermissionGranted,
         reconnecting = listen.status == ListenStatus.RECONNECTING,
+        micTaken = listen.status == ListenStatus.TAKEN,
         settling = listen.status == ListenStatus.CALIBRATING,
         glassesAway = glassesAway,
         microphoneTrouble = listen.status == ListenStatus.ERROR,

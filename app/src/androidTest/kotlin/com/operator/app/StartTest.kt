@@ -130,7 +130,7 @@ class StartTest {
 
         // What a new process would read.
         val saved = com.operator.app.config.SavedOperatorSettings(app.activity)
-        assertEquals("http://10.0.2.2:8080", saved.backendAddress)
+        assertEquals("http://10.0.2.2:8080", saved.typedAddress)
         assertEquals(OperatorMode.ACTIVE, saved.mode)
         assertEquals(true, saved.volunteers)
         assertTrue(saved.setUp)

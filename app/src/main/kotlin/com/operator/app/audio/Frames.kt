@@ -44,4 +44,4 @@ internal suspend fun readFrames(
 }
 
 private const val STALL_MILLIS = 3_000L
-private const val POLL_MILLIS = 5L
+private const val POLL_MILLIS = 15L

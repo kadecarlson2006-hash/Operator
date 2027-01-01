@@ -25,6 +25,14 @@ class CallMonitor(context: Context, private val log: (String) -> Unit) {
     private val _active = MutableStateFlow(false)
     val active: StateFlow<Boolean> = _active.asStateFlow()
 
+    private val _micTaken = MutableStateFlow(false)
+
+    /**
+     * Another app has the microphone. Android then goes on giving Operator sound, all of it silence, and only says so here (F-290).
+     * That it says so when Meta AI takes the glasses' microphone is UNKNOWN TO VERIFY.
+     */
+    val micTaken: StateFlow<Boolean> = _micTaken.asStateFlow()
+
     private val recordings = object : AudioManager.AudioRecordingCallback() {
         override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) = refresh(configs)
     }
@@ -36,6 +44,11 @@ class CallMonitor(context: Context, private val log: (String) -> Unit) {
     }
 
     private fun refresh(configs: List<AudioRecordingConfiguration>) {
+        val taken = taken(configs.map { it.clientAudioSessionId to it.isClientSilenced }, OwnRecordings.sessions())
+        if (taken != _micTaken.value) {
+            log(if (taken) "Another app has the microphone" else "The microphone is Operator's again")
+            _micTaken.value = taken
+        }
         val now = onCall(audioManager.mode, configs.map { it.clientAudioSource to it.clientAudioSessionId }, OwnRecordings.sessions())
         if (now == _active.value) return
         log(if (now) "On a call: Operator is out of it" else "Call over")
@@ -43,6 +56,10 @@ class CallMonitor(context: Context, private val log: (String) -> Unit) {
     }
 
     companion object {
+        /** [recordings] are the session of everything recording now, and whether Android is giving it silence. */
+        fun taken(recordings: List<Pair<Int, Boolean>>, own: Set<Int>): Boolean =
+            recordings.filter { it.first in own }.let { mine -> mine.isNotEmpty() && mine.all { it.second } }
+
         /** [recordings] are the source and session of everything recording now, Operator's [own] included. */
         fun onCall(mode: Int, recordings: List<Pair<Int, Int>>, own: Set<Int>): Boolean =
             mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_RINGTONE || mode == AudioManager.MODE_CALL_SCREENING ||

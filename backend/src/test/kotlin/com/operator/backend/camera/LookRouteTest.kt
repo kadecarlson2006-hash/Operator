@@ -43,6 +43,19 @@ class LookRouteTest {
     }
 
     @Test
+    fun `without a question nothing is looked at`() = testApplication {
+        application {
+            install(ContentNegotiation) { json() }
+            routing { visionRoutes(eyes, UsageTracker()) }
+        }
+        for (header in listOf(null, "", "%zz")) {
+            val reply = client.post("/look?question=who") { header?.let { headers.append("X-Operator-Question", it) }; contentType(ContentType.Image.JPEG); setBody(byteArrayOf(1, 2)) }
+            assertEquals(HttpStatusCode.BadRequest, reply.status, "$header")
+        }
+        assertEquals(emptyList(), asked)
+    }
+
+    @Test
     fun `the question arrives whole, whatever is in it`() = look("What's on the menu at “Café Zoë” & how much?") {
         assertEquals(listOf("What's on the menu at “Café Zoë” & how much?"), asked)
     }

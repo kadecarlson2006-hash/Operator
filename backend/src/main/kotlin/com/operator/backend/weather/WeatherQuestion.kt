@@ -52,5 +52,12 @@ object WeatherQuestion {
         return ABOUT_WEATHER.any { it.containsMatchIn(q) }
     }
 
+    /** "At the lake", "on maui": a place of some kind, as opposed to "on Friday" or "in the morning". Broad, because all it costs is hearing the town's name. */
+    fun saysSomewhere(question: String): Boolean = SOMEWHERE.containsMatchIn(question.lowercase())
+
+    private val SOMEWHERE = Regex(
+        """\b(at|on|in|near|around|by|over|up|down)\s+(?!(?:the |this |my |an |a )?(?:\d|one\b|two\b|three\b|four\b|five\b|six\b|seven\b|eight\b|nine\b|ten\b|eleven\b|twelve\b|few\b|couple\b|half\b|next\b|last\b|later\b|now\b|noon|midnight|night|evening|morning|afternoon|moment|hours?\b|minutes?\b|days?\b|week|month|mon|tues|wednes|thurs|fri|satur|sun\b|sunday|today|tonight|tomorrow|all\b|time\b|home\b|house\b|here\b|degrees|celsius|fahrenheit|average)|and\b|or\b)[a-z]""",
+    )
+
     fun asksWhen(question: String): Boolean = WHEN.containsMatchIn(question.lowercase())
 }

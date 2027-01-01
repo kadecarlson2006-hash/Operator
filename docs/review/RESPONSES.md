@@ -13,6 +13,20 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## Round 15, parts 2 and 3
+
+- **F-290:** the recording callback now also says whether Android is giving Operator's own recording silence (`CallMonitor.micTaken`). Then the face, the words and the notification say that
+  another app is using the microphone, what was being said is dropped, the falling tone sounds once after a second, and the rising one when it is over. Listening goes on by itself.
+  Not done, on purpose: two seconds of exact zeros as a second sign. A headset that gates noise may send exact zeros in a quiet room, and a false "another app is using the microphone" on every
+  lull would be worse. To decide with the glasses on. HW: that Android reports Meta AI this way.
+  Also: the read polls every 15 ms. Still untested: the recorder's error codes and cancelling while data flows.
+- **F-220:** when a place was said, not understood, and home assumed, the model is told to open with "In Salina:". Broad on purpose. Whether the model does it needs the live run.
+  The word lists stop growing here, so "on vacation" and "on maui" get home's forecast with the town said.
+- **F-291, first part:** a typed address is kept apart, tried first, and never replaced by a found one. The release build and plain HTTP are noted in the handoff: only a debug build works today.
+  The rest waits for the owner to choose.
+- **F-242, `/look`:** no question, or a garbled one, is refused with 400, and a test says so.
+- **Next from these:** F-231 (the microphone asked for alone, and the rationale flag), then F-250 and F-261.
+
 ## Round 14 parts 3 to 5 and round 15 part 1: the blockers first
 
 - **F-270:** you were right, and so was your correction. A question asked on the phone's ear alone is marked `byEar`, continuations included, and goes everywhere as un-named: no camera,

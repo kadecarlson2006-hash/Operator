@@ -337,6 +337,7 @@ The APK builds and runs on the Galaxy as of 2026-09-06, from Android Studio (Ope
 `C:\Users\Vector\Operator` folder, then Run). That was `:app`'s first build outside CI and it
 needed no code changes. Building from the command line also works:
 `.\gradlew.bat :app:assembleDebug`, APK at `app\build\outputs\apk\debug\app-debug.apk`.
+Use the debug build: a release build refuses plain HTTP, which is how the phone reaches the computer today (F-291).
 
 `local.properties` (git-ignored, not in the repo) is configured. Two things about it:
 

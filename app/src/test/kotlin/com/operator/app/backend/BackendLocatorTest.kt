@@ -9,12 +9,13 @@ import org.junit.Test
 
 class BackendLocatorTest {
     private var saved: String? = null
+    private var typed: String? = null
     private val alive = mutableMapOf<String, Reach>()
     private var answering: String? = null
     private var asked = 0
 
     private fun locator(builtIn: String? = OLD) = BackendLocator(
-        builtIn, { saved }, { saved = it }, { alive[it] ?: Reach.NOT_FOUND }, { asked++; answering },
+        builtIn, { saved }, { saved = it }, { alive[it] ?: Reach.NOT_FOUND }, { asked++; answering }, { typed }, { typed = it },
     )
 
     @Test
@@ -56,10 +57,27 @@ class BackendLocatorTest {
     }
 
     @Test
+    fun `a typed address outlives one missed answer, and is used again once it works`() = runTest {
+        val locator = locator()
+        locator.use("100.101.102.103")
+        alive[NEW] = Reach.CONNECTED
+        answering = NEW
+        locator.locate()
+        assertEquals("found at home in the meantime", NEW, locator.address)
+        alive.clear(); answering = null
+        alive[AWAY] = Reach.CONNECTED
+        locator.locate()
+        assertEquals(Connection(AWAY, Reach.CONNECTED), locator.state.value)
+        assertEquals("and after a restart", AWAY, locator().address)
+        locator.use("")
+        assertEquals(listOf(null, null, OLD), listOf(typed, saved, locator.address))
+    }
+
+    @Test
     fun `an address can be typed the way people write one`() {
         val locator = locator()
         assertTrue(locator.use(" 192.168.1.20 "))
-        assertEquals("http://192.168.1.20:8080", saved)
+        assertEquals("http://192.168.1.20:8080", typed)
         assertFalse(locator.use("my computer"))
         assertFalse(locator.use("ftp://x"))
         assertEquals("http://192.168.1.20:8080", locator.address)
@@ -71,6 +89,7 @@ class BackendLocatorTest {
     }
 
     private companion object {
+        const val AWAY = "http://100.101.102.103:8080"
         const val OLD = "http://192.168.1.5:8080"
         const val NEW = "http://192.168.1.9:8080"
     }

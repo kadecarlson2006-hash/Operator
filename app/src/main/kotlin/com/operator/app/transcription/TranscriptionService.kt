@@ -118,7 +118,8 @@ class TranscriptionService : Service() {
                         operator.muted -> Shown.MUTED
                         onCall -> Shown.ON_CALL
                         away -> Shown.AWAY
-                        listen.status == ListenStatus.RECONNECTING || listen.status == ListenStatus.ERROR -> Shown.NO_MICROPHONE
+                        listen.status == ListenStatus.TAKEN -> Shown.MICROPHONE_TAKEN
+                        listen.status.deaf -> Shown.NO_MICROPHONE
                         else -> Shown.LISTENING
                     }
                 }.distinctUntilChanged().collect { shown ->
@@ -200,6 +201,7 @@ class TranscriptionService : Service() {
         ON_CALL("Operator is waiting", "The microphone is closed while you are on a call."),
         AWAY("Operator is waiting for your glasses", "The microphone is closed until they are back."),
         OFF("Operator is off", "The microphone is closed."),
+        MICROPHONE_TAKEN("Operator can't hear", "Another app is using the microphone."),
         NO_MICROPHONE("Operator can't hear", "The microphone is not available. Trying again."),
     }
 
@@ -216,7 +218,7 @@ class TranscriptionService : Service() {
             .setContentIntent(openApp())
             .apply {
                 if (shown == Shown.LISTENING) addAction(0, "Ask", command(3, ACTION_ASK))
-                if (shown == Shown.LISTENING || shown == Shown.NO_MICROPHONE) addAction(0, "Mute", command(4, ACTION_MUTE))
+                if (shown == Shown.LISTENING || shown == Shown.NO_MICROPHONE || shown == Shown.MICROPHONE_TAKEN) addAction(0, "Mute", command(4, ACTION_MUTE))
                 if (shown == Shown.MUTED) addAction(0, "Unmute", command(2, ACTION_UNMUTE))
             }
             .addAction(0, "Stop", command(1, ACTION_STOP))
