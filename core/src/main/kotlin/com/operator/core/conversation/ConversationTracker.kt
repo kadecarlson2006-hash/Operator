@@ -188,6 +188,12 @@ class ConversationTracker(
     @Synchronized
     fun expectReply() { awaitingReply = true }
 
+    private var keptUntil = Long.MIN_VALUE
+
+    /** Something was just remembered for the user, so "forget it" is about that and not the end of a conversation. */
+    @Synchronized
+    fun onKept(atMillis: Long) { keptUntil = atMillis + KEPT_MILLIS }
+
     /** An answer is about to be spoken, so the question it answers can no longer be added to. */
     @Synchronized
     fun onAnswering() {
@@ -202,9 +208,13 @@ class ConversationTracker(
         followUpUntil = Long.MIN_VALUE
         openQuestion = null
         awaitingReply = false
+        keptUntil = Long.MIN_VALUE
     }
 
     private fun question(text: String, endedAtMillis: Long, unnamed: Boolean = false, byEar: Boolean = false): Turn {
+        val kept = endedAtMillis <= keptUntil && !unnamed && !byEar
+        if (!unnamed && !byEar) keptUntil = Long.MIN_VALUE
+        if (kept && text.lowercase().trim { !it.isLetterOrDigit() } in FORGET_IT) return question("forget that", endedAtMillis)
         if (isDismissal(text)) return dismiss(text, named = !unnamed && !byEar)
         attentionUntil = Long.MIN_VALUE
         invitedAt = Long.MIN_VALUE
@@ -234,6 +244,9 @@ class ConversationTracker(
             "thank you", "thanks", "no thanks", "no more", "no more thanks", "that's enough", "stop talking", "stop it", "cancel that", "stop that", "nothing", "be quiet", "quiet", "shut up", "go away",
         )
 
+        private val FORGET_IT = setOf("forget it", "forget about it")
+        private const val KEPT_MILLIS = 45_000L
+
         private val TAKING_BACK = setOf("never mind", "nevermind", "cancel", "cancel that", "forget it")
 
         private val REQUEST_OPENERS = setOf(
@@ -254,6 +267,8 @@ class ConversationTracker(
         private const val PRESS_MILLIS = 300L
         private const val FRAGMENT_WORDS = 3
         private const val REPLY_WORDS = 5
+
+        private val ENDS_WITHOUT_AN_OBJECT = setOf("think", "want", "say", "mean", "doing", "going", "coming", "ready", "done", "you", "here", "there", "today", "tonight", "tomorrow", "now", "later", "up", "agree")
 
         private val GREETINGS = setOf("hey", "hi", "hello", "ok", "okay", "yo")
         private const val MANGLED_WORDS = 4
@@ -315,7 +330,10 @@ class ConversationTracker(
             if (said(first) in People.NAMES && !about) return true
             if (said(first) == "google" && (opening > 0 || !touching)) return true
             // "Who wrote it, Stephen?" is a guess. "What do you think, Dana?" is put to her.
-            return said(found.last()) in People.NAMES && found.any { said(it) == "you" }
+            // Without the comma it takes a word a name is not the object of: "can you tell me about Michael?" is about him.
+            val before = found.getOrNull(found.size - 2) ?: return false
+            val put = text.substring(before.range.last + 1, found.last().range.first).any { it in ",.!?" } || said(before) in ENDS_WITHOUT_AN_OBJECT
+            return put && said(found.last()) in People.NAMES && found.any { said(it) == "you" }
         }
 
         fun isDismissal(text: String): Boolean =

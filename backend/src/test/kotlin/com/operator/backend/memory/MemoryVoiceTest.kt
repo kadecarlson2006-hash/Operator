@@ -135,7 +135,7 @@ class MemoryVoiceTest {
 
     @Test
     fun `half a command stores nothing and says so`() = runTest {
-        listOf("will you remember that for me", "note that down", "remember it", "remember that the vet", "remember my wife's birthday", "make a note", "keep that in mind").forEach { assertTrue("whole thing" in say(it)!!, it) }
+        listOf("remember that the gate code is", "remember that the gate code is the", "will you remember that for me", "note that down", "remember it", "remember that the vet", "remember my wife's birthday", "make a note", "keep that in mind").forEach { assertTrue("whole thing" in say(it)!!, it) }
         listOf("remember that guy from the bar", "remember the time we got lost", "remember to call Dana", "don't let me forget to call Dana").forEach { assertNull(say(it), it) }
         assertEquals(emptyList(), kept())
         say("don't forget that Dana likes tulips"); say("forget that")

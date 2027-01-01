@@ -13,6 +13,19 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## Round 17, part 2
+
+- **F-330:** an exchange refused for want of the name is not kept, and its line is withheld like a memory's (by-ear and un-named questions). An unasked remark gets the same filtered lines. The refusal now
+  reads "I didn't catch my name. Say it again with the request, or tap and then ask.", which fits one breath and two. "Remember that the gate code is" gets "Tell me the whole thing" and stores
+  nothing. Ending a session drops a remark being considered, so a Start a second later does not make it. Tests: the refused memory over two later requests; an un-named question's prompt with a
+  stored code in the store. Left: "The operator." alone (needs the phone, as you say; on the plug-in list); a timer due after Stop; a phone line cut by Stop; the other unpinned lines.
+- **F-271 regression:** without a comma the word before the name has to be one that takes no object ("think", "doing", "you", "tomorrow"...). Your five sentences are tests. Left: titles, and address words
+  and names not on the list.
+- **F-220:** the exclusion words count only when the sentence ends there or a time or joining word follows: Easter Island, Sunset Point, the summer house, the fall festival and Lunch Creek now name the town;
+  midday, recess and "on trash day" do not. No prefix without a forecast. The town in the answer has to be there as a name, capital and all (Normal, Mobile).
+- **F-261, more of what was left:** asking the time no longer ends corrections; snooze with notifications off says so and leaves the alarm ringing; "Operator, forget it" within 45 s of a memory being
+  stored forgets that memory and says "Forgotten." ("never mind" does not).
+
 ## Round 17, part 1
 
 - **F-320 (blocker):** the branch is `LocalTools.dismissed()` now. What is ringing is asked about first, and when something was, nothing else is touched. Only whoever used the name can do either.

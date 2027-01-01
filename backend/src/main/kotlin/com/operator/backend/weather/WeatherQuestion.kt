@@ -55,8 +55,13 @@ object WeatherQuestion {
     /** "At the lake", "on maui": a place of some kind, as opposed to "on Friday" or "in the morning". Broad, because all it costs is hearing the town's name. */
     fun saysSomewhere(question: String): Boolean = question.lowercase().let { SOMEWHERE.containsMatchIn(it) || THERE.containsMatchIn(it) }
 
+    /** "At Easter" and "on trash day", but not "at Easter Island" or "at the summer house". */
+    private const val A_TIME =
+        """(?:the |this |my |an |a )?(?:noon|midday|recess|lunch|dinner|breakfast|supper|dawn|dusk|sunrise|sunset|christmas|thanksgiving|easter|halloween|new year\S*|valentine\S*|spring|summer|fall|autumn|winter|[\w'’]+ day)""" +
+            """(?: ?time)?(?: (?:day|eve|break|night|morning|afternoon|evening|weekend))?(?=\W*$|[,.?!]| (?:today|tonight|tomorrow|this|next|on|at|in|for|and|or|if|when|with|here|there|outside|be|is|will)\b)"""
+
     private val SOMEWHERE = Regex(
-        """\b(at|on|in|near|around|by|over|up|down)\s+(?!(?:the |this |my |an |a )?(?:\d|one\b|two\b|three\b|four\b|five\b|six\b(?! flags)|seven\b|eight\b|nine\b|ten\b|eleven\b|twelve\b|few\b|couple\b|half\b|next\b|last\b|later\b|now\b|noon|midnight|night|evening|morning|afternoon|moment|hours?\b|minutes?\b|days?\b|week|month|mon|tues|wednes|thurs|fri|satur|sun\b|sunday|today|tonight|tomorrow|all\b|time\b|home\b|house\b|here\b|degrees|celsius|fahrenheit|average|us\b|me\b|it\b|bit\b|lunch|dinner|breakfast|supper|work\b|school\b|bed|dawn|dusk|sunrise|sunset|forecast|general|case\b|kick-?off|game day|halftime|christmas|thanksgiving|easter|halloween|new year|valentine|labor day|memorial day|independence day|mother\'?s day|father\'?s day|january|february|march\b|april|may\b|june|july|august|september|october|november|december|spring\b(?! [a-z])|summer|fall\b|autumn|winter|first\b|second\b|third\b|fourth\b|fifth\b|sixth\b|seventh\b|eighth\b|ninth\b|tenth\b|\w+teenth\b|twent|thirt|weather\b|much\b|like\b)|and\b|or\b)[a-z]""",
+        """\b(at|on|in|near|around|by|over|up|down)\s+(?!$A_TIME)(?!(?:the |this |my |an |a )?(?:\d|one\b|two\b|three\b|four\b|five\b|six\b(?! flags)|seven\b|eight\b|nine\b|ten\b|eleven\b|twelve\b|few\b|couple\b|half\b|next\b|last\b|later\b|now\b|midnight|night|evening|morning|afternoon|moment|hours?\b|minutes?\b|days?\b|week|month|mon|tues|wednes|thurs|fri|satur|sun\b|sunday|today|tonight|tomorrow|all\b|time\b|home\b|house\b|here\b|degrees|celsius|fahrenheit|average|us\b|me\b|it\b|bit\b|work\b|school\b|bed|forecast|general|case\b|kick-?off|game day|halftime|january|february|march\b|april|may\b|june|july|august|september|october|november|december|first\b|second\b|third\b|fourth\b|fifth\b|sixth\b|seventh\b|eighth\b|ninth\b|tenth\b|\w+teenth\b|twent|thirt|weather\b|much\b|like\b)|and\b|or\b)[a-z]""",
     )
 
     private val THERE = Regex("""\b(?:weather|rain(?:ing)?|snow(?:ing)?|hot|cold|warm|windy)(?: like)? there\b|\bacross the \w""")

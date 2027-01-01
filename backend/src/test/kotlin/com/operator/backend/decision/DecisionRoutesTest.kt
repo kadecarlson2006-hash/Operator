@@ -206,7 +206,7 @@ class DecisionRoutesTest {
         val body = Json.parseToJsonElement(
             decide(client, """{"trigger":"DIRECT_ADDRESS","question":"remember that the vet is on Tuesday","transcript":[]}""").bodyAsText(),
         ).jsonObject
-        assertEquals("MEMORY_COMMAND", body["reasonCode"]!!.jsonPrimitive.content)
+        assertEquals("MEMORY_KEPT", body["reasonCode"]!!.jsonPrimitive.content)
         assertTrue(body["shouldSpeak"]!!.jsonPrimitive.content.toBoolean())
         assertEquals(0, ai.calls)
     }
@@ -218,7 +218,7 @@ class DecisionRoutesTest {
         val body = Json.parseToJsonElement(
             decide(client, """{"trigger":"AMBIENT","question":"remember that the vet is on Tuesday","transcript":["Someone: remember that the vet is on Tuesday"]}""").bodyAsText(),
         ).jsonObject
-        assertTrue(body["reasonCode"]!!.jsonPrimitive.content != "MEMORY_COMMAND")
+        assertTrue(body["reasonCode"]!!.jsonPrimitive.content !in setOf("MEMORY_COMMAND", "MEMORY_KEPT"))
     }
 
     @Test

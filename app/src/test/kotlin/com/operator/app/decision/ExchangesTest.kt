@@ -65,7 +65,7 @@ class ExchangesTest {
                 sent = "sent=$question" + (if (named) "" else "; no name") + (if (conversation.isEmpty()) "" else "; context=${conversation.size}")
                 // About as long as a real one, so that what is said meanwhile is said meanwhile.
                 delay(1_500)
-                return DecideResponse(shouldSpeak = true, response = ANSWER)
+                return DecideResponse(shouldSpeak = true, response = ANSWER, reasonCode = "MEMORY_KEPT".takeIf { named && question?.startsWith("remember that") == true })
             }
             override suspend fun canLook() = true
             override suspend fun look(question: String, image: ByteArray, mimeType: String) = LookResponse("A red barn.")
@@ -88,7 +88,7 @@ class ExchangesTest {
         fun finished() { conversation.onAnswering(); conversation.onOperatorFinished(now()) }
         val decision = DecisionController(
             backend, transcript, this, speak = { if (it != ANSWER) says = it; finished(); true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) },
-            onAsked = conversation::expectReply, cues = cues, changes = tools::changes,
+            onAsked = conversation::expectReply, onKept = { conversation.onKept(now()) }, cues = cues, changes = tools::changes,
             onPhone = { q, more, named -> tools.respond(q, more, named)?.also { did = if (it.text == LocalTools.NAME_FIRST || it.text == LocalTools.WITH_NAME) "NAME" else "PHONE" } },
             look = { q, mode, muted, more -> looker.answer(q, mode, muted, more)?.also { did = if (photos > 0) "CAMERA" else "PHONE" } }, onDropped = looker::stop,
         )

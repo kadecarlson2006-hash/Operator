@@ -547,6 +547,26 @@ class DecisionControllerTest {
     }
 
     @Test
+    fun `what was refused for want of the name is not handed on either, asked or unasked`() = runTest {
+        val sent = mutableListOf<List<String>>()
+        val backend = object : OperatorBackend by answering() {
+            override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean, turn: Long?): DecideResponse {
+                sent += transcript + conversation
+                return if (question?.startsWith("remember") == true) DecideResponse(shouldSpeak = true, response = com.operator.app.tools.LocalTools.NAME_FIRST, reasonCode = "NAME_FIRST") else DecideResponse(shouldSpeak = false)
+            }
+        }
+        val room = RollingTranscript()
+        val c = DecisionController(backend, room, this, speak = { true }, sayOnPhone = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) })
+        room.add("remember that the gate code is 4412")
+        c.ask(com.operator.core.conversation.Turn.Question("remember that the gate code is 4412", byEar = true)); advanceUntilIdle()
+        sent.clear()
+        c.ask(com.operator.core.conversation.Turn.Question("what is the gate code", byEar = true)); advanceUntilIdle()
+        c.request("AMBIENT"); advanceUntilIdle()
+        assertEquals(2, sent.size)
+        assertTrue(sent.toString(), sent.flatten().none { "4412" in it })
+    }
+
+    @Test
     fun `a memory is not handed to whoever speaks next without the name`() = runTest {
         val transcript = RollingTranscript()
         var reason = "MEMORY_STORED"

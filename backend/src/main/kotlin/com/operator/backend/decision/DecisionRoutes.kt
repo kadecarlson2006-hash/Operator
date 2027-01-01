@@ -144,7 +144,7 @@ fun Route.decisionRoutes(
             memory?.answer(question, mode, sourceReference = body.sessionId?.let { "session:$it" }, named = body.named, turn = body.turn)?.let { done ->
                 return@post call.respond(
                     DecideResponse(
-                        shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = if (done.text == MemoryVoice.NAME_FIRST) "NAME_FIRST" else if (done.forgot) "MEMORY_FORGOTTEN" else "MEMORY_COMMAND",
+                        shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = if (done.text == MemoryVoice.NAME_FIRST) "NAME_FIRST" else if (done.forgot) "MEMORY_FORGOTTEN" else if (done.kept) "MEMORY_KEPT" else "MEMORY_COMMAND",
                         response = done.text, confidence = 1f, relevance = 1f,
                     ),
                 )

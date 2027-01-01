@@ -96,6 +96,8 @@ class DecisionController(
     private val audible: suspend () -> Boolean = { true },
     /** Operator has just asked something it can take an answer to. */
     private val onAsked: () -> Unit = {},
+    /** Something was stored for the user a moment ago. */
+    private val onKept: () -> Unit = {},
     private val cues: Cues = SilentCues,
     /** Does what the phone can do by itself. Null means it is not one of those. */
     private val onPhone: suspend (question: String, continues: Boolean, named: Boolean) -> PhoneAnswer? = { _, _, _ -> null },
@@ -199,7 +201,7 @@ class DecisionController(
         }
         val (mode, wit, muted) = stateSupplier()
         // What the user had remembered is not handed to whoever speaks next without the name.
-        val window = transcript.entries().filter { e -> asked?.named != false || forUser.none { it in e.text || e.text.length > 3 && e.text in it } }
+        val window = transcript.entries().filter { e -> asked?.named == true || forUser.none { it in e.text || e.text.length > 3 && e.text in it } }
         answeringQuestion = question != null
         _state.update { it.copy(inFlight = true, answering = wanted, error = null) }
         lateinit var started: Job
@@ -225,7 +227,7 @@ class DecisionController(
                     sessionId = sessionId,
                     question = question,
                     // An unasked remark has no use for it, so it is not sent for one.
-                    conversation = if (wanted) transcript.conversation(named = asked?.named != false) else emptyList(),
+                    conversation = if (wanted) transcript.conversation(named = asked?.named == true) else emptyList(),
                     replyTo = asked?.replyTo,
                     named = asked?.named ?: true,
                     turn = asked?.turn,
@@ -361,12 +363,15 @@ class DecisionController(
             val kept = if (looked) Looker.PLACEHOLDER else if (decision.reasonCode == PRIVATE) LocalTools.CALENDAR_PLACEHOLDER else text!!
             if (decision.expectsReply) { wantsAnswer = decision.reasonCode; onAsked() }
             transcript.add(kept, Speaker.OPERATOR)
+            if (decision.reasonCode == MEMORY_KEPT) onKept()
             val memory = decision.reasonCode?.startsWith("MEMORY_") == true
-            if (memory) {
+            // What was refused for want of the name may be the same secret. It is asked for again, whole.
+            val refused = text in REFUSALS
+            if (memory || refused) {
                 forUser += listOfNotNull(question, kept)
                 while (forUser.size > FOR_USER) forUser.removeFirst()
             }
-            if (question != null && decision.reasonCode != "MEMORY_FORGOTTEN") transcript.keepExchange(question, kept, forUser = memory)
+            if (question != null && !refused && decision.reasonCode != "MEMORY_FORGOTTEN") transcript.keepExchange(question, kept, forUser = memory)
             if (decision.notice == null) return@launch
             // If this is lost the notice is only said again.
             try { backend.noticeHeard() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "Notice not acknowledged") }
@@ -404,6 +409,8 @@ class DecisionController(
     }
 
     companion object {
+        private const val MEMORY_KEPT = "MEMORY_KEPT"
+        private val REFUSALS = setOf(LocalTools.NAME_FIRST, LocalTools.TOGETHER)
         const val STILL_LOOKING = "Still looking."
         private const val FOR_USER = 16
         private val FAILED = setOf(TOO_SLOW, "MODEL_UNAVAILABLE", "UNREADABLE_DECISION", "MUTED", "MODE_OFF")

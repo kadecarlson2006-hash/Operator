@@ -87,6 +87,21 @@ class ModelDecisionEngineTest {
     }
 
     @Test
+    fun `a question without the name is answered without the memories`() = runTest {
+        val store = com.operator.backend.memory.InMemoryMemoryStore()
+        val memories = com.operator.backend.memory.FakeEmbeddings()
+        com.operator.backend.memory.MemoryWriteEngine(store, memories).run { write(detect("remember that the gate code is 4412")!!) }
+        suspend fun told(named: Boolean): String {
+            val ai = FakeAi()
+            ModelDecisionEngine(ai, ConversationPolicy(45, 3), prompts(), OperatorConfig(decisionModelId = "v/decide", fastModelId = "v/fast"), retrieval = com.operator.backend.memory.MemoryRetrievalEngine(store, memories))
+                .decide(DecisionRequest(DecisionTrigger.DIRECT_ADDRESS, "Someone: what is the gate code", question = "what is the gate code", named = named))
+            return ai.lastRequest.toString()
+        }
+        assertTrue("4412" in told(named = true))
+        assertFalse("4412" in told(named = false))
+    }
+
+    @Test
     fun `the model is told to stay silent and that is respected`() = runTest {
         val ai = FakeAi(SILENT_JSON)
         val decision = engine(ai).decide(ambient())

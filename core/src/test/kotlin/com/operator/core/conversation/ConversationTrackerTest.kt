@@ -272,6 +272,16 @@ class ConversationTrackerTest {
     }
 
     @Test
+    fun `forget it is about what was just remembered, for whoever used the name`() {
+        fun after(line: String, atMillis: Long = 2_000, kept: Boolean = true) = ConversationTracker().apply { if (kept) onKept(0); onOperatorFinished(0) }.onHeard(line, atMillis, atMillis + 500)
+        assertEquals(Turn.Question("forget that"), after("Operator, forget it."))
+        assertEquals(Turn.Dismissed, after("Operator, forget it.", kept = false))
+        assertEquals(Turn.Dismissed, after("forget it"), "anybody")
+        assertEquals(Turn.Dismissed, after("Operator, never mind"), "only the word for it")
+        assertEquals(Turn.Dismissed, after("Operator, forget it", atMillis = 60_000), "a minute later it is about something else")
+    }
+
+    @Test
     fun `a follow-up is for somebody else only when it is somebody it is said to`() {
         fun after(line: String, asked: Boolean = false) = ConversationTracker().apply { if (asked) expectReply(); onOperatorFinished(0) }.onHeard(line, 1_000, 2_000)
         listOf(
@@ -281,6 +291,7 @@ class ConversationTrackerTest {
         listOf(
             "Seriously, what about tomorrow?", "Honestly, will it rain?", "Again, what was that?", "Good, and tomorrow?", "Denver, then?", "who wrote it, Melville?",
             "what about the capital, Topeka?", "how about next month, April?", "And in denver, Colorado?", "Will it rain?", "Taylor Swift, when does she tour?", "what about Dana?", "and John?", "Mom?", "who wrote it, Stephen?", "taylor swift, when does she tour?", "Peter the Great, when did he rule?", "Adam and Eve, who were they?", "Jack, how do I change a tire with one?", "Robin, what kind of bird is it?",
+            "Can you tell me about Michael?", "What do you know about Taylor?", "how do you spell Eleanor", "could you remind me to call Mom", "can you call Dad",
         ).forEach { assertEquals(Turn.Question(it, unnamed = true), after(it), it) }
         listOf("Salina, Kansas", "Denver, Colorado", "Paris, France").forEach { assertEquals(Turn.Question(it, unnamed = true, reply = true), after(it, asked = true), it) }
     }

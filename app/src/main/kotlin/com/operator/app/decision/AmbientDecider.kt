@@ -128,6 +128,9 @@ class AmbientDecider(
         }
     }
 
+    /** The session is over, or what was said in it is forgotten. A new one a second later has no remark to make about it. */
+    fun drop() = stopSettling()
+
     private fun settle() {
         _state.update { it.copy(waiting = true) }
         settling = scope.launch {

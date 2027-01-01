@@ -521,6 +521,7 @@ class OperatorContainer(app: Application) {
         awaitSpeechFree = ::speechFree,
         audible = ::heard,
         onAsked = conversation::expectReply,
+        onKept = { conversation.onKept(System.currentTimeMillis()) },
         cues = cues,
         onPhone = localTools::respond,
         sayOnPhone = ::sayOnPhone,
@@ -613,6 +614,7 @@ class OperatorContainer(app: Application) {
 
     /** Mute means forgetting the exchange too: nothing asked before it may be answered after it. */
     private fun abandonConversation() {
+        ambient.drop()
         conversation.reset()
         attend(false)
         decision.abandon()

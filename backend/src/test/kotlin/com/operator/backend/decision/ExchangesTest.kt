@@ -153,6 +153,7 @@ class ExchangesTest {
                         reply["modelCalled"]?.jsonPrimitive?.booleanOrNull == true -> "MODEL"
                         else -> "SILENT"
                     } to said
+                    if (reason == "MEMORY_KEPT") tracker.onKept(now)
                     conversation += listOf("Someone: ${turn.text}", "Operator: $said")
                 }
                 tracker.onAnswering()

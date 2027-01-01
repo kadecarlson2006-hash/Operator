@@ -108,6 +108,8 @@ class LocalTools(
         }
         SNOOZE.matchEntire(q)?.let { m ->
             if (!named) return NAME_FIRST
+            // It would be silenced for good, and called put off.
+            if (!canRing()) return CANNOT_RING
             m.groupValues[1].takeIf { it.startsWith("until ") || it.startsWith("till ") }?.let { LocalRequests.time(it.substringAfter(' '), now(), alarm = true) }?.let { at ->
                 if (!stopRinging()) return "Nothing is ringing."
                 set(at, null, null, alarm = true)
@@ -121,6 +123,7 @@ class LocalTools(
         val request = LocalRequests.parse(question, now())
         if (!named && request != null && !request.harmless) return NAME_FIRST
         val before = latest?.takeIf { continues && named && clock() - latestAt <= UNDO_MILLIS }
+        val was = latest
         if (named) latest = null
         if (before != null) {
             // What was added could not be understood. It was confirmed a moment ago, so it stands.
@@ -130,7 +133,7 @@ class LocalTools(
         return when (request) {
             LocalRequest.TellTime, LocalRequest.TellDate, LocalRequest.TellYear, LocalRequest.CanYouHear, LocalRequest.TimeLeft, is LocalRequest.ListReminders -> {
                 // Asking the time does not answer "When?", nor take it back.
-                if (named) open = asked
+                if (named) { open = asked; if (before == null) latest = was }
                 tell(request)
             }
             null -> {
@@ -300,7 +303,7 @@ class LocalTools(
         said.trim().endsWith("?") || said.trim().substringBefore(' ').lowercase().replace('’', '\'') in QUESTION_WORDS
 
     private fun set(atMillis: Long, text: String?, timerMillis: Long?, alarm: Boolean): String {
-        if (alarm && !canRing()) return "I can't ring an alarm, because notifications are off for Operator. Turn them on in your phone's settings, then ask me again."
+        if (alarm && !canRing()) return CANNOT_RING
         val line = when {
             timerMillis != null -> "Your timer for ${LocalRequests.sayLength(timerMillis, exact = true)} is done."
             alarm -> if (text == LocalRequests.WAKE_UP) "It's time to wake up." else "This is your alarm."
@@ -391,8 +394,9 @@ class LocalTools(
         private const val FIND_MILLIS = 60 * 86_400_000L
         private const val ABOUT_THEN_MILLIS = 30 * 60_000L
         private const val MOST_OF_A_TITLE = 80
+        private const val CANNOT_RING = "I can't ring an alarm, because notifications are off for Operator. Turn them on in your phone's settings, then ask me again."
         const val NAME_FIRST = "Say my name first, and I'll do that."
-        const val TOGETHER = "Say Operator and the request together, and I'll do that."
+        const val TOGETHER = "I didn't catch my name. Say it again with the request, or tap and then ask."
         const val WITH_NAME = "Say my name with that."
         const val STILL_SET = "That's still set. To cancel it, say my name first."
         private val FORGET_THAT = Regex("""(?:(?:no|wait|actually|please),? )*(?:(?:forget|delete|erase|cancel|undo|scratch|remove) (?:that|this|it|(?:the|that) last one)|undo)(?: please)?""")

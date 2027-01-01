@@ -13,7 +13,7 @@ import java.util.Locale
 import java.util.UUID
 
 /** What was done about a memory and what to say about it. [forgot] tells the phone to forget too. */
-data class MemoryReply(val text: String, val forgot: Boolean = false)
+data class MemoryReply(val text: String, val forgot: Boolean = false, /** Stored just now, so that "forget it" can be about it. */ val kept: Boolean = false)
 
 /**
  * Remembering, forgetting and listing, said aloud (R-41). Nothing here asks a model, so what it says
@@ -108,9 +108,9 @@ class MemoryVoice(
         val done = engine.write(command, mode = mode, sourceReference = sourceReference)
         if (done.updatedExisting) return MemoryReply(done.confirmation)
         justStored = Held(done.memory, clock() + RECENT_MILLIS)
-        val old = outdatedBy(done.memory, mode) ?: return MemoryReply(done.confirmation)
+        val old = outdatedBy(done.memory, mode) ?: return MemoryReply(done.confirmation, kept = true)
         pending = Held(old, clock() + ANSWER_MILLIS, outdated = true)
-        return MemoryReply("${done.confirmation} I also have an older ${fact(old.content)!!.first}. To drop the old one, say: Operator, yes.")
+        return MemoryReply("${done.confirmation} I also have an older ${fact(old.content)!!.first}. To drop the old one, say: Operator, yes.", kept = true)
     }
 
     private fun isCommand(q: String, question: String): Boolean =

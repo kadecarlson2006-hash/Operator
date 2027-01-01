@@ -267,6 +267,9 @@ class LocalToolsTest {
             assertEquals(it, "Cancelled the reminder for 5:00 PM: call Dana.", t.answer(it))
         }
         assertNull("nothing to undo", t.answer("undo"))
+        t.answer("remind me at five to call Dana"); t.answer("what time is it")
+        assertEquals("the time in between changes nothing", "Changed. I'll remind you at 6:00 PM: call Dana.", t.answer("make it six"))
+        r.clear()
         t.answer("remind me at 5")
         assertEquals("I'll remind you at 5:00 PM: cancel the gym membership.", t.answer("cancel the gym membership"))
         r.clear()

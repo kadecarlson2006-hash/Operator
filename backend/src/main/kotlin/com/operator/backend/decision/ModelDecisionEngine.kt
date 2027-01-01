@@ -369,7 +369,8 @@ class ModelDecisionEngine(
         // Which town is not left to the model to mention: a wrong guess about the place has to be heard.
         val reviewed = policy.review(parsed, request).let { r ->
             val said = r.response
-            val town = report?.assumed?.takeIf { r.shouldSpeak && said != null && !said.contains(it, ignoreCase = true) }
+            // A town may be called Normal or Mobile, so as a name and not as a word. No forecast, no town.
+            val town = report?.takeIf { it.place.isNotEmpty() }?.assumed?.takeIf { r.shouldSpeak && said != null && !Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(said) }
             if (town == null) r else r.copy(response = "In $town: $said")
         }
         if (reviewed.shouldSpeak) policy.recordSpoken(clock())
