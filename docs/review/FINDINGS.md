@@ -1,10 +1,10 @@
 # Review findings
 
-Reviewed up to: a991471 for sound and network (its conversation side, and 0838205, are being checked)
+Reviewed up to: a991471 (0838205 is being checked)
 Verdict: CHANGES NEEDED
 Round: 24
 
-Open: 2 BLOCKER, 25 MAJOR, 18 MINOR. Verified: 95. Plus the build requirements in Part 2.
+Open: 1 BLOCKER, 25 MAJOR, 18 MINOR. Verified: 96. Plus the build requirements in Part 2.
 
 
 ## Where each phase stands (round 21)
@@ -14,7 +14,7 @@ Open: 2 BLOCKER, 25 MAJOR, 18 MINOR. Verified: 95. Plus the build requirements i
 | 1 "Hey Operator", 2 Hearing, 3 One START button | Accepted off the hardware (round 5) **as they stood at f8fabd2. Withdrawn for 1 and 2 at a991471: F-390 (blocker)** |
 | 4 Weather, speed | Accepted off the hardware (round 15); F-220 open on a few time phrases |
 | 5 Camera | Accepted off the hardware (round 9) |
-| 7 Conversation | Not accepted: F-380 (blocker), F-370, F-261, F-330, F-190 (four faults), F-212 |
+| 7 Conversation | No blocker of its own (F-380 verified). Not accepted yet: F-370 (a yes after a by-ear sentence still deletes a memory), F-330, F-261, F-190, F-212 |
 | 8 One-screen app | Close: F-232 small items, F-233 tests; a voice picker is accepted as after plug-in day |
 | 9 Ways to reach Operator, sounds | Not accepted: F-240, F-241, F-300; most of what is left is HW |
 | 10 Security, spending, supervision | Spending limit accepted; F-242, F-250 open; F-291 away from home: items 1 to 5 verified, small things left, then the real tunnel decides |
@@ -22,6 +22,16 @@ Open: 2 BLOCKER, 25 MAJOR, 18 MINOR. Verified: 95. Plus the build requirements i
 
 Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
 "ready for review". Please bring it in line with this one.
+
+## Round 24, part 2 (a991471): the conversation side
+
+- **F-380 is verified**: "never mind" to a question in flight drops that question and nothing
+  else, in 549 sequences.
+- The grid is clean again and the hard rule holds over 4,036 blocks.
+- F-370, first item: a memory is still deleted by "Operator, yes" when Operator said "I didn't
+  catch my name ..." between its question and the yes. One line; and nothing tests the new turn
+  count at all.
+- **One blocker is open: F-390** (below).
 
 ## Round 24, part 1 (a991471): sound and network
 
@@ -834,6 +844,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-023 [MAJOR] Noise comes back from the transcriber as words, and nothing filters it
 - Status: OPEN
+- Round 24 (a991471): conversation side: an un-named "Thank you.", "Thanks.", "ok thanks" within eight seconds of an answer now does nothing, costs no tone, and "and tomorrow?" is still taken. Phantoms ("you", "Bye.", "Thanks for watching!", ".", "Okay.", "Yeah.", "Hmm.") do nothing and cost no model call. Cost: a real "thanks" no longer closes the window, so a room question in the next eight seconds is sent. "Thanks, Operator." is not a dismissal (only "Operator, thanks" is): make it one, it is the natural way to close. Only "thank you" is pinned, not "thanks".
 - Round 24 (a991471): an un-named "Thank you." or "Thanks." now ends nothing in the continuation and follow-up windows. It still dismisses right after the bare name or a tap (`ConversationTracker.kt:244`). "Thanks a lot.", "Bye.", "you", "Thank you for watching." within 1.5 s of a question are joined onto the question. The transcriber's filter is unchanged and untested.
 - Round 22 stock-take (079ddab): still open, unchanged: the filter needs both a high no-speech score and a low confidence, so "Thank you." at 0.92 / -0.35 passes; replacing the filter with the raw text passes every backend test; there is no list of phantom phrases; **a phantom "Thank you." in the follow-up window is taken as a dismissal and ends the conversation**; no default language; `verbose_json` is sent with no fallback on a 400. HW: knock on the table and breathe near the microphone ten times; note what is written down.
 - Round 3 (48d9a3f): the filter needs `no_speech_prob > 0.6` and `avg_logprob < -1.0` together, so "Thank you." at 0.92 / -0.35 passes; it has no test; whether the provider sends the scores is unknown.
@@ -3732,6 +3743,15 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-370 [MAJOR] The edges of the take-back rule, and of the question it asks
 - Status: OPEN
+- Round 24 (a991471): the hard rule holds over 4,036 blocks; the matrix shows nothing taken back after something was said (0), nothing but "stopped" while ringing (0), no memory deleted without the question (0). Fixed: the announcement order (whenever the announcement comes after the confirmation, "no" goes to the model and "never mind" asks; chime-only too); a late "no" gets "Okay. It's still set."; "sure" does nothing on either side; yes and no are one list and hold no surprising yes over 63 phrases; the wording; an un-named line answered "I don't have an answer for that one." no longer leaves the computer's question confirmable. Left, most serious first:
+  1. **A memory is still deleted by a yes after a by-ear sentence.** "Operator, forget that" / "Forget what I just stored? Say: Operator, yes." / (a false hit, chime) "pass the salt" / "I didn't catch my name. Say it again with the request, or tap and then ask." / "Operator, yes": **"Forgotten."** Same for "Forget the one about ...?" and "drop the old one?". Operator said a whole sentence in between. `DecisionController.kt:308`: that sentence goes out as ON_PHONE, which the new turn count leaves out. Count it. The phone's own cancel question is not confirmed in the same sequence.
+  2. The same after a falling tone or the failure tone: the computer never hears that a tone sounded. Count a turn in `onVerdict`.
+  3. **Regression from the F-380 fix:** confirmation / an un-named line that Operator ignores in silence / "Operator, never mind" (or "forget it", "never mind, thanks"): a tone, and the thing stays set; at f8fabd2 it was taken back, and "cancel", "no", "undo" in the same place still are. Nine rows. Carry the chain across a line that was ignored in silence.
+  4. In flight, "cancel it", "undo", "scratch that", "forget that" and "no" are not about the question: the answer is still spoken and then "Cancel the ...?" is asked (safe), "no" becomes a paid question, and a memory being stored is stored anyway. While a question is in flight, take all of them as dropping it.
+  5. "okay", "ok", "alright", "yes?" drop the computer's pending question where "sure" keeps it and the phone asks again; "never mind" to the computer's question gives only a tone where the phone says "Okay. It's still set."
+  6. Declared: "Tell me which one to cancel." remembers nothing; "Nothing recent to cancel" names the soonest.
+  7. **Nothing pins the new turn count**: removing it passes every test, as do six changes to its conditions; "Still looking." counting as said lives only in the container, which no test compiles; the late "no" can be removed; 23 of 59 one-line changes pass.
+  8. HW: the announcement's chime starting 1.5 to 2.25 s before a confirmation's first word (no ordering in `CuePlayer` between the two).
 - Round 22 (079ddab): the hard rule holds over 2,415 blocks; the matrix again shows nothing taken back after something was said (0), nothing but "stopped" while ringing (0), no memory deleted without the question (0); the attention chime does not block a direct reply. By item: 1 fixed ("cancel it" after a named question asks; after a minute "Nothing recent to cancel. Say: Operator, cancel the reminder."); 4, 5, 6, 7 fixed; 9 (the page) fixed but for three rows; the by-ear sentence is once a minute. Left:
   - F-380.
   - 2, the race: still cancels when the timer comes due 1.25 to 2.25 s before the confirmation's first word (`tell()` checks the voice is free, waits for the notification sound, and does not check again), and when the announcement was a chime only (HW for the widths).
@@ -3784,7 +3804,8 @@ transcription calls cost money: get the owner's yes first.
 ### AM. Round 22 (69eaf0b, 079ddab)
 
 ### F-380 [BLOCKER] "Never mind" to a question still being answered cancels the reminder set before it
-- Status: OPEN
+- Status: VERIFIED
+- Round 24 (a991471): fixed. Nothing is taken back in 549 new in-flight sequences, the twelve earlier scripts, or the 54 blocks that used to cancel: a named "never mind", "forget it", "cancel", "cancel that", "stop" gives the falling tone, the question is dropped (no answer in the next 16 s), and nothing else is touched; a second "never mind" afterwards cancels nothing; "Operator, cancel the reminder" still works; a bystander cannot drop the wearer's question. Reverting the line fails the two new exchanges. Leftovers are in F-370.
 - Commit: 079ddab   File: app/.../decision/DecisionController.kt:226; app/.../tools/LocalTools.kt:190,323-329;
   app/.../di/OperatorContainer.kt:486
 - What goes wrong (run, container wiring read; not dependent on hardware): "Operator, remind me
@@ -4133,3 +4154,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 23 part 1, f8fabd2: Tailscale support reviewed, nothing unsafe; F-291 six items; F-242, F-212, F-211 notes.
 - Round 23 part 2, fe72591: exchange suite: faults 1 and 4 fixed, 2 and 3 partly; two leaks added to F-330; review up to date with main.
 - Round 24 part 1, a991471: F-390 (blocker) opened; F-291 items 1-5 verified; notes on F-020, F-023, F-211, F-212, F-242.
+- Round 24 part 2, a991471: F-380 verified; F-370 narrowed to eight items; F-023 conversation side.
