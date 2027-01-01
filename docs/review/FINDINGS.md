@@ -2,9 +2,9 @@
 
 Reviewed up to: 27058dc (3603121, 44a2ef9, c3b30a5 and 57ce2de are being checked)
 Verdict: CHANGES NEEDED
-Round: 19
+Round: 20
 
-Open: 2 BLOCKER, 38 MAJOR, 13 MINOR. Verified: 84. Plus the build requirements in Part 2.
+Open: 2 BLOCKER, 37 MAJOR, 13 MINOR. Verified: 85. Plus the build requirements in Part 2.
 
 ## Round 19, part 2 (f40677f, 27058dc): speech, calendar, logs, screens
 
@@ -2300,6 +2300,7 @@ memory package from this commit and drove them; "run" is real output.
 
 ### F-190 [MAJOR] The 69 exchanges check which door a line goes through, not what happened behind it
 - Status: OPEN
+- Round 20 (40bd02c): 22 of the 105 pass the exchange suites (25 before), 2 pass everything. The count line is checked in both halves, but a file with every exchange commented out and the count set to 0 passes: assert a floor as well. Which sentence limit applies is still chosen by the code under test. The re-count at c3b30a5, with `asked=`, `for=` and `shown=`, is running.
 - Round 18 (defa2bb): 140 exchanges; `says=`, `set=`, `told=`, `kept=` are compared as whole
   strings, and both halves pass under four time zones. All six additions are in. **25 of the 105
   breakages still pass both suites (39 before; the bar is under ten).** With every unit test
@@ -3422,7 +3423,8 @@ transcription calls cost money: get the owner's yes first.
 ### AI. Round 18, part 1 (defa2bb)
 
 ### F-340 [MAJOR] The fix for un-named corrections sends room talk to the model and answers it aloud
-- Status: OPEN
+- Status: VERIFIED
+- Round 20 (40bd02c): 400 sequences through the real phone half: none of the listed room lines is sent on or spoken to, nothing changes, and the user's follow-up after them is still heard; "Say my name with that." is said once a minute; the named corrections work with any punctuation. Small leftovers go to F-261: "make it 350 degrees" and "make it ten" within a minute of something being set still draw the nudge; a dropped room line still eats a pending reply to Operator's own question ("Which one?" / room: "make it snappy" / user: "the second one" is not heard).
 - Commit: defa2bb   File: core/.../conversation/ConversationTracker.kt:139,288; app/.../tools/LocalTools.kt:367-369;
   app/.../decision/DecisionController.kt:268,282
 - What goes wrong (run; nothing is changed in any of these, the rule holds):
@@ -3451,6 +3453,7 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-350 [BLOCKER] A named "no" or "cancel it" meant for something else takes the reminder
 - Status: OPEN
+- Round 20 (40bd02c): at 40bd02c (before the take-back rule of c3b30a5, which is being replayed): the hard rule holds over 3,382 sequences; an alarm is stopped first by any named cancelling word, 150 of 150 bystander attempts leave it ringing; a bare "no", "wrong", "that's wrong" is sent on unless the confirmation was the last thing said. **A correction to what I wrote in F-350: "never mind" was not safe.** Run at three commits: reminder set, anyone's un-named question answered by the model, "Operator, never mind" cancels the reminder; the same after an unasked remark, after "It's 4:00 PM.", with "forget it", "cancel", "cancel that", and still at 45 s. And a reminder or timer announcement does not count as something said: timer set, reminder set, "Your timer is done.", "Operator, no" cancels the reminder; memory kept, an announcement, "Operator, forget it" deletes it. Both must hold under the take-back rule: every take-back word, "never mind" included, and announcements count as said. Nothing tests the container lines that feed "the last thing said"; removing them brings the fault back with every test green. Being checked at c3b30a5.
 - Commit: d0261c2   File: app/.../tools/LocalTools.kt:96-99
 - What goes wrong (run through the real chain; all named, so the name rule is intact):
   - **While an alarm rings:** "Operator, remind me at five to call Dana"; the alarm rings;
@@ -3780,3 +3783,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 18 part 2, d0261c2: F-320 verified; F-350 (blocker) opened; F-261, F-250, F-231 narrowed.
 - Round 19 part 1, 1e1285b: F-360 (blocker) opened; F-330, F-271, F-220, F-250 narrowed; one take-back rule proposed.
 - Round 19 part 2, 27058dc: no blocker; F-211, F-212, F-242, F-241, F-213, F-240, F-232 narrowed; plug-in page rows requested.
+- Round 20 part 1, 40bd02c: F-340 verified; F-350 narrowed and my "never mind is safe" corrected; exchange suite at 22 of 105.
