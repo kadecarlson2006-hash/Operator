@@ -1,10 +1,23 @@
 # Review findings
 
-Reviewed up to: d0261c2 (8d54bcf and 1e1285b are being checked)
+Reviewed up to: 1e1285b (f40677f, 27058dc, 3603121 and 40bd02c are being checked)
 Verdict: CHANGES NEEDED
-Round: 18
+Round: 19
 
-Open: 1 BLOCKER, 38 MAJOR, 13 MINOR. Verified: 84. Plus the build requirements in Part 2.
+Open: 2 BLOCKER, 38 MAJOR, 13 MINOR. Verified: 84. Plus the build requirements in Part 2.
+
+## Round 19, part 1 (8d54bcf, 1e1285b)
+
+- The refused-memory leak and the unasked-decision leak are closed and run.
+- **F-360, new blocker:** "Operator, forget it" within 45 s of a store deletes that memory at
+  once, also when it was said to something else: a useless answer, Operator's own question about
+  an older memory, a ringing alarm.
+- This is the third round in which a widened take-back word took the wrong thing. F-360 gives
+  one rule to replace the word lists: take back without asking only in direct reply to
+  Operator's own confirmation; otherwise ask; a memory deletion always asks.
+- Two other rules are being tuned in circles and should be simplified instead: who a line is
+  for (F-271), and when to say the town (F-220).
+- **Open blockers: F-350 (answered in 3603121, being replayed), F-360.**
 
 ## Round 18, part 2 (5ad3cd8, d0261c2): the alarm, and easier talk again
 
@@ -2608,6 +2621,7 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-220 [MAJOR] Weather: two rules short, and the last fix sends plain home questions to search
 - Status: OPEN
+- Round 19 (1e1285b): ten of the fifteen places carry the town again; no prefix without a forecast. Left (run): "first landing state park", "the general store", "the bed and breakfast", "the work site", "the weather station" still lack it; "practice", "pickup" and "on the news" still carry it, contrary to the reply; new false ones: "weather on Easter Sunday", "over the Christmas holidays", "in the summer months"; 31 of 130 plain questions in one set carry it (the office, the patio, my commute, the drive home); home "Normal" with the answer "Normal highs near 79." gets none (a sentence-initial capital passes for the name). None of the prefix logic is pinned by a test. As with F-271: the word lists will not converge. Say the town whenever home was assumed for any "at/on/in + place" phrase that is not a bare time word, and accept "In Salina:" on "at the office"; it is true and costs two words.
 - Round 17 (f052559): "In Salina:" is now put there in code, after the cut and the speech clean-up, when home was assumed for a place not understood and the answer does not name the town; plain questions carry it 1 time in 67 (was 10); every silent case on the cost list carries it. Left: the new exclusion words match as prefixes, so real places lose it: "weather at easter island", "at christmas mountain", "at sunset point", "at the summer house", "at the fall festival", "at lunch creek": exclude those words only when nothing but a time word follows. Still prefixed though not places: "at midday", "at recess", "on trash day". A refusal gets the prefix too ("In Salina: I couldn't check the forecast right now."). Home "Normal" or "Mobile": the word in the answer counts as the town.
 - Round 16 (0be9c30): the instruction is in: when a place was said, not understood, and home assumed, the model is told to open with "In Salina:". 39 of the 40 silent cases now carry it. Left: (1) it is a request to the model, appended two lines above "live data not about what was asked means search"; make it certain in code: carry the flag, and prepend "In <Town>: " to the answer when the text does not already contain the town. (2) It is also put on ordinary questions: "will it rain on Christmas Day", "weather on Thanksgiving", "will it snow in December", "any rain in the forecast", "will it rain on us", "at kickoff", "on game day": 48 of 137 plain questions in one set. Every weather answer opening "In Salina:" is tiresome: holidays, months, ordinals, "us", "the forecast", "a bit" are not places. (3) Missed: "at six flags" ("six" is taken for a number), "what's the weather there", "across the river". (4) A test passes when the forecast is replaced by the instruction alone.
 - Round 15 (475e924), real output, and the replay checked against the real engine on 4,059
@@ -2983,6 +2997,7 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-250 [MAJOR] What the screen says about the sound is the plan, not the fact; and the pause has rough edges
 - Status: OPEN
+- Round 19 (1e1285b): 8d54bcf: an answer cut by a dropout under 700 ms is said again from the start. Modelled on the real classes: there is no cache, so each re-say is a new paid voice request, and there is no limit: six 300 ms dropouts 2.5 s apart start the answer seven times, with seven requests. A press during the dropout chooses "carry on with the phone", and the answer ("The gate code is 4412.") then starts again with the glasses gone (whether from the loudspeaker is HW). A new answer in the 700 ms makes the re-say fail and the failure tone plays over it. Re-say once per answer, keep the audio already fetched, and clear it on carry-on, a press, or a new answer. The test's "and once" passes only because its fake voice is still busy.
 - Round 18 (d0261c2): (5) modelled on the real `Pausing`: an answer that lands in a dropout under 700 ms is said once on return; over 700 ms it is dropped with the paused tone; Stop abandons it. (6) the words are as written for each case. Left: a request heard during the 700 ms is carried out by the phone (a reminder is set) and, if the glasses do not return, never confirmed: do not start phone requests while holding; with flapping glasses an answer can be cut with no tone and never repeated; the held answer is spoken the instant the glasses are seen, before the route settles, where the tone waits 700 ms (HW); the emulator test counts speech from before the question, so it passes with the hold broken; leaving `holding` true after the drop passes every test. 8d54bcf (the cut answer said again) is being checked.
 - Round 17 (32e7c51): (1) the recorder's device is polled once a second while frames flow; (2) run on the real controller: once Android has given the phone's microphone, that holds through pause and resume until another is asked for; (3) reminders use the sure test; (4) a kept reminder waits for the link. Left: an utterance that completes inside the polling second is still treated as worn; the late wording is over-precise ("That was 1 minute and 59 seconds ago"; "1 day and 2 hours and 40 minutes ago"): round it; if that line is not recorded within 3 s the reminder becomes a double chime and counts as told, though the plain line was ready; half of fix (2) can be removed with tests green; items (3) unconfirmed link, (5), (6), (7) as before.
 - Round 15 (4975ec0): 626763f is a real fix (after Android had once given the phone's microphone, every later open kept "not through the headset" until the first frame: nothing unasked, and the chip not naming glasses that were on). It is pinned only by the emulator test. `GlassesPauseTest` does run the wiring in the whole app, but its pretended glasses can never open a microphone (the session sits in "reconnecting"), it asserts flags and not sound, neither chime nor the notification text is asserted, and it sleeps fixed times around the 700 ms. The seam it uses, `AudioRouteMonitor.pretend`, ships in the release source set; nothing outside the process can reach it, but it belongs in the test or debug source set.
@@ -3130,6 +3145,7 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-271 [MAJOR] "A line that opens or ends with somebody's name is not for Operator" drops real answers and follow-ups
 - Status: OPEN
+- Round 19 (1e1285b): the five follow-ups are answered again. The cost (run, 82 new lines): fourteen room lines that were dropped are now sent to the model: "are you okay Mom", "can you hear me Dad", "can you help me Mom", "could you pass that Sarah", "did you hear that Mike", "do you want some Sarah", "will you stop it Kevin". This rule has now moved five times and errs both ways each time. Stop tuning it: keep only the cases that are certain (a line that opens with a listed name and a comma; "Hey Siri / Alexa / OK Google"), let everything else through, and rely on the model's instruction to stay silent on talk that is not for it. Measure that with the live model on plug-in day.
 - Round 17 (f052559): better on both lists (wrongly dropped follow-ups about a person: 8 of 78, was 21; replies while awaited: none wrong). **New regression:** a follow-up to Operator that has "you" in it and ends with a given name is dropped: "Can you tell me about Michael?", "What do you know about Taylor?", "how do you spell Eleanor", "could you remind me to call Mom", "can you call Dad". All were answered one commit ago. The "you ... Name" test needs the comma. Still answered though for somebody else: titles ("Dr. Patel,"), address words not on the list (kids, dude, sir, coach), names not on the list.
 - Round 16 (db09d4a): now a list of 376 given names and address words, never applied while a reply is awaited; the place replies work again and nine of the ten named room lines are dropped. Run on 267 lines. Still dropped though they are follow-ups: one-word ones ("and John?", "Mom?"), a closing name after a comma ("who wrote it, Stephen?", "what about his wife, Michelle?"), names that are also words or towns, which the reply says were left out ("Roger that. And tomorrow?", "Tyler, Texas?", "Eugene, Oregon?", "Jack, how do I change a tire with one?", "Robin, what kind of bird is it?"), titles ("Peter the Great, when did he rule?", "Adam and Eve...", "Tom and Jerry..."), surnames in small letters ("taylor swift, when does she tour?"). Still answered though for somebody else: "Dr. Patel, when is the appointment?", "What do you think Sarah?", "Mike I need to know, what time is it?" (a capital "I" passes for a surname), "Google, what's the weather?". Three that were dropped before are answered again: "Dude, what was that?", "Kids, who wants pizza?". The exemption while a reply is awaited is untested. This rule costs more than it saves when it errs on a follow-up; when in doubt, keep the line: the model is already told to stay silent on talk that is not for it.
 - Commit: 6160378   File: core/.../conversation/ConversationTracker.kt:122,274-280
@@ -3339,6 +3355,7 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-330 [MAJOR] After the blocker fixes: a refused memory stays in the conversation, and the edges of "by ear"
 - Status: OPEN
+- Round 19 (1e1285b): the two leaks are closed and run: a request refused for want of the name is neither kept nor passed on (12 sequences, at 20 s, 5 min and 9.5 min), and an unasked decision gets the same filtered lines; ordinary context still travels ("and tomorrow?" carries Denver); the new refusal sentence is said every time; Stop drops a remark being considered (362 Stop times, 25 of 25 in the case that failed); the un-named-memory rule is now pinned by a backend test. Left: (1) the withheld list is capped at 16 entries and each refusal adds two, so eight refused requests inside a minute push the stored line back out: "4412" was in the request (run); expire by the transcript window, not by count. (2) The withholding is a substring test: a refused "mute" hides the room's "my commute was awful today" from later decisions. (3) After "Tell me the whole thing", the loose half ("4412", or the retry "the gate code is 4412" said without the name) goes out as a room line for a minute. (4) "Left hanging" refuses whole sentences ("remember that I take vitamin A", "remember this is where the car is") and stores stubs ("The gate code was", "I parked at", "The meeting is on"). (5) Declared: the answer to a named "what's the gate code?" stays in the conversation for ten minutes and in unasked decisions for one. (6) "The operator." alone, a timer due after Stop, a phone line cut by Stop: unchanged. Unpinned: the Stop fix (`drop()` can do nothing), the un-named refusal in the withheld list.
 - Commit: f052559   File: app/.../decision/DecisionController.kt:270,363-368; core/.../conversation/ConversationTracker.kt:263;
   app/.../di/OperatorContainer.kt:397,466; app/.../tools/LocalTools.kt (TOGETHER)
 - What goes wrong (run):
@@ -3429,6 +3446,37 @@ transcription calls cost money: get the owner's yes first.
   "wrong" or "that's wrong" cancels only when the phone's confirmation was the last thing
   Operator said (the condition "never mind" uses); "no, cancel it", "cancel it", "undo",
   "scratch that" name their intent and may keep the minute. An exchange for each sequence above.
+
+
+### AK. Round 19, part 1 (8d54bcf, 1e1285b)
+
+### F-360 [BLOCKER] "Operator, forget it" deletes the memory just stored when it was said to something else
+- Status: OPEN
+- Commit: 1e1285b   File: core/.../conversation/ConversationTracker.kt:215-217; backend/.../memory/MemoryVoice.kt:80,113;
+  app/.../di/OperatorContainer.kt:553
+- What goes wrong (run through the real route; all within 45 s of "Operator, remember that the
+  gate code is 4412" / "Stored."). The deletion is immediate and final, with no "Say: Operator,
+  yes":
+  - Anyone asks "what about tomorrow"; Operator says "I don't have an answer for that one.";
+    "Operator, forget it": "Forgotten." The memory is gone.
+  - With an older gate code stored, Operator asks "I also have an older gate code. To drop the
+    old one, say: Operator, yes." The user declines with "Operator, forget it": the **new** code
+    is deleted and the old one stays.
+  - An alarm rings; "Operator, forget it": the memory is deleted and the alarm is still ringing.
+    Before this commit the same words silenced the alarm.
+  - After a by-ear exchange that ended in the falling tone: deleted.
+  A named question or timer in between does end it. "Never mind" is safe. Un-named and by-ear
+  "forget it" delete nothing.
+  Three rounds running, a named word that takes something back has been widened and has then
+  taken the wrong thing: "never mind" under an alarm (F-320), "no" and "cancel it" (F-350), now
+  "forget it". I asked for two of those widenings in F-261, and the wording was mine.
+- **One rule for all of them, in place of more word lists:** a thing is taken back without a
+  question only by words said in direct reply to Operator's own confirmation of that thing, with
+  nothing said or sounded by Operator in between and nothing ringing. In every other case
+  Operator asks first ("Forget what I just stored? Say: Operator, yes." / "Cancel the reminder
+  to call Dana?"), and anything ringing is stopped before anything else is considered. A
+  deletion of a memory always asks. One place in the code should decide this, for the phone and
+  the computer alike, with an exchange for each sequence above.
 
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
@@ -3700,3 +3748,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 17 part 2, f052559: F-310, F-280, F-300 verified; F-330 opened; F-271, F-220, F-291 narrowed.
 - Round 18 part 1, defa2bb: exchange suite at 25 of 105 unnoticed; F-340 opened.
 - Round 18 part 2, d0261c2: F-320 verified; F-350 (blocker) opened; F-261, F-250, F-231 narrowed.
+- Round 19 part 1, 1e1285b: F-360 (blocker) opened; F-330, F-271, F-220, F-250 narrowed; one take-back rule proposed.
