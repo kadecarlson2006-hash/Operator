@@ -1,10 +1,20 @@
 # Review findings
 
-Reviewed up to: 0be9c30 (32e7c51 is being checked)
+Reviewed up to: 32e7c51 (f052559 and defa2bb are being checked)
 Verdict: CHANGES NEEDED
-Round: 16
+Round: 17
 
-Open: 2 BLOCKER, 37 MAJOR, 13 MINOR. Verified: 80. Plus the build requirements in Part 2.
+Open: 3 BLOCKER, 37 MAJOR, 13 MINOR. Verified: 80. Plus the build requirements in Part 2.
+
+## Round 17, part 1 (32e7c51): easier follow-up talk
+
+- **The name rule holds with the new leniencies** (436 sequences). Corrections, vaguer times,
+  stop and snooze, and the yes-phrases work as answers and are read back.
+- **F-320, a narrow blocker:** "Operator, never mind" while an alarm rings also deletes the last
+  reminder, silently. One line out of order.
+- Thirteen smaller things are listed under F-261; the largest is that the natural one-breath
+  forms ("remind me tomorrow morning to call Dana") still are not understood.
+- **Open blockers: F-280 and F-310 (both answered in f052559, being replayed), F-320.**
 
 ## Round 16, part 2 (db09d4a): the three blocker fixes
 
@@ -2670,6 +2680,7 @@ pictures. Nothing was built or run; on-device behaviour is inference and marked 
 
 ### F-231 [MAJOR] Controls that strand, mislead or surprise
 - Status: OPEN
+- Round 17 (32e7c51): the microphone is asked for alone; a second refusal is known at once. Left: a third dismissal (tap outside) locks the button to Settings with "Your phone won't ask about the microphone again", which is false, and it stays locked after the user fixes it in Settings until the app is swiped away: clear it on resume. Rotation mid-dialog loses the two values the rule needs, giving one dead tap. With notifications refused the listening notification and its Stop are invisible and the user is still not told. Nothing on the product screens mentions a refused Bluetooth permission.
 - Round 16 (db09d4a): Diagnostics: the first touch shows the warning, the second opens. The warning appears above the button, so the button moves from under the finger.
 - Round 15 (4975ec0): the permission change: a microphone refused for good is recognised only when Android answers in under 400 ms. (a) The second "Don't allow" makes it permanent, but the user took longer than 400 ms, so "Allow" is still shown and it takes a third tap: one more than before this change. (b) On a phone that takes 400 ms or more to answer without a dialog, "Allow" does nothing on every tap; the old fallback was deleted. (c) The microphone, Bluetooth and notifications are asked together, so with the microphone refused and the Bluetooth question dismissed each time, the user sees a Bluetooth question on the microphone step without end. The exact test is the rationale flag going from true before the request to false after it with no grant; use that, keep the clock as a second way, and ask for the microphone alone first. The rule's test pins the threshold only between 61 and 1,999 ms and passes with the rationale check removed.
 - Round 14 (6160378): fixed: the caption keeps its minute by the clock and survives a silent decision; a tap while thinking means never mind. Wrong: the Diagnostics warning is inverted. In a release build it is shown before any touch, the first touch hides it and does nothing, the second opens Diagnostics. Two quick taps on the orb now mean ask, then never mind. The emulator test lost its only check that an orb tap reaches "asking".
@@ -2914,6 +2925,7 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-250 [MAJOR] What the screen says about the sound is the plan, not the fact; and the pause has rough edges
 - Status: OPEN
+- Round 17 (32e7c51): (1) the recorder's device is polled once a second while frames flow; (2) run on the real controller: once Android has given the phone's microphone, that holds through pause and resume until another is asked for; (3) reminders use the sure test; (4) a kept reminder waits for the link. Left: an utterance that completes inside the polling second is still treated as worn; the late wording is over-precise ("That was 1 minute and 59 seconds ago"; "1 day and 2 hours and 40 minutes ago"): round it; if that line is not recorded within 3 s the reminder becomes a double chime and counts as told, though the plain line was ready; half of fix (2) can be removed with tests green; items (3) unconfirmed link, (5), (6), (7) as before.
 - Round 15 (4975ec0): 626763f is a real fix (after Android had once given the phone's microphone, every later open kept "not through the headset" until the first frame: nothing unasked, and the chip not naming glasses that were on). It is pinned only by the emulator test. `GlassesPauseTest` does run the wiring in the whole app, but its pretended glasses can never open a microphone (the session sits in "reconnecting"), it asserts flags and not sound, neither chime nor the notification text is asserted, and it sleeps fixed times around the 700 ms. The seam it uses, `AudioRouteMonitor.pretend`, ships in the release source set; nothing outside the process can reach it, but it belongs in the test or debug source set.
 - Round 15 (4ede81d): fixed and run: a dropout under 700 ms keeps the conversation (back at 300, 699, 700 ms: no forgetting; 701: forgotten; five flaps: never; no stale reset reaches a new session); choosing a route in Diagnostics is not losing the glasses; a timer due while waiting is shown and said on return; no rising tone on unmuting while waiting; the tile reads "Tap to use phone"; "Answers play through My Car." Left (all read; the platform half is HW):
   1. The reported microphone is read once per capture run. If Android moves the recording to the phone's microphone mid-capture without an error (another app takes the link), the chip still names the glasses and unasked remarks are still allowed until the next run. Add a routing-changed listener on the recorder.
@@ -2973,6 +2985,20 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-261 [MAJOR] The rule holds, and the conversation around it is stiff
 - Status: OPEN
+- Round 17 (32e7c51): **the rule still holds with the new leniencies:** 436 sequences through the real chain, 274 un-named lines: no un-named or by-ear "no, make it six", "never mind", "stop", "snooze", "yeah go ahead" or "tomorrow morning" changed anything, silenced an alarm or deleted a memory. Done and run: "Start with my name" once a session; the vaguer times as an answer, each read back with day and hour, right across the clock change; corrections that never make a second item; "never mind" for a minute says what went; stop and snooze on a ringing alarm; the yes-phrases; the button without private memories. Left, all run:
+  1. F-320.
+  2. A question answered by the phone in between kills the open one: "remind me to call Dana" / "When?" / "Operator, what time is it" / "Operator, at five" goes to the model. (In between via the model it survives.)
+  3. "For how long?" is asked again once per process, not once per question (`asked === misheard` on a singleton).
+  4. "tonight" at 9:30 pm, "this afternoon" at 4 pm, "this morning" at 10 am get "I didn't get that." The part of day is still running: ask "What time tonight?".
+  5. In one breath the natural forms are still not understood: "Operator, remind me tomorrow morning to call Dana" asks "When?". "Remind me the day after tomorrow to call Dana" / "at nine" sets today 9 PM with the text "the day after tomorrow to call Dana". "When?" / "Operator, tomorrow" / "at nine" sets today.
+  6. For a minute after anything is set, "Operator, I meant to ask what's the weather", "Operator, I said thank you", "Operator, make it stop raining" get "I've left that set as it was."
+  7. Corrections: any named line in between ends them; "Operator, no, cancel it", "scratch that", "undo", "Operator, no" go to the model and nothing is cancelled; with a reminder and a timer in the last minute "make it six" changes the timer; a corrected read-back is word for word a new one, so it cannot be heard that it was changed and not added.
+  8. "What about?" refuses real subjects: "Operator, cancel the gym membership", "stop the music".
+  9. Snooze: "until seven" is ignored ("Again in 10 minutes."); with notifications off it says so and sets nothing; while ringing "Operator, turn it off" and "I'm up" go to the model.
+  10. After one "Say my name with that.", further un-named fragments still go to the model.
+  11. Wording: "Cancelled: call Dana, in 59 minutes." sounds like a cancelled call; within the hour a reminder is read back as "in 1 hour" with no clock time; "give Dana a quarter to six dollars" becomes "give Dana 5:45 dollars".
+  12. "Operator, yes?" deletes; "please do" and "go for it" do not (the new alternative is dead code behind the politeness strip).
+  13. Nothing tests that a bystander cannot stop an alarm (`byName` always true passes every test); nor the button without private memories; 31 of 86 one-line changes pass.
 - Commit: f6555a3   File: app/.../tools/LocalTools.kt; backend/.../memory/MemoryVoice.kt; backend/.../decision/DecisionRoutes.kt
 - The owner asked for conversation that is "fluid, natural, and effortless". The rule is right;
   these are what it costs today (all run):
@@ -3226,6 +3252,21 @@ transcription calls cost money: get the owner's yes first.
   placeholder, as the calendar is, and no conversation is sent with an un-named question; the
   refusal is said every time, in words that help ("Say 'Operator' and the request together");
   mute by ear gets the same sentence. Exchanges for each, through both halves.
+
+
+### AG. Round 17, part 1 (32e7c51)
+
+### F-320 [BLOCKER] "Operator, never mind" while an alarm rings also deletes the last reminder, without a word
+- Status: OPEN
+- Commit: 32e7c51   File: app/.../di/OperatorContainer.kt:527-540
+- What goes wrong (the container branch restated in the driver, and read): "Operator, remind me
+  at five to call Dana"; twenty seconds later an alarm rings; "Operator, never mind" (or
+  "cancel"). The alarm stops, the falling tone plays, and the reminder to call Dana is gone.
+  The branch calls `undo()` before it asks whether something is ringing, and when something is,
+  throws away what `undo()` returned. Same class as F-260: a reminder removed that nobody asked
+  to remove, and nothing said.
+- Suggested fix: ask `stopRinging()` first; call `undo()` only when nothing was ringing. A test
+  at the container, or move the branch into `LocalTools` where it can be tested.
 
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
@@ -3493,3 +3534,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 15 part 3, 475e924: Phase 4 (weather) accepted off the hardware; F-220 open on one item.
 - Round 16 part 1, 0be9c30: F-290 verified; F-300 opened; F-220, F-291, F-242 narrowed.
 - Round 16 part 2, db09d4a: F-260 and F-270 verified; F-280 reopened; F-310 (blocker) opened; F-271, F-241, F-231 narrowed.
+- Round 17 part 1, 32e7c51: name rule holds; F-320 (blocker) opened; F-261, F-250, F-231 narrowed.
