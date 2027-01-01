@@ -136,7 +136,7 @@ class ConversationTracker(
         if (startedAtMillis <= followUpUntil) {
             if (isDismissal(text)) return dismiss(text, named = false)
             if (!awaitingReply && isForSomebodyElse(text)) return Turn.Ambient
-            if (soundsLikeARequest(text) || AsksForMore.goesOn(text) || isFragment(text) || awaitingReply && words(text).size <= REPLY_WORDS) return question(text, endedAtMillis, unnamed = true)
+            if (soundsLikeARequest(text) || TO_THE_PHONE.containsMatchIn(text.lowercase()) || AsksForMore.goesOn(text) || isFragment(text) || awaitingReply && words(text).size <= REPLY_WORDS) return question(text, endedAtMillis, unnamed = true)
         } else if (startedAtMillis > attentionUntil && followUpUntil != Long.MIN_VALUE) {
             awaitingReply = false
         }
@@ -283,6 +283,9 @@ class ConversationTracker(
 
         private fun requestIn(text: String): String? =
             WORD.findAll(text.lowercase().replace('’', '\'')).drop(1).take(MANGLED_WORDS).firstOrNull { it.value in REQUEST_OPENERS }?.let { text.substring(it.range.first) }
+
+        /** "No, make it six", "cancel my timer": asks for something, without opening as most requests do. */
+        private val TO_THE_PHONE = Regex("""^\W*(?:(?:no|actually|wait|sorry|oops|and|please)\W+)*(?:make (?:it|that)\b|change (?:it|that) to\b|snooze\b|wake me\b|(?:cancel|delete|stop) (?:my|the|all|that)\b.*\b(?:timer|alarm|reminder)s?\b)""")
 
         private val WORD = Regex("[\\p{L}\\p{N}']+")
         private fun words(text: String) = WORD.findAll(text.lowercase()).map { it.value }.toList()

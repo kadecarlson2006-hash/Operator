@@ -13,6 +13,17 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## F-190: the exchanges compare what was said, set and kept
+
+- The state column now has `says=` (the phone's words), `set=` (each timer, reminder and alarm with day, time and words), `told=` (what the computer said without a model) and `kept=` (every memory
+  afterwards, compared for every exchange the computer is asked in). `replyTo` goes through the computer's half as the phone sends it. New exchanges: un-named timers, alarms, cancels, corrections
+  and memory commands in a follow-up window; corrections; vaguer times; TOWN and the answer to it; the by-ear ones of F-310.
+- Found by it and fixed: "no, make it six", "cancel my reminder" and "wake me up tomorrow at 6" without the name were met with silence; now they get "say my name". "Make it two" in the room, with
+  nothing just set, still gets nothing.
+- Tried against six breakages (un-named gate off, everything harmless, 2 AM for "at two", an alarm in the afternoon, "Forgotten." with nothing deleted, un-named memory commands done): all caught.
+  The list of 105 is yours to run again.
+- Left: a clock in the route, a generated table, the sheet for a live run; markers for spent, mute and a tap.
+
 ## Round 16, parts 1 and 2
 
 - **F-310 (blocker):** the name counts as written down only when the clip is the name by itself, with a greeting or an article. "I told the operator. Remember...", "smooth operator. Look

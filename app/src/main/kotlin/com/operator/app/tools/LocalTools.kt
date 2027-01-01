@@ -366,6 +366,8 @@ class LocalTools(
         private const val LEFT_AS_IT_WAS = "I've left that set as it was."
         private val CORRECTION = Regex("""(?:(?:no|actually|wait|sorry|oops),? )*(?:make (?:it|that)|change (?:it|that) to|i (?:meant|said)) (.+)""")
         private val SNOOZE = Regex("""(?:please )?(?:snooze(?: it| that| the alarm)?)(?: for)?(?: (.+))?""")
+        /** "Make it six", which is about what the phone has just set, and if it has set nothing is not for Operator. */
+        fun corrects(said: String): Boolean = CORRECTION.matches(said.lowercase().replace('’', '\'').trim { !it.isLetterOrDigit() })
         private const val SNOOZE_MILLIS = 10 * 60_000L
         private val ABOUT = Regex("""^\W*(?:to|about|that|for)\b""", RegexOption.IGNORE_CASE)
         /** Asked of Operator or said to it, and not what a reminder is about. */

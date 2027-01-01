@@ -158,7 +158,7 @@ class MemoryWriteEngine(
             .trimEnd('.', ',', ';')
             .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
 
-    private companion object {
+    internal companion object {
         val log = LoggerFactory.getLogger(MemoryWriteEngine::class.java)
         const val EXPLICIT_IMPORTANCE = 0.8f
         val QUESTION_AFTER_REMEMBER = Regex("""^\s+(when|what|who|where|why|how|if|whether)\b""", RegexOption.IGNORE_CASE)

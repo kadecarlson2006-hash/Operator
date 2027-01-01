@@ -279,7 +279,7 @@ class DecisionController(
 
     /** "When should I remind you?" followed by somebody else's remark. */
     private fun notMeant(asked: Asked): DecideResponse? =
-        DecideResponse(reasonCode = NOT_A_REPLY).takeIf { asked.replyTo == ON_PHONE && !asked.named && !ConversationTracker.soundsLikeARequest(asked.question) }
+        DecideResponse(reasonCode = NOT_A_REPLY).takeIf { !asked.named && (asked.replyTo == ON_PHONE && !ConversationTracker.soundsLikeARequest(asked.question) || LocalTools.corrects(asked.question)) }
 
     /**
      * Turns a silent reply to a direct question into an admission. Silence is Operator's default

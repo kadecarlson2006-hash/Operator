@@ -21,7 +21,6 @@ import com.operator.core.transcription.RollingTranscript
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
-import com.operator.core.tools.LocalRequest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
@@ -40,10 +39,12 @@ class ExchangesTest {
     fun `every scripted exchange goes where it should`() {
         val all = Exchange.all()
         assertTrue("${all.size}", all.size >= 100)
-        val wrong = all.mapNotNull { e ->
-            var got = ""
-            runTest { got = play(e) }
-            if (got == "${e.phone} | ${e.state}") null else "${e.script} => wanted ${e.phone} | ${e.state} => got $got"
+        val got = all.map { e -> var got = ""; runTest { got = play(e) }; got }
+        // For writing the expectations of new ones down, which are then to be read and not only copied.
+        System.getenv("OPERATOR_GOT")?.let { File(it, "phone.txt").writeText(got.joinToString("\n")) }
+        val wrong = all.zip(got).mapNotNull { (e, got) ->
+            val wanted = "${e.phone} | ${e.onPhone}"
+            if (got == wanted) null else "${e.script} => wanted $wanted => got $got"
         }
         assertEquals(wrong.joinToString("\n"), 0, wrong.size)
     }
@@ -53,6 +54,7 @@ class ExchangesTest {
         val now = { start + currentTime }
         var did = "SILENT"
         var sent: String? = null
+        var says: String? = null
         var photos = 0
         val backend = object : OperatorBackend {
             override val configured = true
@@ -63,7 +65,7 @@ class ExchangesTest {
                 sent = "sent=$question" + (if (named) "" else "; no name") + (if (conversation.isEmpty()) "" else "; context=${conversation.size}")
                 // About as long as a real one, so that what is said meanwhile is said meanwhile.
                 delay(1_500)
-                return DecideResponse(shouldSpeak = true, response = "An answer.")
+                return DecideResponse(shouldSpeak = true, response = ANSWER)
             }
             override suspend fun canLook() = true
             override suspend fun look(question: String, image: ByteArray, mimeType: String) = LookResponse("A red barn.")
@@ -85,7 +87,7 @@ class ExchangesTest {
         val looker = Looker(glasses, backend, this)
         fun finished() { conversation.onAnswering(); conversation.onOperatorFinished(now()) }
         val decision = DecisionController(
-            backend, transcript, this, speak = { finished(); true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) },
+            backend, transcript, this, speak = { if (it != ANSWER) says = it; finished(); true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) },
             onAsked = conversation::expectReply, cues = cues, changes = tools::changes,
             onPhone = { q, more, named -> tools.respond(q, more, named)?.also { did = if (it.text == LocalTools.NAME_FIRST || it.text == LocalTools.WITH_NAME) "NAME" else "PHONE" } },
             look = { q, mode, muted, more -> looker.answer(q, mode, muted, more)?.also { did = if (photos > 0) "CAMERA" else "PHONE" } }, onDropped = looker::stop,
@@ -93,7 +95,7 @@ class ExchangesTest {
         val decider = AmbientDecider(transcript, this, { decision.request(it) }, { true }, conversation = conversation, ask = { decision.ask(it) }, onAddressed = { turn ->
             when (turn) {
                 Turn.Attention -> cues.attention()
-                Turn.Dismissed -> { did = "STOP"; val done = decision.cancelQuestion(); if (done && conversation.tookBack) tools.undo() }
+                Turn.Dismissed -> { did = "STOP"; val done = decision.cancelQuestion(); if (done && conversation.tookBack) says = tools.undo() }
                 else -> Unit
             }
         })
@@ -105,6 +107,7 @@ class ExchangesTest {
             if (i > 0) advanceTimeBy(wait)
             did = "SILENT"
             sent = null
+            says = null
             photos = 0
             val began = now()
             advanceTimeBy(700)
@@ -115,8 +118,8 @@ class ExchangesTest {
             runCurrent()
         }
         advanceTimeBy(1_700)
-        val timers = reminders.all().count { it.kind == LocalRequest.Kind.TIMER }
-        val state = listOfNotNull(sent, "timers=$timers".takeIf { timers > 0 }, "reminders=${reminders.all().size - timers}".takeIf { reminders.all().size > timers }, "photos=$photos".takeIf { photos > 0 })
+        val set = reminders.all().map { "set=${it.kind.name.lowercase()} ${DUE.format(Instant.ofEpochMilli(it.atMillis).atZone(ZoneId.of("America/Chicago")))} ${it.line}" }
+        val state = listOfNotNull(sent, says?.let { "says=$it" }) + set + listOfNotNull("photos=$photos".takeIf { photos > 0 })
         decider.attend(false)
         reminders.all().forEach { reminders.remove(it) }
         runCurrent()
@@ -125,9 +128,15 @@ class ExchangesTest {
 }
 
 private const val EAR = "[ear] "
+private val DUE = java.time.format.DateTimeFormatter.ofPattern("EEE h:mm a", java.util.Locale.US)
+private const val ANSWER = "An answer."
 
 /** docs/eval/exchanges.txt, for the half of it that runs here. */
 internal class Exchange(val area: String, val phone: String, val computer: String, val state: String, val script: String) {
+    /** What is left afterwards on the phone, and on the computer. */
+    val onPhone: String = state.split("; ").filterNot { it.startsWith("kept=") || it.startsWith("told=") }.joinToString("; ").ifEmpty { "-" }
+    val onComputer: String = state.split("; ").filter { it.startsWith("kept=") || it.startsWith("told=") }.joinToString("; ").ifEmpty { "-" }
+
     /** How long after what came before, and what is said. */
     val lines: List<Pair<Long, String>> = script.split(" / ").map { raw ->
         val wait = Regex("""^\((?:(\d+)s|quick)\) """).find(raw)

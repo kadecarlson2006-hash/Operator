@@ -5,6 +5,8 @@ import com.operator.backend.ai.PromptLibrary
 import com.operator.backend.ai.WebSearchOptions
 import com.operator.backend.memory.FakeEmbeddings
 import com.operator.backend.memory.InMemoryMemoryStore
+import com.operator.backend.memory.MemorySearch
+import com.operator.backend.memory.DEFAULT_USER_ID
 import com.operator.backend.memory.MemoryRetrievalEngine
 import com.operator.backend.memory.MemoryVoice
 import com.operator.backend.memory.MemoryWriteEngine
@@ -81,12 +83,16 @@ class ExchangesTest {
 
     @Test
     fun `every scripted exchange is answered from where it should be`() {
-        val wrong = Exchange.all().filter { it.phone == "ASK" }.mapNotNull { e ->
-            val (got, said) = play(e)
+        val all = Exchange.all().filter { it.phone == "ASK" }
+        val played = all.map { play(it) }
+        System.getenv("OPERATOR_GOT")?.let { File(it, "computer.txt").writeText(played.joinToString("\n") { (got, _, left) -> "$got | $left" }) }
+        val wrong = all.zip(played).mapNotNull { (e, result) ->
+            val (got, said, left) = result
             val question = WakeWord.stripAddress(e.lines.last().second, WakeWord.DEFAULT_NAME)
             val limit = if (AsksForMore.judge(question)) AsksForMore.SENTENCES_WHEN_ASKED else AsksForMore.SENTENCES
             when {
                 got != e.computer -> "${e.script}: wanted ${e.computer}, got $got ($said)"
+                left != e.onComputer -> "${e.script}: wanted ${e.onComputer}, got $left"
                 got in setOf("MODEL", "SEARCH", "WEATHER") && (said.removePrefix("I've kept that memory. ").count { it == '.' } != limit || said.any { it in "*[]" }) -> "${e.script}: not fit to be said: $said"
                 else -> null
             }
@@ -94,7 +100,11 @@ class ExchangesTest {
         assertEquals(0, wrong.size, wrong.joinToString("\n"))
     }
 
-    private fun play(e: Exchange): Pair<String, String> {
+    /** What it did, what it said, and what it left behind. What a model said is not in the last, for that is made up. */
+    private fun play(e: Exchange): Triple<String, String, String> {
+        var left = "-"
+        // Said in one of several ways, chosen by chance.
+        var stored = false
         var got = "NOTHING" to ""
         testApplication {
             val memories = InMemoryMemoryStore()
@@ -108,6 +118,7 @@ class ExchangesTest {
             var now = today.toInstant().toEpochMilli()
             // As the phone counts them: what it answers by itself is missing from what the computer hears.
             var turns = 0L
+            var wants: String? = null
             for ((wait, line) in e.lines) {
                 now += wait
                 val ear = line.startsWith(EAR)
@@ -117,18 +128,22 @@ class ExchangesTest {
                 if (turn !is Turn.Question) { got = "NOTHING" to ""; continue }
                 val named = !turn.unnamed && !turn.byEar
                 if (named) turns++
+                val replyTo = wants.takeIf { turn.reply }
+                wants = null
                 // What the phone does by itself never gets here.
                 if (LocalRequests.parse(turn.text, today) == null && CalendarQuestion.parse(turn.text, today.toLocalDate()) == null) {
                     val reply = client.post("/decide") {
                         contentType(ContentType.Application.Json)
                         setBody(buildJsonObject {
-                            put("trigger", "DIRECT_ADDRESS"); put("mode", "STANDBY"); put("question", turn.text); put("named", named); put("turn", turns); put("timeZone", "America/Chicago")
+                            put("trigger", "DIRECT_ADDRESS"); put("mode", "STANDBY"); put("question", turn.text); put("named", named); put("turn", turns); put("replyTo", replyTo); put("timeZone", "America/Chicago")
                             put("transcript", JsonArray(listOf(JsonPrimitive("Someone: $line")))); put("conversation", JsonArray(conversation.map(::JsonPrimitive)))
                         }.toString())
                     }.bodyAsText().let { Json.parseToJsonElement(it).jsonObject }
                     fun text(key: String) = reply[key]?.jsonPrimitive?.contentOrNull
                     val said = text("response").orEmpty()
                     val reason = text("reasonCode").orEmpty()
+                    stored = said in MemoryWriteEngine.CONFIRMATIONS
+                    wants = reason.takeIf { reply["expectsReply"]?.jsonPrimitive?.booleanOrNull == true }
                     got = when {
                         said == MemoryVoice.NAME_FIRST -> "NAME"
                         reason.startsWith("MEMORY_") -> "MEMORY"
@@ -141,10 +156,13 @@ class ExchangesTest {
                     conversation += listOf("Someone: ${turn.text}", "Operator: $said")
                 }
                 tracker.onAnswering()
+                if (wants != null) tracker.expectReply()
                 tracker.onOperatorFinished(now)
             }
+            val told = "told=${got.second}".takeIf { got.first in setOf("MEMORY", "TOWN", "NAME") && !stored }
+            left = (listOfNotNull(told) + memories.search(DEFAULT_USER_ID, MemorySearch()).map { "kept=${it.content}" }).joinToString("; ").ifEmpty { "-" }
         }
-        return got
+        return Triple(got.first, got.second, left)
     }
 }
 
@@ -152,6 +170,10 @@ private const val EAR = "[ear] "
 
 /** docs/eval/exchanges.txt, for the half of it that runs here. */
 internal class Exchange(val area: String, val phone: String, val computer: String, val state: String, val script: String) {
+    /** What is left afterwards on the phone, and on the computer. */
+    val onPhone: String = state.split("; ").filterNot { it.startsWith("kept=") || it.startsWith("told=") }.joinToString("; ").ifEmpty { "-" }
+    val onComputer: String = state.split("; ").filter { it.startsWith("kept=") || it.startsWith("told=") }.joinToString("; ").ifEmpty { "-" }
+
     /** How long after what came before, and what is said. */
     val lines: List<Pair<Long, String>> = script.split(" / ").map { raw ->
         val wait = Regex("""^\((?:(\d+)s|quick)\) """).find(raw)
