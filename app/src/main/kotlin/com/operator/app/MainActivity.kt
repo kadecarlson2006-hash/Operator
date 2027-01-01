@@ -100,9 +100,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** A permission answered sooner than this was never put to the user. */
-private const val NOT_SHOWN_MILLIS = 400L
-
 /** Asked for together, in this order. Only the microphone is essential. */
 private val NEEDED = listOfNotNull(
     MicrophonePermission.PERMISSION,
@@ -132,7 +129,7 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
     val calendarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { given ->
         viewModel.calendarAsked()
         // Refused faster than anyone could read it: Android no longer shows the question, so the only way left is its settings.
-        if (!given && SystemClock.elapsedRealtime() - calendarAskedAt < NOT_SHOWN_MILLIS) {
+        if (MicrophonePermission.refusedForGood(given, mayExplain = false, SystemClock.elapsedRealtime() - calendarAskedAt)) {
             Toast.makeText(activity, "To let Operator read your calendar, tap Permissions, then Calendar.", Toast.LENGTH_LONG).show()
             activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null)))
         }
@@ -141,13 +138,12 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
     LaunchedEffect(calendarWanted) { if (calendarWanted) { calendarAskedAt = SystemClock.elapsedRealtime(); calendarLauncher.launch(CalendarPermission.PERMISSION) } }
 
     var blocked by rememberSaveable { mutableStateOf(false) }
-    var refusals by rememberSaveable { mutableStateOf(0) }
+    var askedAt by remember { mutableStateOf(0L) }
 
-    // Closing the question without answering looks just like "never ask again", the first time.
     fun answered(given: Map<String, Boolean>) {
-        val refused = given[MicrophonePermission.PERMISSION] == false
-        if (refused) refusals++
-        blocked = refused && refusals > 1 && !activity.shouldShowRequestPermissionRationale(MicrophonePermission.PERMISSION)
+        blocked = MicrophonePermission.refusedForGood(
+            given[MicrophonePermission.PERMISSION] != false, activity.shouldShowRequestPermissionRationale(MicrophonePermission.PERMISSION), SystemClock.elapsedRealtime() - askedAt,
+        )
     }
 
     // START asks for everything it needs at once. Only the microphone is essential.
@@ -203,6 +199,7 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
             onStopSpeaking = viewModel::stopSpeaking,
             onStart = {
                 // Those already granted are not asked for again, and the answer comes straight back.
+                askedAt = SystemClock.elapsedRealtime()
                 startLauncher.launch(NEEDED)
             },
             onSetAddress = viewModel::setAddress,
@@ -227,7 +224,7 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
 
     Front(
         viewModel, state, actions, microphoneBlocked = blocked,
-        onAllow = { allowLauncher.launch(NEEDED) },
+        onAllow = { askedAt = SystemClock.elapsedRealtime(); allowLauncher.launch(NEEDED) },
         onPhoneSettings = { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null))) },
         onBluetoothSettings = { activity.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
     )

@@ -25,14 +25,15 @@
 - Picking another route in Diagnostics, or going back to the default, is no longer losing the glasses. Losing a headset that was picked there still is.
 - A timer due while waiting for the glasses is shown, and said when they are back.
 - No rising tone on unmuting while waiting. The tile reads "Tap to use phone". The step-3 title follows the orb.
-- Tests: the 700 ms (`Pausing`), when a timer is said (`Telling`) and choosing against losing (`GlassesAway`). **Still open:** they test the rules and not the container, so cutting the wiring
-  there would still pass.
+- Tests: the 700 ms (`Pausing`), when a timer is said (`Telling`) and choosing against losing (`GlassesAway`), and the wiring itself: `GlassesPauseTest` runs the whole app on the emulator with
+  pretended glasses. Nothing unasked without them, the conversation kept over a short gap and forgotten over a long one, the microphone closed, nothing asked while waiting, and a timer
+  kept and then only shown. Pretended glasses carry no sound, so what Android does with the real link is still HW.
 
 **Speech wording:** your six examples are in `SpeakableTextTest`. A dash with spaces round it is a range only between two prices, or two temperatures. "No more" and "that's enough" are
 dismissals; "go ahead", "carry on" and a bare "then" no longer ask for the long answer.
 
-**F-231:** Stop on step 3 of the first run; the button reads "Stop listening"; asking while the microphone is in trouble tries it again and does not chime. Left: a permanently
-refused permission needs two taps.
+**F-231:** Stop on step 3 of the first run; the button reads "Stop listening"; asking while the microphone is in trouble tries it again and does not chime. A microphone refused for good is now known by how fast
+Android answers, so one tap is enough and closing the question is never taken for it. If another permission is asked in the same go it still takes two.
 
 **F-232:** (1) dots and orb pinned, (3) a call has its own face and no Mute button, (4) the address label, (6) the Memory row says "Looking…" or "Can't be read now", (7) step 2 no longer
 shows the listening orb. Left: (2) choosing a voice, (5) the line below the fold at 200 %.

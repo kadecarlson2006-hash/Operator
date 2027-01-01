@@ -231,7 +231,7 @@ class OperatorContainer(app: Application) {
 
     /** Sounds for an assistant worn rather than watched. */
     private val phoneVoice = PhoneVoice(app)
-    private val cues = CuePlayer(appScope, audioRouteMonitor, selectionSupplier = ::audioSelection, line = phoneVoice::line, inaudible = { voiceLink ->
+    internal val cues = CuePlayer(appScope, audioRouteMonitor, selectionSupplier = ::audioSelection, line = phoneVoice::line, inaudible = { voiceLink ->
         app.getSystemService(AudioManager::class.java)?.getStreamVolume(if (voiceLink) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_MUSIC) == 0
     })
 

@@ -24,5 +24,14 @@ class MicrophonePermission(private val context: Context) {
 
     companion object {
         const val PERMISSION = Manifest.permission.RECORD_AUDIO
+
+        /** A permission answered sooner than this was never put to the user. */
+        private const val NOT_SHOWN_MILLIS = 400L
+
+        /**
+         * Whether Android will not ask again, so that only its settings can help. Closing the question
+         * without answering looks the same but for the time it took: nobody reads and closes it that fast.
+         */
+        fun refusedForGood(given: Boolean, mayExplain: Boolean, tookMillis: Long): Boolean = !given && !mayExplain && tookMillis < NOT_SHOWN_MILLIS
     }
 }

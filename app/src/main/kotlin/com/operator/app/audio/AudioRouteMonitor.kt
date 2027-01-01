@@ -91,7 +91,16 @@ class AudioRouteMonitor(
         }
     }
 
+    private var pretended: AudioRoutes? = null
+
+    /** For tests on an emulator, which has no glasses: these routes until told otherwise, or the real ones again. */
+    internal fun pretend(routes: AudioRoutes?) {
+        pretended = routes
+        refresh()
+    }
+
     fun refresh() {
+        pretended?.let { _routes.value = it; return }
         val inputs = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS).map(AudioRouteMapper::toRoute)
         val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map(AudioRouteMapper::toRoute)
         // Inline SDK_INT checks (not a local flag) so lint's NewApi analysis can see the guard.
