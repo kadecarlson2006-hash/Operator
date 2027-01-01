@@ -109,7 +109,7 @@ object SpeakableText {
         .replace(EACH, "$1 per ")
         .replace(CENTS) { "${it.groupValues[1]} ${if (it.groupValues[1] == "1") "cent" else "cents"}" }
         .replace(Regex("""(?<=\d)\s?%"""), " percent")
-        .replace(Regex("""(percent|degrees)(?:[-–]|\s[-–]\s)(?=[\d.]+ \1(?! (?:colder|cooler|warmer|hotter|higher|lower|above|below|more|less|up|down)\b))"""), "$1 to ")
+        .replace(Regex("""(percent|degrees)(?:[-–]|\s[-–]\s)(?=[\d.]+ \1(?! (?:colder|cooler|warmer|hotter|higher|lower|more|less|up|down)\b))"""), "$1 to ")
 
     fun clean(text: String): String {
         val cleaned = text

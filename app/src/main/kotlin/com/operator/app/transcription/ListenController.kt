@@ -6,6 +6,7 @@ import com.operator.app.backend.BackendException
 import com.operator.app.backend.OperatorBackend
 import com.operator.app.backend.TranscribeResponse
 import com.operator.core.audio.PcmClip
+import com.operator.core.audio.QuestionEnd
 import com.operator.core.audio.RouteSelection
 import com.operator.core.audio.SpeechSegmenter
 import com.operator.core.audio.VoiceActivityDetector
@@ -245,7 +246,8 @@ class ListenController(
                         return@listenWithRetry
                     }
                     if (ignoring()) return@listenWithRetry
-                    val segment = segmenter.accept(frame)
+                    var segment = segmenter.accept(frame)
+                    var over = false
                     if (segmenter.capturing) {
                         val current = following
                         val now = current ?: Following().also { following = it }
@@ -253,8 +255,10 @@ class ListenController(
                         for (f in if (current == null) segmenter.captured else listOf(frame)) toFollow.trySend(now to f)
                         if (now.heard && !now.told) { now.told = true; onName() }
                         if (now.chime.due(now.heard, detector.lastFrameLoud)) onNameAlone()
+                        over = now.end.over(segmenter.level, now.heard)
                     }
                     val named = following?.heard == true
+                    if (over) segment = segmenter.flush()
                     if (!segmenter.capturing) following = null
                     _state.update {
                         it.copy(
@@ -299,6 +303,7 @@ class ListenController(
         @Volatile var heard = false
         var told = false
         val chime = NameChime(pauseFrames = PAUSE_FRAMES, wordFrames = WORD_FRAMES, leadFrames = LEAD_FRAMES)
+        val end = QuestionEnd(lullFrames = HANGOVER_FRAMES, capFrames = QUESTION_FRAMES)
     }
 
     private suspend fun follow(frames: Channel<Pair<Following, ShortArray>>) {
@@ -516,6 +521,9 @@ class ListenController(
         val RETRY_DELAYS_MILLIS = longArrayOf(500, 1_000, 2_000, 4_000)
         const val RETRY_SLOWLY_MILLIS = 15_000L
         const val MAX_SEGMENT_MILLIS = 20_000L
+
+        /** Ten seconds after the name, in a room so loud that no end can be made out. */
+        const val QUESTION_FRAMES = 500
 
         /** Quiet after the name that means it was all they said: 240 ms, where a pause between words is shorter. */
         const val PAUSE_FRAMES = 12

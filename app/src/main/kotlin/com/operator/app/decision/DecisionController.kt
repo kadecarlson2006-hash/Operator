@@ -223,7 +223,7 @@ class DecisionController(
                 // What is being said now may be the rest of it, and then this is cancelled and asked again whole.
                 // Nor while the glasses are gone for a moment: if they stay gone this is dropped, and must not have been done.
                 if (question != null && changes(question)) { awaitSpeechFree(); awaitQuiet() }
-                val decision = (asked?.let { onPhone(it.question, it.continues && phoneHadChain == it.chain, it.named).also { _ -> phoneHadChain = it.chain }?.let { said -> if (!it.named) turn++; done(said) } ?: notMeant(it) } ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window, it.byEar) } ?: withTimeoutOrNull(ANSWER_MILLIS) { backend.decide(
+                val decision = (asked?.let { onPhone(it.question, it.continues && phoneHadChain == it.chain, it.named)?.also { _ -> phoneHadChain = it.chain }?.let { said -> if (!it.named) turn++; done(said) } ?: notMeant(it) } ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window, it.byEar) } ?: withTimeoutOrNull(ANSWER_MILLIS) { backend.decide(
                     trigger = trigger,
                     transcript = window.map { "${it.speaker.label}: ${it.text}" },
                     mode = mode.name,
@@ -256,7 +256,10 @@ class DecisionController(
                 // It said "go ahead", or might have, and what came was not for it: the falling tone, rather than nothing.
                 val notForUs = asked?.byEar == true && (decision.response.isNullOrBlank() || !decision.shouldSpeak) && decision.reasonCode !in FAILED
                 if (notForUs) cues.dismissed()
-                apply(if (question != null && !notForUs) sayable.orAdmission(question) else sayable, trigger, question, saidHere)
+                val said = if (question != null && !notForUs) sayable.orAdmission(question) else sayable
+                apply(said, trigger, question, saidHere)
+                // Something was said to whoever that was, so a "yes" after it is not about what the computer asked before.
+                if (asked?.named == false && said.reasonCode != ON_PHONE && said.reasonCode != PRIVATE && said.shouldSpeak && !said.response.isNullOrBlank() && said.response !in REFUSALS) turn++
             } catch (e: CancellationException) {
                 // Only if nothing has taken over: the decision that replaced this one is in flight.
                 if (job === started) _state.update { it.copy(inFlight = false, answering = false) }
@@ -265,6 +268,7 @@ class DecisionController(
                 Log.w(TAG, "Decision failed: ${e::class.simpleName}")
                 _state.update { it.copy(inFlight = false, answering = false, error = e.message) }
                 if (wanted) cues.failed(e)
+                if (asked?.named == false) turn++
             } finally {
                 patience?.cancel()
             }

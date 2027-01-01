@@ -62,6 +62,9 @@ class MemoryVoiceTest {
             assertNull(say(it), it)
             assertNull(say("yes"), "after: $it")
         }
+        say("forget the garage code")
+        assertEquals("To do that, say: Operator, yes.", say("sure"))
+        assertEquals("Okay, I'll keep it.", say("no"))
         say("forget the garage code"); now += 31_000
         assertEquals(lapsed, say("yes"))
         say("forget the garage code")

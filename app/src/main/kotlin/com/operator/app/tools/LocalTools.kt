@@ -1,5 +1,6 @@
 package com.operator.app.tools
 
+import com.operator.core.conversation.Answers
 import com.operator.core.tools.CalendarQuestion
 import com.operator.core.tools.LocalRequest
 import com.operator.core.tools.LocalRequest.Kind
@@ -126,18 +127,19 @@ class LocalTools(
         if (named) open = null
         val q = question.lowercase().replace('’', '\'').trim { !it.isLetterOrDigit() }
         // What is ringing comes first, whatever word is used for stopping it. What was being asked about can wait.
-        if (named && (RINGING.matches(q) || FORGET_THAT.matches(q) || NO.matches(q) || YES.matches(q)) && stopRinging()) { open = asked; return "Stopped." }
+        if (named && (RINGING.matches(q) || FORGET_THAT.matches(q) || NO.matches(q) || Answers.yes(q)) && stopRinging()) { open = asked; return "Stopped." }
         // Whatever it was a yes to, here or on the computer, was asked before that.
-        if (named && YES.matches(q) && inReplyTo(announced)) return CAME_BETWEEN
+        if (named && Answers.yes(q) && inReplyTo(announced)) return CAME_BETWEEN
         if (named && asked is Open.Cancelling && inReplyTo(asked.question)) {
             // "Yes?" is somebody who did not hear.
             val doubtful = question.trim().endsWith("?")
-            if (!doubtful && (YES.matches(q) || CANCEL_IT.matches(q))) return cancelNow(asked.reminder)
-            if (NO.matches(q) || FORGET_THAT.matches(q) && !CANCEL_IT.matches(q)) return STILL_SET_THEN
-            if (doubtful && YES.matches(q) || OKAY.matches(q)) return askToCancel(asked.reminder)
+            if (!doubtful && (Answers.yes(q) || CANCEL_IT.matches(q))) return cancelNow(asked.reminder)
+            if (NO.matches(q) || Answers.no(q) || FORGET_THAT.matches(q) && !CANCEL_IT.matches(q)) return STILL_SET_THEN
+            if (doubtful && Answers.yes(q) || Answers.unsure(q)) return askToCancel(asked.reminder)
         }
+        if (named && late != null && Answers.no(q)) return STILL_SET_THEN
         // Nothing was said since, but it is a while ago: what the yes is to is said once more.
-        if (named && late != null && YES.matches(q)) return if (late.reminder in reminders.all()) askToCancel(late.reminder) else GONE
+        if (named && late != null && Answers.yes(q)) return if (late.reminder in reminders.all()) askToCancel(late.reminder) else GONE
         if (named && (FORGET_THAT.matches(q) || asked == null && NO.matches(q))) {
             val last = latest?.takeIf { clock() - latestAt <= FORGET_MILLIS && it in reminders.all() }
             if (last != null && inReplyTo(latestSaid)) { latest = null; reminders.remove(last); return cancelled(last) }
@@ -145,7 +147,7 @@ class LocalTools(
             return if (FORGET_THAT.matches(q) && last != null) askToCancel(last) else if (asked == null && q.startsWith("cancel")) nothingRecent() else null
         }
         // "I meant to ask about the weather" corrects nothing that was set.
-        CORRECTION.matchEntire(q)?.takeIf { TIMELY.containsMatchIn(it.groupValues[1]) && !MEASURED.containsMatchIn(it.groupValues[1]) }?.let { m ->
+        CORRECTION.matchEntire(q)?.takeIf { TIMELY.containsMatchIn(it.groupValues[1]) && !MEASURED.containsMatchIn(question.lowercase()) }?.let { m ->
             val last = latest?.takeIf { !aside && clock() - latestAt <= FORGET_MILLIS && it in reminders.all() } ?: return@let
             return if (named) correct(last, m.groupValues[1]) else WITH_NAME
         }
@@ -239,7 +241,12 @@ class LocalTools(
             return PhoneAnswer("${day.replaceFirstChar(Char::titlecase)}: ${if (counted) said.dropLast(1).joinToString("; ") + "; and " + said.last() else said.joinToString("; ")}.", private = true)
         }
         if (about is CalendarQuestion.At) {
-            val at = about.date.atTime(about.time).atZone(zone())
+            // "At eleven", at noon: the one at eleven, if it is still going, and otherwise tonight.
+            val running = about.earlier?.let { about.date.atTime(it).atZone(zone()) }?.takeIf { then ->
+                val began = then.toInstant().toEpochMilli()
+                (calendar.between(began, began + ABOUT_THEN_MILLIS) ?: return PhoneAnswer(UNREADABLE)).any { !it.allDay && it.endMillis > now }
+            }
+            val at = running ?: about.date.atTime(about.time).atZone(zone())
             val from = at.toInstant().toEpochMilli()
             val then = "at ${LocalRequests.sayTime(at)} ${sayDay(about.date)}"
             val on = (calendar.between(from, from + ABOUT_THEN_MILLIS) ?: return PhoneAnswer(UNREADABLE)).filter { !it.allDay }
@@ -498,12 +505,9 @@ class LocalTools(
         /** "Wake me when dinner's ready" is asked of somebody in the house. */
         private val WAKE_ME = Regex("""\bwake me\b""")
         private val NO = Regex("""(?:no|nope|wrong|that's wrong)""")
-        private val YES = Regex("""(?:yes|yeah|yep|yup)(?:,? (?:please|do it|do that|cancel it|go ahead|please do))?|(?:sure|okay|ok),? (?:do it|do that|cancel it|go ahead|please do)|do it|go ahead|please do""")
-        /** Heard, but not a yes to taking something away. */
-        private val OKAY = Regex("sure|okay|ok|alright")
         private val CANCEL_IT = Regex("""(?:please )?(?:delete|erase|cancel|undo|remove) (?:that|this|it|(?:the|that) last one)(?: please)?""")
         private const val STILL_SET_THEN = "Okay. It's still set."
-        private const val CAME_BETWEEN = "A reminder came in between, so I haven't done anything. Ask me again."
+        private const val CAME_BETWEEN = "Something came due in between, so I haven't done anything. Ask me again."
         private const val GONE = "That's already gone."
         private const val FORGET_MILLIS = 60_000L
         private const val WHEN = "When should I remind you?"

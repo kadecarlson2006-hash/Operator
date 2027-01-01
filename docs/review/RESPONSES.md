@@ -13,6 +13,21 @@
 | 10 Security, spend, supervision | Spending limit accepted; F-242, F-250, F-291 open | round 21 |
 | 6 Freeze (last) | not started | |
 
+## Rounds 22 and 23: the blocker, Tailscale, loud rooms
+
+- **F-380 (blocker): fixed.** The phone counts as having answered only when it did, so "never mind", "cancel" and the rest, said to a question still being answered, drop that question and nothing else. "Still looking." counts as something said. Two exchanges pin it, one with a reminder and one with a timer; taking the fix out fails them.
+- **F-291:** 1. Pinned: typed fails, another is found, typed comes back and is the only one tried. Changing the order fails it. 2. The 411 is for JSON only; sound sent in pieces to `/transcribe` is accepted, on the real server.
+  3. Aloud too: "I can't reach your computer. Tailscale may be off on your phone." 4. In the page: open the address in a browser first, and what "Using ... for now" means.
+  5. "May be off" everywhere; any good answer clears the trouble line; Wi-Fi to mobile data under a VPN is noticed; a trailing dot, "https//desk" and the edges of 100.64/10 are handled and tested; with Funnel on the script prints no "ok"; the page has the phone's own sign-in, the battery setting and how to undo always-on. 6. The page says which build it is for.
+- **F-020, a named question in a loud room:** once the name was heard, the clip ends when the voice that said it has been gone for 0.7 s, measured against itself, and after 10 s in any case (`QuestionEnd`). In the test it goes within a second of the last word, with a pause for thought in the middle kept. A clip that reached the 20 s limit no longer counts as the question that was expected. With unasked remarks on, the room is still sent. Synthetic noise only; a real cafe is HW.
+- **F-023:** "Thank you." and "Thanks." without the name end nothing any more, and cost no tone. The transcriber's filter itself is as it was.
+- **F-370:** the announcement checks again that nobody is speaking after the notification sound, and counts as said when only its chime was played. After anything said to somebody un-named, the computer's "Forget that?" is no longer confirmed by "yes".
+  Yes and no are one list for both (`Answers`); "sure" does nothing on either side; a late "no" gets "Okay. It's still set."; "Something came due in between". The three rows of the page are corrected.
+  Left: "Tell me which one to cancel." remembers nothing; "Nothing recent to cancel" names the soonest.
+- **F-211, F-212, F-242, F-261, from the last lot:** "30 degrees - 35 degrees below zero" is a range again; "make it 50%" draws no nudge; "what events are there tonight" is not the calendar; "at 9" at 10:15 is tonight unless this morning's is still going on, which is now looked up; more makers' names are known to the log, and a name of digits alone is not one.
+
+The rest of the stock-take (tests that pin too little, the old documents, F-048) is next.
+
 ## Small leftovers, second lot (F-211, F-212, F-242, F-261)
 
 - **F-211:** "No, more." asks for more; "5° - 3 degrees colder" is no range; "That's enough, tell him to stop." without the name is for somebody else.

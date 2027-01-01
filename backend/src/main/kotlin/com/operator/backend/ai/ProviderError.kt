@@ -41,8 +41,8 @@ internal object ProviderError {
     private val FROM = Regex("""^(?:OpenRouter|Embeddings|Vision|Transcription|ElevenLabs) \d{3}: """)
     private val WORD = Regex("""[\p{L}\p{N}][\p{L}\p{N}'/.:_-]*""")
     /** What models are called by. Anything else after the slash could be somebody's words. */
-    private const val PART = """(?:v?\d+[a-z]?|gpt|o\d|gemini|gemma|claude|deepseek|llama|mistral|grok|qwen\d*|whisper|text|embedding|flash|lite|pro|mini|nano|luna|opus|sonnet|haiku|fable|turbo|large|small|medium|preview|latest|instruct|chat|image|free|r\d)(?![a-z0-9])"""
-    private val MODEL = Regex("""(?:openai|google|anthropic|deepseek|meta-llama|mistralai|x-ai|qwen|cohere|microsoft|nvidia|perplexity|amazon|moonshotai|z-ai)/$PART(?:[-.:]$PART)*""")
+    private const val PART = """(?:v?\d+[a-z]?|gpt|o\d|gemini|gemma|claude|deepseek|llama|mistral|grok|kimi|sonar|glm|phi|nova|command|nemotron|mixtral|k\d|qwen\d*|whisper|text|embedding|flash|lite|pro|mini|nano|luna|opus|sonnet|haiku|fable|turbo|large|small|medium|preview|latest|instruct|chat|image|free|reasoning|thinking|fast|code|coder|r\d)(?![a-z0-9])"""
+    private val MODEL = Regex("""(?:openai|google|anthropic|deepseek|meta-llama|mistralai|x-ai|qwen|cohere|microsoft|nvidia|perplexity|amazon|moonshotai|z-ai)/(?!\d+(?:[-.:]|\b))$PART(?:[-.:]$PART)*""")
     private val PLAIN = (
         "a access account again allowed an and api are at audio authentication available bad balance be busy bytes cannot category choice code connect connection context " +
             "could credit credits daily data denied down embedding embeddings empty endpoint endpoints error exceeded exhausted expired failed failure finish for forbidden found free from gateway had has " +

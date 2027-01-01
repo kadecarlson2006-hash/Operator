@@ -85,6 +85,8 @@ class CuePlayer(
     private val inaudible: (voiceLink: Boolean) -> Boolean = { false },
     /** Something was sounded that tells the user how it ended, and is now the last thing they heard. */
     private val onVerdict: () -> Unit = {},
+    /** What to say when the computer cannot be reached. */
+    private val unreachable: () -> String = { UNREACHABLE },
 ) : Cues {
     /** True while a cue is sounding, so the open microphone can ignore it. */
     val sounding: Boolean get() = playing.get() > 0
@@ -133,7 +135,7 @@ class CuePlayer(
     override fun muted() = play(Tone(495.0, 70), Tone(330.0, 110))
     override fun unmuted() = play(Tone(330.0, 70), Tone(495.0, 70), Tone(660.0, 70))
     override fun failed() { onVerdict(); play(Tone(440.0, 80), Tone(330.0, 80)) }
-    override fun unreachable() { onVerdict(); say(UNREACHABLE) }
+    override fun unreachable() { onVerdict(); say(unreachable.invoke()) }
     override fun spent() { onVerdict(); say(SPENT) }
     override fun savingMoney() = say(SAVING)
     override fun undone() { onVerdict(); say(UNDONE) }
@@ -222,6 +224,7 @@ class CuePlayer(
 
     companion object {
         const val UNREACHABLE = "I can't reach your computer."
+        const val UNREACHABLE_TUNNEL = "I can't reach your computer. Tailscale may be off on your phone."
         const val SAVING = "To save money, I'll only answer to my name for the rest of today."
         const val UNDONE = "Cancelled."
         const val SPENT = "I've reached today's spending limit."

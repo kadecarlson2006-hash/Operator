@@ -35,5 +35,5 @@ Check "all well" "{`"BackendState`":`"Running`",`"CertDomains`":[`"desk.tail1234
 Check "key expiry on" "{`"BackendState`":`"Running`",`"CertDomains`":[`"desk.tail1234.ts.net`"],`"Self`":{$self,`"KeyExpiry`":`"2027-06-01T00:00:00Z`"}}" $share @("will run out", "Away from home: ") @()
 Check "nothing shared" "{`"BackendState`":`"Running`",`"CertDomains`":[`"desk.tail1234.ts.net`"],`"Self`":{$self}}" "No serve config" @("tailscale serve --bg 18080") @("Away from home: ")
 Check "no HTTPS" "{`"BackendState`":`"Running`",`"CertDomains`":null,`"Self`":{$self}}" "No serve config" @("HTTPS is not switched on") @("Away from home: ")
-Check "open to everybody" "{`"BackendState`":`"Running`",`"CertDomains`":[`"desk.tail1234.ts.net`"],`"Self`":{$self}}" ($share -replace "tailnet only", "Funnel on") @("Funnel is on") @()
+Check "open to everybody" "{`"BackendState`":`"Running`",`"CertDomains`":[`"desk.tail1234.ts.net`"],`"Self`":{$self}}" ($share -replace "tailnet only", "Funnel on") @("Funnel is on") @("Away from home: ")
 Check "nonsense" "oops" "" @("Tailscale is not connected") @()

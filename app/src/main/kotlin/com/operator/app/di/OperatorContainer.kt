@@ -201,7 +201,7 @@ class OperatorContainer(app: Application) {
 
     /** Milestone 6: the phone's only route to the models; credentials stay on the backend. */
     val backendClient: OperatorBackendClient =
-        OperatorBackendClient({ locator.address }, { BuildConfig.OPERATOR_ACCESS_TOKEN }, onUnreachable = { lookAgain() })
+        OperatorBackendClient({ locator.address }, { BuildConfig.OPERATOR_ACCESS_TOKEN }, onUnreachable = { lookAgain() }, onReached = { locator.reached() })
 
     /** Where that is, which a home router changes from time to time. */
     val locator: BackendLocator = BackendLocator(
@@ -222,10 +222,12 @@ class OperatorContainer(app: Application) {
     /** Left home, came back, or Tailscale went on or off: the computer is looked for before the next question finds it gone. */
     private fun watchNetwork() {
         val changes = object : ConnectivityManager.NetworkCallback() {
-            private var known = false
-            override fun onAvailable(network: Network) {
-                if (known) lookAgain(afterChange = true)
-                known = true
+            private var known: String? = null
+            // A tunnel stays the same network while what carries it goes from Wi-Fi to mobile data.
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                val now = "$network " + CARRIERS.map(capabilities::hasTransport)
+                if (known != null && known != now) lookAgain(afterChange = true)
+                known = now
             }
         }
         runCatching { connectivity?.registerDefaultNetworkCallback(changes) }
@@ -266,7 +268,7 @@ class OperatorContainer(app: Application) {
     private val phoneVoice = PhoneVoice(app)
     internal val cues = CuePlayer(appScope, audioRouteMonitor, selectionSupplier = ::audioSelection, line = phoneVoice::line, inaudible = { voiceLink ->
         app.getSystemService(AudioManager::class.java)?.getStreamVolume(if (voiceLink) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_MUSIC) == 0
-    }, onVerdict = { lastSpoken = null })
+    }, onVerdict = { lastSpoken = null }, unreachable = { if (locator.tunnelMissing()) CuePlayer.UNREACHABLE_TUNNEL else CuePlayer.UNREACHABLE })
 
     /** What is being said, in either voice. */
     val voice: StateFlow<SpeechState> = combine(speech.state, cues.speaking) { paid, own -> if (own && !paid.busy) paid.copy(phase = SpeechPhase.PLAYING) else paid }
@@ -483,13 +485,13 @@ class OperatorContainer(app: Application) {
             Telling.SAY -> Unit
         }
         speechFree()
-        if (shown && !before) delay(NOTIFICATION_SOUND_MILLIS)
+        if (shown && !before) { delay(NOTIFICATION_SOUND_MILLIS); speechFree() }
         // The app may have been started for this, and the words are then still being recorded.
         withTimeoutOrNull(RECORDING_WAIT_MILLIS) { while (phoneVoice.line(line) == null) delay(100) }
         // Better without how late it is than not at all.
         val heard = cues.announce(if (phoneVoice.line(line) != null) line else reminder.line)
-        // Once more: a confirmation may have been said while this waited for its turn.
-        if (heard) saidReminder(reminder)
+        // Once more, words or only the chime: a confirmation may have been said while this waited for its turn.
+        saidReminder(reminder)
         return (heard || shown).also { if (line != reminder.line) phoneVoice.drop(line) }
     }
 
@@ -504,7 +506,7 @@ class OperatorContainer(app: Application) {
         // Stop was pressed while it was being got ready.
         if (during && !glassesAudio.session.value) { phoneVoice.drop(text); return false }
         // Not the answer, so nothing that waits for one is told.
-        if (text == DecisionController.STILL_LOOKING) return cues.sayNow(text)
+        if (text == DecisionController.STILL_LOOKING) return cues.sayNow(text).also { if (it) lastSpoken = text }
         conversation.onAnswering()
         firstWord(ResponseTimes.Kind.PHONE)
         return cues.sayNow(text).also { phoneVoice.drop(text); if (it) lastSpoken = text; if (it && text != LocalTools.NAME_FIRST && text != LocalTools.TOGETHER && text != DROPPED_BY_CALL && stops == before) conversation.onOperatorFinished(System.currentTimeMillis()) }
@@ -723,7 +725,7 @@ class OperatorContainer(app: Application) {
         bluetoothStatus.start()
         audioSubsystemReporter.start(appScope)
         glassesSubsystemReporter.start(appScope)
-        phoneVoice.prepare(listOf(CuePlayer.UNREACHABLE, CuePlayer.SPENT, CuePlayer.SAVING, CuePlayer.UNDONE, DecisionController.STILL_LOOKING))
+        phoneVoice.prepare(listOf(CuePlayer.UNREACHABLE, CuePlayer.UNREACHABLE_TUNNEL, CuePlayer.SPENT, CuePlayer.SAVING, CuePlayer.UNDONE, DecisionController.STILL_LOOKING))
         locator.state
             .onEach { c ->
                 stateManager.updateSubsystem(
@@ -731,7 +733,7 @@ class OperatorContainer(app: Application) {
                     when (c.reach) {
                         Reach.CONNECTED -> SubsystemStatus(SubsystemState.READY, c.address)
                         Reach.NOT_PAIRED -> SubsystemStatus(SubsystemState.ERROR, "This phone is not paired")
-                        Reach.NOT_FOUND -> SubsystemStatus(SubsystemState.ERROR, if (c.tunnelOff) "Tailscale is off on this phone" else "Can't find the computer")
+                        Reach.NOT_FOUND -> SubsystemStatus(SubsystemState.ERROR, if (c.tunnelOff) "Tailscale may be off on this phone" else "Can't find the computer")
                         Reach.LOOKING, Reach.UNKNOWN -> SubsystemStatus(SubsystemState.NOT_CONFIGURED, "Looking for the computer")
                     },
                 )
@@ -837,6 +839,7 @@ class OperatorContainer(app: Application) {
     }
 
     private companion object {
+        val CARRIERS = listOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_CELLULAR, NetworkCapabilities.TRANSPORT_ETHERNET, NetworkCapabilities.TRANSPORT_VPN)
         /** Longer than any reply Operator gives; past it, something is stuck and the answer goes anyway. */
         /** Longer than writing down two words ever takes. */
         const val ACKNOWLEDGED_MILLIS = 15_000L

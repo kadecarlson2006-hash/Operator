@@ -85,12 +85,13 @@ class BackendLocatorTest {
         assertEquals("http://192.168.1.20:8080", typed)
         assertFalse(locator.use("my computer"))
         assertFalse(locator.use("ftp://x"))
+        assertFalse(locator.use("https//desk.tail1234.ts.net"))
         assertEquals("http://192.168.1.20:8080", locator.address)
         assertTrue(locator.use(""))
         assertEquals(OLD, locator.address)
         assertEquals("http://10.0.0.2:9000", BackendLocator.normalize("10.0.0.2:9000/"))
         assertEquals("https://operator.example", BackendLocator.normalize("https://operator.example"))
-        listOf("desk.tail1234.ts.net", "Desk.tail1234.ts.net/", "http://desk.tail1234.ts.net:8080", TAILNET).forEach { assertEquals(it, TAILNET, BackendLocator.normalize(it)) }
+        listOf("desk.tail1234.ts.net", "Desk.tail1234.ts.net/", "http://desk.tail1234.ts.net:8080", "desk.tail1234.ts.net.", TAILNET).forEach { assertEquals(it, TAILNET, BackendLocator.normalize(it)) }
         assertNull(BackendLocator.normalize("http://"))
     }
 
@@ -108,11 +109,33 @@ class BackendLocatorTest {
     }
 
     @Test
+    fun `what was typed is gone back to from another that works`() = runTest {
+        typed = TAILNET; alive[NEW] = Reach.CONNECTED; answering = NEW
+        val locator = locator()
+        locator.locate()
+        assertEquals("found at home", NEW, locator.address)
+        alive[TAILNET] = Reach.CONNECTED; tried.clear()
+        locator.locate()
+        assertEquals("first, and nothing else", listOf(TAILNET), tried)
+        assertEquals(TAILNET, locator.address)
+    }
+
+    @Test
+    fun `an answer shows that it is there after all`() = runTest {
+        typed = TAILNET; tunnel = false
+        val locator = locator()
+        locator.locate(); locator.reached()
+        assertEquals(Reach.CONNECTED to false, locator.state.value.let { it.reach to it.tunnelOff })
+        locator.use(OLD); locator.reached()
+        assertEquals("nothing is claimed of a new address", Reach.UNKNOWN, locator.state.value.reach)
+    }
+
+    @Test
     fun `it is said that Tailscale is off only when that may be why`() = runTest {
         suspend fun off(address: String?, up: Boolean): Boolean { typed = address; tunnel = up; return locator().run { locate(); assertEquals(Reach.NOT_FOUND, state.value.reach); state.value.tunnelOff } }
         assertTrue(off(TAILNET, up = false)); assertTrue(off(AWAY, up = false))
         assertFalse(off(TAILNET, up = true)); assertFalse(off(OLD, up = false)); assertFalse(off(null, up = false))
-        assertFalse("an ordinary address", BackendLocator.isTunnel("http://100.20.1.1:8080"))
+        assertEquals(listOf("100.64.0.1", "100.127.255.1", "a.ts.net"), listOf("100.63.0.1", "100.64.0.1", "100.127.255.1", "100.128.0.1", "101.64.0.1", "a.ts.net", "evilts.net", "a.ts.net.example").filter { BackendLocator.isTunnel("http://$it:8080") })
         typed = TAILNET; alive[OLD] = Reach.CONNECTED
         assertFalse("found at home", locator().run { locate(); state.value.tunnelOff })
     }

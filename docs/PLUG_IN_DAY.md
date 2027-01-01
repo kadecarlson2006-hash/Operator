@@ -48,12 +48,12 @@ The numbers below are under Settings, Diagnostics.
 | 18 | "Operator, what's on my calendar?" Allow it in the app when asked, and ask again | It matches your calendar |
 | 19 | Press "Stop listening" in the middle of an answer, and again while it reads your calendar | It stops at once |
 | 20 | Start a voice recorder, or the phone's video camera, while Operator listens. Then close it | The screen shows that another app has the microphone, and comes back afterwards |
-| 21 | Have somebody say "the operator said so" or "smooth operator", and then "set a timer for ten minutes" | No timer is set. It may say "I didn't catch my name", at most once a minute |
+| 21 | Have somebody say "the operator said so" or "smooth operator", and then "set a timer for ten minutes" | No timer is set. It says "I didn't catch my name" each time a real request follows |
 | 22 | Ask from the notification on the lock screen, from the quick-settings tile, and from the widget | Each one is answered |
-| 23 | "Operator, remind me at five to call Dana", then "Operator, never mind". Then set it again, ask something else, and say "Operator, cancel it" | The first is cancelled at once. The second time it asks first |
+| 23 | "Operator, remind me at five to call Dana", then "Operator, never mind". Then set it again, ask "Operator, who wrote Moby Dick?", and say "Operator, cancel it" | The first is cancelled at once. The second time it asks first |
 | 24 | "Operator, what's on my calendar?" once more, and listen to the voice | It is the phone's own voice and not the usual one. Write down how it sounds |
-| 25 | "Hey Operator", wait for the chime, then "weather tomorrow". Ten times | Write down how many are answered, and how many get "I didn't catch my name" |
-| 26 | Only after `AWAY_FROM_HOME.md`: Wi-Fi off, mobile data on, "Hey Operator, what time is it in Tokyo?" Then Tailscale off on the phone, and again | It is answered, and how long it took. Then the screen says Tailscale is off on this phone |
+| 25 | "Hey Operator", wait for the chime, then "weather tomorrow". Ten times | Write down how many are answered, how many get "I didn't catch my name", and how many only a falling tone |
+| 26 | Only after `AWAY_FROM_HOME.md`: Wi-Fi off, mobile data on, "Hey Operator, what time is it in Tokyo?" Then Tailscale off on the phone, and again | It is answered, and how long it took. Then it says, aloud and on the screen, that Tailscale may be off |
 
 ## The camera (only if the app was built with Meta's toolkit)
 

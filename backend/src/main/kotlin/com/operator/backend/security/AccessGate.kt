@@ -65,10 +65,11 @@ private const val MAX_JSON_BYTES = 256 * 1024L
 
 val jsonLimit = createApplicationPlugin("OperatorJsonLimit") {
     onCall { call ->
-        if (call.request.contentType().match(ContentType.Application.Json) && (call.request.contentLength() ?: 0) > MAX_JSON_BYTES) {
+        if (!call.request.contentType().match(ContentType.Application.Json)) return@onCall
+        if ((call.request.contentLength() ?: 0) > MAX_JSON_BYTES) {
             call.respond(HttpStatusCode.PayloadTooLarge, mapOf("error" to "That is too long."))
-        } else if (call.request.contentLength() == null && call.request.header(HttpHeaders.TransferEncoding) != null && !call.request.contentType().match(ContentType.Audio.Any) && !call.request.contentType().match(ContentType.Image.Any)) {
-            // Of no stated length it could be any length, and the phone always states it.
+        } else if (call.request.contentLength() == null && call.request.header(HttpHeaders.TransferEncoding) != null) {
+            // Of no stated length it could be any length. Sound and pictures have limits where they are read.
             call.respond(HttpStatusCode.LengthRequired, mapOf("error" to "Say how long it is."))
         }
     }

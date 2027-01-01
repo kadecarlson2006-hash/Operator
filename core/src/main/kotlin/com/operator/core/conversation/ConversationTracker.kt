@@ -127,6 +127,7 @@ class ConversationTracker(
 
         val open = openQuestion
         if (open != null && startedAtMillis - openQuestionEndedAt <= continuationMillis) {
+            if (bare(text) in THANKS) return Turn.Ambient
             if (isDismissal(text)) return dismiss(text, named = false)
             // Once, and only if one half shows it belongs to the other. Taking whatever came next
             // let a table of people keep adding to a question, so the answer never started.
@@ -139,6 +140,7 @@ class ConversationTracker(
         // After an answer the room may simply be talking again, so here a line has to sound like
         // it is meant for Operator. Being wrong costs an answer nobody asked for.
         if (startedAtMillis <= followUpUntil) {
+            if (bare(text) in THANKS) return Turn.Ambient
             if (isDismissal(text)) return dismiss(text, named = false)
             if (!awaitingReply && isForSomebodyElse(text)) return Turn.Ambient
             if (soundsLikeARequest(text) || movesOn(text) || TO_THE_PHONE.containsMatchIn(text.lowercase()) || AsksForMore.goesOn(text) || isFragment(text) || awaitingReply && words(text).size <= REPLY_WORDS) return question(text, endedAtMillis, unnamed = true)
@@ -270,6 +272,9 @@ class ConversationTracker(
             "never mind", "nevermind", "stop", "cancel", "forget it", "forget about it", "that's all", "thats all",
             "thank you", "thanks", "no thanks", "no more", "no more thanks", "that's enough", "that is enough", "enough", "that is all", "stop talking", "stop it", "cancel that", "stop that", "nothing", "be quiet", "quiet", "shut up", "go away",
         )
+
+        /** What a knock or a breath is often written down as. It ends nothing, unless the name was with it. */
+        private val THANKS = setOf("thank you", "thanks")
 
         private val FORGET_IT = setOf("forget it", "forget about it", "never mind", "nevermind", "cancel that", "cancel it", "undo", "undo that", "scratch that")
         private const val KEPT_MILLIS = 45_000L

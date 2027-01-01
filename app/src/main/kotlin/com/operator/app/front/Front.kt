@@ -63,7 +63,7 @@ data class Now(
             reconnecting -> "I can't hear you. Reconnecting… Tap to try now."
             microphoneTrouble -> "I can't hear anything. Another app may be using the microphone. Tap to try again."
             reach == Reach.NOT_PAIRED -> "This phone doesn't know your computer yet. Put the app on again from there."
-            reach == Reach.NOT_FOUND && tunnelOff -> "Can't reach your computer. Tailscale is off on this phone."
+            reach == Reach.NOT_FOUND && tunnelOff -> "Can't reach your computer. Tailscale may be off on this phone."
             reach == Reach.NOT_FOUND -> "Can't reach your computer. Is Operator running on it?"
             else -> null
         }

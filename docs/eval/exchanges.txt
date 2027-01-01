@@ -2,7 +2,7 @@
 #
 # area | phone | computer | state | lines
 #
-# count: 203
+# count: 206
 #
 # Lines are separated by " / " and said two seconds after the one before, or after the answer to it.
 # "(20s)" before a line waits that long instead, and "(quick)" half a second. Only the last line is judged.
@@ -43,7 +43,7 @@ follow-up | SILENT | - | - | Operator, who wrote Moby Dick? / pass the salt plea
 follow-up | ASK | SEARCH | sent=what was the score?; no name; context=2 | Operator, who won the Chiefs game last night? / what was the score?
 follow-up | ASK | MODEL | sent=what is the tallest mountain in Africa? | Operator, what is / (quick) the tallest mountain in Africa?
 follow-up | STOP | - | - | Operator, who wrote Moby Dick? / never mind
-follow-up | STOP | - | - | Operator, who wrote Moby Dick? / thank you
+follow-up | SILENT | - | - | Operator, who wrote Moby Dick? / thank you
 current | ASK | SEARCH | sent=did you see the rams aaron donald isn't traveling to AUS with the rest of the team | Operator, did you see the rams aaron donald isn't traveling to AUS with the rest of the team
 current | ASK | SEARCH | sent=who do the Chiefs play next? | Operator, who do the Chiefs play next?
 current | ASK | SEARCH | sent=what's the price of gas right now? | Operator, what's the price of gas right now?
@@ -226,3 +226,6 @@ alarm | PHONE | - | says=Stopped. | Operator, remember that Dana prefers email /
 memory | STOP | - | - | Operator, remember that Dana prefers email / [ear] forget it
 memory | ASK | MEMORY | sent=forget that; context=2; told=Forget what I just stored? Say: Operator, yes.; kept=Dana prefers email | Operator, remember that Dana prefers email / Operator, cancel that
 memory | ASK | MEMORY | sent=yes; context=4; told=Nothing was forgotten. If you still want it gone, ask me again.; kept=Dana prefers email | Operator, remember that Dana prefers email / Operator, forget about Dana / (40s) Operator, yes
+phone | STOP | - | set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / Operator, what's the capital of Australia? / (quick) Operator, never mind
+phone | STOP | - | set=timer Thu 2:20 PM Your timer for 10 minutes is done. | Operator, set a timer for ten minutes / Operator, what's the capital of Australia? / (quick) Operator, cancel that
+follow-up | ASK | MODEL | sent=Who wrote Emma?; no name; context=2 | Operator, who wrote Moby Dick? / Thank you. / Who wrote Emma?

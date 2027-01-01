@@ -79,7 +79,8 @@ class ConversationTrackerTest {
         assertEquals(Turn.Ambient, tracker.onHeard("what time is dinner", 3_000), "and the window is closed")
         assertEquals(Turn.Dismissed, tracker.onHeard("Operator, stop.", 10_000))
         tracker.onOperatorFinished(20_000)
-        assertEquals(Turn.Dismissed, tracker.onHeard("Thanks!", 21_000))
+        assertEquals(Turn.Ambient, tracker.onHeard("Thank you.", 21_000), "which a knock is written down as")
+        assertEquals(Turn.Question("what about tomorrow?", unnamed = true), tracker.onHeard("what about tomorrow?", 23_000), "so it ends nothing")
     }
 
     @Test
@@ -190,7 +191,7 @@ class ConversationTrackerTest {
     }
 
     @Test
-    fun `thanks does not take back what was asked`() = listOf("Never mind." to true, "cancel that" to true, "Thank you." to false, "stop" to false).forEach { (said, back) ->
+    fun `thanks does not take back what was asked`() = listOf("Never mind." to true, "cancel that" to true, "Operator, thank you." to false, "stop" to false).forEach { (said, back) ->
         val t = ConversationTracker()
         t.onHeard("Operator, set a timer for ten minutes", 0, 1_000)
         t.onOperatorFinished(2_000)

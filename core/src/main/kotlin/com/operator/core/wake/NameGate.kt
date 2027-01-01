@@ -120,7 +120,8 @@ class NameGate(
             openUntil = endedAtMillis + attentionMillis
             Admission.SEND_NAMED
         }
-        spotter == null || expecting(startedAtMillis) -> Admission.SEND
+        // Twenty seconds without a break is a loud room, and not a question, though it began when one was expected.
+        spotter == null || expecting(startedAtMillis) && clip.durationMillis < ROOM_MILLIS -> Admission.SEND
         !hearsEverything() -> Admission.KEEP
         endedAtMillis >= roomClosedUntil -> Admission.OVERHEARD
         checksLeft > 0 && clip.durationMillis <= CHECK_MILLIS -> Admission.NAME_CHECK.also { checksLeft-- }
@@ -130,6 +131,7 @@ class NameGate(
     private companion object {
         const val ROOM_CLOSED_MILLIS = 3_600_000L
         const val CHECKS = 10
+        const val ROOM_MILLIS = 19_500L
         /** "Hey Operator, what's the weather" fits. A conversation does not. */
         const val CHECK_MILLIS = 4_000L
     }

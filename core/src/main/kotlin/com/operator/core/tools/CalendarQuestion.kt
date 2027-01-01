@@ -13,8 +13,8 @@ sealed interface CalendarQuestion {
     /** [evening] is "tonight": only what is on from five o'clock. */
     data class Day(val date: LocalDate, val evening: Boolean = false) : CalendarQuestion
 
-    /** "At three". */
-    data class At(val date: LocalDate, val time: LocalTime) : CalendarQuestion
+    /** "At three". [earlier] is the same hour this morning, which is meant if what was on then is still going. */
+    data class At(val date: LocalDate, val time: LocalTime, val earlier: LocalTime? = null) : CalendarQuestion
 
     /** "When is my dentist appointment": the words to look for in a title. */
     data class Find(val words: List<String>) : CalendarQuestion
@@ -41,7 +41,7 @@ sealed interface CalendarQuestion {
             Regex("""(?:do i have|have i got) (?:anything|something) (?:(?:on|going on|scheduled|planned|to do) )?(?:for )?(?<day>$DAYS)"""),
             Regex("""(?:what do i have|what have i got) (?:(?:on|going on|scheduled|planned) )?(?:for )?(?<day>$DAYS)"""),
             Regex("""am i (?:free|busy|available) (?<day>$DAYS)"""),
-            Regex("""(?:how many|what are my|what) (?:meetings|appointments|events)(?: (?:do i have|have i got|are there))?(?: (?:on|scheduled|planned))?(?: (?:for )?(?<day>$DAYS|(?:this|next) week(?:end)?))?"""),
+            Regex("""(?:how many (?=.*\b(?:do i have|have i got)\b)|what are my )(?:meetings|appointments|events)(?: (?:do i have|have i got))?(?: (?:on|scheduled|planned))?(?: (?:for )?(?<day>$DAYS|(?:this|next) week(?:end)?))?"""),
             Regex("""what does (?:my )?(?<day>$DAYS) look like"""),
             Regex("""(?:what does|how does|what's|how's) my day (?:look(?: like)?|like|looking)(?: (?<day>$DAYS))?"""),
         )
@@ -52,7 +52,6 @@ sealed interface CalendarQuestion {
             Regex("""(?:what do i have|what's on my calendar|what is on my calendar)(?: (?<day>$DAYS))? at $CLOCK(?: (?<later>$DAYS))?"""),
         )
         private val NOW = Regex("""am i (?:free|busy|available) (?:right )?now|(?:do i have|have i got) (?:any |a )?(?:meeting|anything|something)(?: on)? (?:right )?now""")
-        private const val JUST_GONE_MINUTES = 90L
         private val HOURS = listOf("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
         private const val OCCASION = "appointment|meeting|interview|call|reservation|flight"
         private val FIND = listOf(
@@ -85,8 +84,9 @@ sealed interface CalendarQuestion {
                 val time = clock(m.groups["hour"]!!.value, m.groups["minute"]?.value, m.groups["half"]?.value, evening = on?.evening == true)
                 if (on == null || time == null) return null
                 val half = m.groups["half"] != null || m.groups["hour"]!!.value == "noon"
-                // At three in the afternoon, nine is tonight. At noon, eleven may still be the meeting going on. Unless it is tomorrow's, or the morning was said.
-                return At(on.date, if (!half && on.date == today && now != null && time.hour < 12 && time.plusMinutes(JUST_GONE_MINUTES) <= now) time.plusHours(12) else time)
+                // At three in the afternoon, nine is tonight. At half past eleven, eleven is this morning's. Unless it is tomorrow's, or the morning was said.
+                val gone = !half && on.date == today && now != null && time.hour < 12 && time.plusHours(1) <= now
+                return if (gone) At(on.date, time.plusHours(12), earlier = time) else At(on.date, time)
             }
             FIND.firstNotNullOfOrNull { it.matchEntire(q) }?.let { m ->
                 val words = m.groups["what"]!!.value.split(' ', '.').map { it.removeSuffix("'s") }.filter { it.isNotBlank() && it !in SMALL }

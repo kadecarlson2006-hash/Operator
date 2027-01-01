@@ -105,8 +105,7 @@ if (-not $tailscale) {
         $name = "$($tail.Self.DNSName)".TrimEnd(".")
         if ($shared -match "Funnel on") {
             Bad "Tailscale Funnel is on, which opens a door to the whole internet. Turn it off: tailscale funnel reset"
-        }
-        if (-not $tail.CertDomains) {
+        } elseif (-not $tail.CertDomains) {
             Warn "HTTPS is not switched on in Tailscale yet. See step 3 in docs\AWAY_FROM_HOME.md."
         } elseif ($shared -match ":$port\b") {
             Ok "Away from home: https://$name"

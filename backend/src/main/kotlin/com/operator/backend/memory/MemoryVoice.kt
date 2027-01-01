@@ -1,5 +1,6 @@
 package com.operator.backend.memory
 
+import com.operator.core.conversation.Answers
 import com.operator.core.model.OperatorMode
 import com.operator.core.tools.SecondPerson
 import com.operator.core.transcription.Speaker
@@ -95,7 +96,9 @@ class MemoryVoice(
             // The whole of it has to be a yes: "right now, what's the temperature" is not one.
             if (isYes(q, question) && !question.trim().endsWith("?")) return if (waiting.outdated) setAside(waiting.memory) else forget(waiting.memory)
             // To "drop the old one?", "forget it" is a no.
-            if (NO.matches(q) || waiting.outdated && THAT.matches(q)) return MemoryReply("Okay, I'll keep it.")
+            if (Answers.no(q) || waiting.outdated && THAT.matches(q)) return MemoryReply("Okay, I'll keep it.")
+            // Likely a yes, and too little of one to delete something on.
+            if (q == "sure") { pending = waiting; return MemoryReply("To do that, say: Operator, yes.") }
             left = !waiting.outdated
         } else if (asked != null && isYes(q, question)) {
             return MemoryReply(if (asked.outdated) "Nothing was dropped. I have both." else "Nothing was forgotten. If you still want it gone, ask me again.")
@@ -210,7 +213,7 @@ class MemoryVoice(
     }
 
     /** "Please do" is a yes. "Do" by itself is half a sentence, and nothing is deleted for that. */
-    private fun isYes(q: String, question: String): Boolean = YES.matches(q) || q == "do" && question.contains("please", ignoreCase = true)
+    private fun isYes(q: String, question: String): Boolean = Answers.yes(q) || q == "do" && question.contains("please", ignoreCase = true)
 
     private fun scopes(mode: OperatorMode) = MemoryScopePolicy.allowedScopes(mode, RetrievalTrigger.DIRECT_REQUEST)
 
@@ -231,8 +234,6 @@ class MemoryVoice(
         val ES = Regex("(?:s|x|z|ch|sh)$")
         val POLITE = Regex("""^(?:(?:please|can you|could you|would you|okay|ok|and|now|i want you to),? )+""")
         val AFTERTHOUGHT = Regex(""",? (?:please|okay|ok|will you|would you)$""")
-        val YES = Regex("""(?:okay|ok),? (?:yes|do it|go ahead|please do)|(?:yes|yeah|yep|yup|sure)(?:,? (?:do it|do that|forget it|drop it|delete it|go ahead|go for it|please do|please|that's right|drop the old one))?|do it|go ahead|go for it|correct|that's right""")
-        val NO = Regex("""(?:no|nope)(?:,? (?:don't|keep it|keep both|thanks|leave it))?|don't|keep it|keep both|wait|not that(?: one)?|leave it""")
         val DATE = Regex("""\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}\b|\b\d{1,2}(?:st|nd|rd|th)?(?: of)? (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|^(?:next |this )?(?:mon|tues|wednes|thurs|fri|satur|sun)day\b""", RegexOption.IGNORE_CASE)
         val EVERYTHING = Regex("""(?:forget|delete|erase) (?:everything|all of it|it all|all (?:my |the |your )?memor(?:y|ies))(?: .*)?""")
         val THAT = Regex("""(?:forget|delete|erase) (?:that|this|(?:what|that thing) i just (?:said|told you)|(?:the|that) last (?:one|thing|memory))(?: please)?""")

@@ -193,7 +193,7 @@ class LocalToolsTest {
         assertEquals("Changed. I'll remind you at 6:00 PM: call Dana.", t.answer("No, make it six."))
         assertEquals("and again", "Changed. I'll remind you at 6:30 PM: call Dana.", t.answer("change that to half past six"))
         assertNull("about something else", t.answer("make it stop raining"))
-        listOf("make it 350 degrees", "make it ten dollars", "no, make it two cups").forEach { assertNull(it, t.answer(it, named = false)); assertNull(it, t.answer(it)) }
+        listOf("make it 350 degrees", "make it ten dollars", "make it 50%", "no, make it two cups").forEach { assertNull(it, t.answer(it, named = false)); assertNull(it, t.answer(it)) }
         t.answer("remind me at six to call Dana")
         assertEquals("I've left that set as it was.", t.answer("make it half"))
         assertEquals("Cancel the reminder for 6:00 PM: call Dana? Say: Operator, yes.", t.answer("undo"))
@@ -386,6 +386,10 @@ class LocalToolsTest {
             "am I free at 3:30" to "At 3:30 PM today: Dentist, 3:10 PM to 4:10 PM.", "when is my dentist appointment" to "Dentist, in 1 hour. And 1 more like it after that.",
             "what's next on my calendar" to "Next is Dentist, in 1 hour.", "what's on my calendar tomorrow" to "Tomorrow: Night shift until 7:00 AM.",
         ).forEach { (asked, said) -> assertEquals(asked, PhoneAnswer(said, private = true), t.respond(asked)) }
+        c.events = listOf(CalendarEvent("Workshop", start - 3 * hour, start + hour))
+        assertEquals("still going", "At 11:00 AM today: Workshop, 11:10 AM to 3:10 PM.", t.answer("what do I have at 11"))
+        c.events = listOf(CalendarEvent("Workshop", start - 3 * hour, start - hour))
+        assertEquals("over", "There's nothing with a time on your calendar at 11:00 PM today.", t.answer("what do I have at 11"))
         assertEquals("I can only read your calendar, not change it.", t.answer("move my dentist appointment"))
         listOf("put the meeting notes in my memory", "create a meeting agenda for Monday", "add a meeting note").forEach { assertNull(it, t.answer(it)) }
         assertTrue("one day at a time" in t.answer("how does my week look")!!)
@@ -460,13 +464,14 @@ class LocalToolsTest {
         fun asking() { kept.all().forEach { kept.remove(it) }; kept.add(Reminder(start + 3_600_000, "Reminder: eat.")) }
         suspend fun asked() { asking(); said = t.answer("remind me at five to call Dana"); said = "An answer."; said = t.answer("cancel it"); assertTrue(said!!, said!!.startsWith("Cancel the reminder")) }
         for (no in listOf("no", "forget that", "no, cancel that")) { asked(); assertEquals(no, "Okay. It's still set.", t.answer(no)); assertEquals(no, 2, kept.all().size) }
+        for (no in listOf("don't", "keep it", "wait", "no thanks")) { asked(); assertEquals(no, "Okay. It's still set.", t.answer(no)); assertEquals(no, 2, kept.all().size) }
         for (unsure in listOf("okay", "sure", "yes?")) { asked(); assertEquals(unsure, said, t.answer(unsure)); assertEquals(unsure, 2, kept.all().size) }
         asked(); assertEquals(Ended(said = "Okay. It's still set."), t.dismissed(byName = true, takesBack = true)); assertEquals(2, kept.all().size)
         asked(); assertEquals(Ended(), t.dismissed(byName = false, takesBack = true, cancels = true)); assertEquals(2, kept.all().size)
         asked(); ringing = true; assertEquals("Stopped.", t.answer("yes")); assertEquals(2, kept.all().size)
         asked(); said = null; assertNull("a tone came in between", t.answer("yes")); assertEquals(2, kept.all().size)
         asked(); t.announced("Your timer is done."); said = "Your timer is done."
-        assertEquals("A reminder came in between, so I haven't done anything. Ask me again.", t.answer("yes")); assertEquals(2, kept.all().size)
+        assertEquals("Something came due in between, so I haven't done anything. Ask me again.", t.answer("yes")); assertEquals(2, kept.all().size)
         asked(); testScheduler.advanceTimeBy(40_000); assertEquals("said once more", said, t.answer("yes")); assertEquals(2, kept.all().size)
         asked(); assertEquals("Cancelled the reminder for 5:00 PM: call Dana.", t.answer("cancel it")); assertEquals(1, kept.all().size)
         asked(); assertEquals("Cancelled the reminder for 5:00 PM: call Dana.", t.dismissed(byName = true, takesBack = true, cancels = true).said)

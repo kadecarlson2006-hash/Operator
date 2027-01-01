@@ -35,6 +35,7 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
@@ -178,6 +179,9 @@ class NothingSaidIsLoggedByTheServerTest {
             ).statusCode()
             val words = decide("a")
             assertEquals(411, send("application/json", HttpRequest.BodyPublishers.ofInputStream { words.byteInputStream() }), "of no stated length")
+            val sound = HttpRequest.newBuilder(URI("$at/transcribe?sampleRateHz=16000&channels=1")).version(HttpClient.Version.HTTP_1_1).header("Authorization", "Bearer $token").header("Content-Type", "application/octet-stream")
+                .POST(HttpRequest.BodyPublishers.ofInputStream { ByteArray(32_000).inputStream() }).build()
+            assertFalse(HttpClient.newHttpClient().send(sound, HttpResponse.BodyHandlers.ofString()).statusCode() == 411, "a tunnel may pass sound on in pieces")
             assertEquals(415, send("text/plain", HttpRequest.BodyPublishers.ofString(words)))
         }
     }
@@ -189,7 +193,8 @@ class NothingSaidIsLoggedByTheServerTest {
         assertEquals("OpenRouter 400: … input …", ProviderError.forLog("OpenRouter 400: Dana's garage input 4417"))
         assertEquals("OpenRouter 400: … quota_exceeded", ProviderError.forLog("OpenRouter 400: dana/biopsy2 quota_exceeded"))
         assertEquals("ElevenLabs 404: … voice_not_found", ProviderError.forLog("ElevenLabs 404: openai/dana-biopsy2 voice_not_found"))
-        listOf("openai/gpt-5.6-luna", "google/gemini-3.5-flash-lite", "openai/whisper-large-v3-turbo", "openai/text-embedding-3-small", "deepseek/deepseek-v4-flash", "openai/gpt-4o").forEach { assertEquals("model $it", ProviderError.forLog("model $it")) }
+        assertEquals("model …", ProviderError.forLog("model openai/4417-9911"))
+        listOf("openai/gpt-5.6-luna", "google/gemini-3.5-flash-lite", "openai/whisper-large-v3-turbo", "openai/text-embedding-3-small", "deepseek/deepseek-v4-flash", "openai/gpt-4o", "x-ai/grok-4-fast", "moonshotai/kimi-k2", "perplexity/sonar-pro").forEach { assertEquals("model $it", ProviderError.forLog("model $it")) }
         assertEquals("no reason given", ProviderError.forLog(null))
     }
 }

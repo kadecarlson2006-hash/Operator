@@ -275,6 +275,8 @@ class OperatorBackendClient(
     private val token: () -> String? = { null },
     /** Told whenever nothing answers, so that the computer can be looked for. */
     private val onUnreachable: () -> Unit = {},
+    /** It answered, whatever was thought of it before. */
+    private val onReached: () -> Unit = {},
 ) : OperatorBackend, OperatorSpeechBackend {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
@@ -318,6 +320,7 @@ class OperatorBackendClient(
             throw unreachable()
         }
         if (status !in 200..299) throw BackendException(refusal(what, status, text), spent = status == PAYMENT_REQUIRED, extrasSpent = path == "/look" && status == TOO_MANY)
+        onReached()
         return try {
             json.decodeFromString<T>(text)
         } catch (e: Exception) {

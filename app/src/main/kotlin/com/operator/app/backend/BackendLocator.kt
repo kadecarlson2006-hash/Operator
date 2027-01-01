@@ -64,13 +64,19 @@ class BackendLocator(
             }
             val port = address?.let { runCatching { URI(it).port }.getOrNull() }?.takeIf { it > 0 }
             discover(port)?.let { if (probe(it) == Reach.CONNECTED) return found(it) }
-            _state.update { if (unpaired != null) Connection(unpaired, Reach.NOT_PAIRED, loadTyped()) else it.copy(reach = Reach.NOT_FOUND, tunnelOff = loadTyped()?.let(::isTunnel) == true && !tunnelUp()) }
+            _state.update { if (unpaired != null) Connection(unpaired, Reach.NOT_PAIRED, loadTyped()) else it.copy(reach = Reach.NOT_FOUND, tunnelOff = tunnelMissing()) }
         } finally {
             // Cancelled part way through: nothing was learned.
             _state.update { if (it.reach == Reach.LOOKING) it.copy(reach = Reach.UNKNOWN) else it }
             looking.unlock()
         }
     }
+
+    /** The typed address needs a tunnel, and this phone is on none. */
+    fun tunnelMissing(): Boolean = loadTyped()?.let(::isTunnel) == true && !tunnelUp()
+
+    /** A question was answered. One missed try does not mean it is gone. */
+    fun reached() = _state.update { if (it.reach == Reach.NOT_FOUND) it.copy(reach = Reach.CONNECTED, tunnelOff = false) else it }
 
     private fun found(at: String) {
         if (at != load() && at != loadTyped()) save(at)
@@ -95,7 +101,10 @@ class BackendLocator(
             val text = typed.trim()
             val uri = runCatching { URI(if ("://" in text) text else "http://$text") }.getOrNull() ?: return null
             // Tailscale's own names answer over HTTPS only, and nobody types that.
-            if (uri.host?.lowercase()?.endsWith(TAILSCALE) == true) return "https://${uri.host.lowercase()}"
+            val host = uri.host?.lowercase()?.trimEnd('.')
+            if (host?.endsWith(TAILSCALE) == true) return "https://$host"
+            // "https//desk": a colon was missed.
+            if (host == "http" || host == "https") return null
             if (uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) return null
             val port = if (uri.port > 0) uri.port else if (uri.scheme == "http") USUAL_PORT else return "https://${uri.host}"
             return "${uri.scheme}://${uri.host}:$port"
