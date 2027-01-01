@@ -1,5 +1,9 @@
 package com.operator.app.di
 
+import com.operator.app.transcription.ListenStatus
+import com.operator.app.tools.ReminderNotifier
+import com.operator.app.tools.Reminder
+import android.media.AudioManager
 import android.app.Application
 import android.os.SystemClock
 import android.util.Log
@@ -187,7 +191,9 @@ class OperatorContainer(app: Application) {
 
     /** Sounds for an assistant worn rather than watched. */
     private val phoneVoice = PhoneVoice(app)
-    private val cues = CuePlayer(appScope, audioRouteMonitor, selectionSupplier = ::audioSelection, line = phoneVoice::line)
+    private val cues = CuePlayer(appScope, audioRouteMonitor, selectionSupplier = ::audioSelection, line = phoneVoice::line, inaudible = { voiceLink ->
+        app.getSystemService(AudioManager::class.java)?.getStreamVolume(if (voiceLink) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_MUSIC) == 0
+    })
 
     /** Whether what is heard is meant for Operator: the name, the pause after it, and follow-ups. */
     private val conversation = ConversationTracker()
@@ -233,21 +239,43 @@ class OperatorContainer(app: Application) {
         save = { settings.reminders = it },
         wake = { ReminderAlarm.set(app, it) },
         prepare = { phoneVoice.prepare(listOf(it)) },
+        release = phoneVoice::drop,
         announce = ::announce,
     )
 
-    private suspend fun announce(line: String): Boolean {
+    private val reminderNotifier = ReminderNotifier(app)
+
+    /** Shown always and said where only the wearer hears it. True when it reached them in either way. */
+    private suspend fun announce(reminder: Reminder): Boolean {
+        val line = reminder.line
+        val worn = audioSelection().output?.usesCommunicationLink == true
+        val shown = reminderNotifier.show(reminder, aloud = worn && !stateManager.current.muted)
         if (stateManager.current.muted) {
             // Not a word while muted, but a timer that says nothing at all is a broken one. It is said at unmute.
             cues.attention()
             return false
         }
+        // A room has no business hearing it from the phone's own speaker.
+        if (!worn) return shown
         speechFree()
         // The app may have been started for this, and the words are then still being recorded.
         withTimeoutOrNull(RECORDING_WAIT_MILLIS) { while (phoneVoice.line(line) == null) delay(100) }
-        cues.announce(line)
-        phoneVoice.drop(line)
-        return true
+        return cues.announce(line) || shown
+    }
+
+    /** What the phone did by itself is confirmed by itself. */
+    private suspend fun sayOnPhone(text: String): Boolean {
+        if (stateManager.current.muted) return false
+        phoneVoice.prepare(listOf(text))
+        withTimeoutOrNull(CONFIRMATION_WAIT_MILLIS) { while (phoneVoice.line(text) == null) delay(50) }
+        if (phoneVoice.line(text) == null) return false
+        conversation.onAnswering()
+        return cues.sayNow(text).also { phoneVoice.drop(text); if (it) conversation.onOperatorFinished(System.currentTimeMillis()) }
+    }
+
+    /** Until whoever is talking stops, and what they said has come back as words. */
+    private suspend fun quiet() {
+        withTimeoutOrNull(TALKER_WAIT_MILLIS) { listen.state.first { it.status != ListenStatus.CAPTURING && it.status != ListenStatus.TRANSCRIBING } }
     }
 
     private suspend fun speechFree() { withTimeoutOrNull(SPEECH_WAIT_MILLIS) { speech.state.first { !it.busy } } }
@@ -269,6 +297,9 @@ class OperatorContainer(app: Application) {
         onAsked = conversation::expectReply,
         cues = cues,
         onPhone = localTools::answer,
+        sayOnPhone = ::sayOnPhone,
+        changes = localTools::changes,
+        awaitQuiet = ::quiet,
         look = looker::answer,
         onDropped = looker::stop,
     )
@@ -289,7 +320,10 @@ class OperatorContainer(app: Application) {
                 Turn.Attention -> cues.attention()
                 // A remark that turns out to answer nothing is met with silence, so no chime promises otherwise.
                 is Turn.Question -> if (!turn.continues && !(turn.reply && turn.unnamed)) cues.working()
-                Turn.Dismissed -> decision.cancelQuestion()
+                Turn.Dismissed -> {
+                    decision.cancelQuestion()
+                    if (conversation.tookBack && localTools.undo()) cues.undone()
+                }
                 Turn.Ambient -> Unit
             }
         },
@@ -366,7 +400,7 @@ class OperatorContainer(app: Application) {
         bluetoothStatus.start()
         audioSubsystemReporter.start(appScope)
         glassesSubsystemReporter.start(appScope)
-        phoneVoice.prepare(listOf(CuePlayer.UNREACHABLE, CuePlayer.SPENT, CuePlayer.SAVING))
+        phoneVoice.prepare(listOf(CuePlayer.UNREACHABLE, CuePlayer.SPENT, CuePlayer.SAVING, CuePlayer.UNDONE))
         locator.state
             .onEach { c ->
                 stateManager.updateSubsystem(
@@ -447,6 +481,8 @@ class OperatorContainer(app: Application) {
     private companion object {
         /** Longer than any reply Operator gives; past it, something is stuck and the answer goes anyway. */
         const val SPEECH_WAIT_MILLIS = 30_000L
+        const val CONFIRMATION_WAIT_MILLIS = 1_500L
+        const val TALKER_WAIT_MILLIS = 2_000L
         const val RECORDING_WAIT_MILLIS = 3_000L
         const val ROUTE_SETTLE_MILLIS = 700L
     }

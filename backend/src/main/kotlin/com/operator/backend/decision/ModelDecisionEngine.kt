@@ -258,7 +258,9 @@ class ModelDecisionEngine(
             try { withTimeoutOrNull(RETRIEVAL_MILLIS) {
                 // A question looks up what it asks about, and may be answered from private memories;
                 // a moment nobody asked about looks at the conversation, and may not (ADR-026).
-                if (invited && asked != null) {
+                if (invited && !request.named) {
+                    null
+                } else if (invited && asked != null) {
                     it.retrieve(asked, mode = request.mode, trigger = RetrievalTrigger.DIRECT_REQUEST)
                 } else {
                     it.retrieve(request.recentTranscript, mode = request.mode, trigger = RetrievalTrigger.AMBIENT)
@@ -294,7 +296,7 @@ class ModelDecisionEngine(
                         report != null -> it + "\n\nLIVE DATA\n" + report.text
                         invited && webSearch != null && !affordsSearch() -> it + "\n\n" + NO_SEARCH_LEFT
                         else -> it
-                    }
+                    }.let { known -> if (invited && !request.named && retrieval != null) known + "\n\n" + NAME_FOR_MEMORY else known }
                 } else {
                     // When the query was rewritten the model must still answer what was said, so
                     // that goes here; the user message is then the query, for the search to use.
@@ -705,6 +707,8 @@ class ModelDecisionEngine(
         /** What the first model leaves for the fallback to join it with. */
         private const val FALLBACK_RESERVE_MILLIS = 5_000L
         const val SPEND_LIMIT = "SPEND_LIMIT"
+        /** A bystander must not be able to ask what the user has told Operator. */
+        private const val NAME_FOR_MEMORY = "This was asked without your name, so you have not been shown anything the user told you to remember. If it needs that, say only that they should ask again with your name."
         const val WHICH_TOWN = "WHICH_TOWN"
         private val ASK_WHICH = WeatherReport("", "")
         private const val TOWN_WANTED_MILLIS = 60_000L

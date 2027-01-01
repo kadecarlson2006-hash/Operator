@@ -7,7 +7,7 @@
 | 3 One START button | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
 | 4 Speed, right day at night | READY FOR RE-REVIEW, except what needs live runs | the commit that adds "Round 9 responses, part 2" |
 | 5 Glasses camera | DONE off the hardware, accepted in round 9 | `4543a6c` |
-| 7 Conversation engine | IN PROGRESS: R-40, R-41 and R-42 (but the calendar) READY FOR REVIEW; R-43 to R-46 not started | `bde6673` |
+| 7 Conversation engine | IN PROGRESS: R-40, R-41 and R-42 (but the calendar) READY FOR RE-REVIEW; R-43 begun; R-44 to R-46 not started | the commit that adds "Round 10 responses" |
 | 8 One-screen app | not started | |
 | 9 Activation and tools | not started | |
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
@@ -23,6 +23,21 @@
 - `core/audio/SpeechSegmenter.kt`: minimum speech counts sound only. The 700 ms pause allowance used
   to count, so a 40 ms click was uploaded.
 - Not testable here: chime volume and route on the glasses; the 8 s and 1.5 s windows in real talk.
+
+## Round 10 responses (reviewed at `174aa0a`)
+
+Round 9 part 2 (weather) was answered in `eb82016`, pushed before your round 10. "Here" is the commit that adds this section.
+
+| Finding | Reply | Notes |
+|---|---|---|
+| F-160 | FIXED here | The name goes with every question. Without it only the clock, date, year and time left; anything else gets "Say my name first". A deletion needs "Operator, yes": a bare "yes" is not even taken as a reply. The missing time or words may be un-named, as you allow, but not with "please" or a comma in them. Went further: a question asked without the name is not shown memories by the model path either |
+| F-161 | FIXED here, one part DECLINED | Yes is a closed list matched whole; anything else cancels. Nothing is overwritten: both are stored, and the old one is set aside (inactive) only on a yes, and only offered when the values are of one sort. "Forget that" works only as the very next thing said, within a minute, and repeating an old memory does not arm it. Otherwise it drops the conversation and says so. Nothing stored is read back; codes and passwords are left out of the summary. DECLINED: "forget" stays a real deletion. Keeping what somebody asked to have forgotten would be the worse fault, and it is now confirmed by name |
+| F-162 | FIXED here, HW | `announce` reports whether the words were heard (track failure, no recording, volume at nothing). Every one leaves a private notification; the lock screen has "Reminder" and no more. Kept if neither worked, including when it throws. The shared recording is dropped only after the last one. No glasses: notification only |
+| F-163 | FIXED here but for the last line | Waking hours, wake-ups in the morning, the day kept, kinds, list, cancel-one, minutes for a bare number, your missed phrasings. Repeats and two times are refused in words. Confirmations use the phone's own voice, and the paid one only if that fails. "Never mind" takes it back. Waits up to 2 s for a talker instead of a fixed 1.5 s. Alarms ring with the alarm sound. LIMIT: hearing the request still needs the computer, since transcription does |
+| F-164 | FIXED here | Too little to keep gets "Tell me the whole thing". "Remember to ..." is a reminder and asks when. "Forget everything" drops the conversation |
+| F-165 | MOSTLY here | Each listed mutation has a test aimed at it. NOT tested: the container's `announce`, the notification, the alarm receiver, the manifest. Those compile here or in CI and need the phone |
+
+R-43, begun: it waits up to 2 s before speaking if somebody is talking. Phone calls are not done.
 
 ## Round 9 responses, part 2 (weather, reviewed at `8bb67d7`)
 

@@ -134,11 +134,11 @@ fun Route.decisionRoutes(
         // said, with no model call. Spoken requests arrive here, so without this the one way people
         // naturally ask for something to be remembered got a promise from a model that stored nothing.
         if (question != null && trigger == DecisionTrigger.DIRECT_ADDRESS && !body.muted && mode != OperatorMode.OFF) {
-            memory?.answer(question, mode, sourceReference = body.sessionId?.let { "session:$it" })?.let { done ->
+            memory?.answer(question, mode, sourceReference = body.sessionId?.let { "session:$it" }, named = body.named)?.let { done ->
                 return@post call.respond(
                     DecideResponse(
                         shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = if (done.forgot) "MEMORY_FORGOTTEN" else "MEMORY_COMMAND",
-                        response = done.text, confidence = 1f, relevance = 1f, expectsReply = done.text.endsWith("?"),
+                        response = done.text, confidence = 1f, relevance = 1f,
                     ),
                 )
             }
@@ -159,6 +159,7 @@ fun Route.decisionRoutes(
             recentComments = body.recentComments.map { it.take(MAX_TRANSCRIPT_LINE_CHARS) },
             muted = body.muted,
             question = question,
+            named = body.named,
             conversation = body.conversation.takeLast(MAX_CONVERSATION_LINES).joinToString("\n") { it.trim().replace("\n", " ").take(MAX_TRANSCRIPT_LINE_CHARS) },
             timeZone = body.timeZone,
         )

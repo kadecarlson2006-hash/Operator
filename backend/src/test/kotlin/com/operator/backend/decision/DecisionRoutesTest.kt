@@ -234,10 +234,11 @@ class DecisionRoutesTest {
     }
 
     @Test
-    fun `asking whether to forget says that an answer is expected`() = testApplication {
+    fun `what was asked without the name can neither change nor reach a memory`() = testApplication {
         setup(FakeAi(SPEAK_JSON))
-        suspend fun expects(said: String) = Json.parseToJsonElement(decide(client, """{"trigger":"DIRECT_ADDRESS","question":"$said","transcript":[]}""").bodyAsText()).jsonObject["expectsReply"]?.jsonPrimitive?.content
-        expects("remember that the garage code is 4417")
-        assertEquals("true", expects("forget the garage code"))
+        suspend fun reply(said: String, named: Boolean) =
+            Json.parseToJsonElement(decide(client, """{"trigger":"DIRECT_ADDRESS","question":"$said","transcript":[],"named":$named}""").bodyAsText()).jsonObject["response"]?.jsonPrimitive?.content
+        assertEquals("Say my name first, and I'll do that.", reply("remember that Dave owes me money", false))
+        assertEquals("You haven't asked me to remember anything.", reply("what do you know about me", true))
     }
 }

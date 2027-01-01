@@ -51,6 +51,10 @@ class ConversationTracker(
     private var openQuestion: String? = null
     private var openUnnamed = false
     private var awaitingReply = false
+
+    /** Whether the last [Turn.Dismissed] takes back what was just asked. "Thanks" does not. */
+    var tookBack = false
+        private set
     private var openQuestionEndedAt = Long.MIN_VALUE
 
     /** True while a line without the name could still be meant for Operator. */
@@ -86,7 +90,7 @@ class ConversationTracker(
 
         val open = openQuestion
         if (open != null && startedAtMillis - openQuestionEndedAt <= continuationMillis) {
-            if (isDismissal(text)) return dismiss()
+            if (isDismissal(text)) return dismiss(text)
             // Once, and only if one half shows it belongs to the other. Taking whatever came next
             // let a table of people keep adding to a question, so the answer never started.
             if (isUnfinished(open) || startsMidSentence(text)) {
@@ -98,7 +102,7 @@ class ConversationTracker(
         // After an answer the room may simply be talking again, so here a line has to sound like
         // it is meant for Operator. Being wrong costs an answer nobody asked for.
         if (startedAtMillis <= followUpUntil) {
-            if (isDismissal(text)) return dismiss()
+            if (isDismissal(text)) return dismiss(text)
             if (soundsLikeARequest(text) || isFragment(text) || awaitingReply && words(text).size <= REPLY_WORDS) return question(text, endedAtMillis, unnamed = true)
         } else if (startedAtMillis > attentionUntil && followUpUntil != Long.MIN_VALUE) {
             awaitingReply = false
@@ -137,7 +141,7 @@ class ConversationTracker(
     }
 
     private fun question(text: String, endedAtMillis: Long, unnamed: Boolean = false): Turn {
-        if (isDismissal(text)) return dismiss()
+        if (isDismissal(text)) return dismiss(text)
         attentionUntil = Long.MIN_VALUE
         followUpUntil = Long.MIN_VALUE
         val reply = awaitingReply && words(text).size <= REPLY_WORDS
@@ -148,8 +152,9 @@ class ConversationTracker(
         return Turn.Question(text, unnamed = unnamed, reply = reply)
     }
 
-    private fun dismiss(): Turn {
+    private fun dismiss(text: String): Turn {
         reset()
+        tookBack = text.lowercase().trim { !it.isLetterOrDigit() } in TAKING_BACK
         return Turn.Dismissed
     }
 
@@ -158,6 +163,8 @@ class ConversationTracker(
             "never mind", "nevermind", "stop", "cancel", "forget it", "forget about it", "that's all", "thats all",
             "thank you", "thanks", "no thanks", "stop talking", "stop it", "cancel that", "stop that", "nothing", "be quiet", "quiet", "shut up", "go away",
         )
+
+        private val TAKING_BACK = setOf("never mind", "nevermind", "cancel", "cancel that", "forget it")
 
         private val REQUEST_OPENERS = setOf(
             "what", "what's", "whats", "who", "who's", "whos", "when", "when's", "where", "where's",

@@ -913,15 +913,25 @@ the model cannot load, everything is sent as before, because a name that does no
   the model, whose prompt says it cannot do them and must not claim to have.
 - **The time is always said back**, because it may have been misheard. A missing time or subject is asked for
   once, for 30 seconds. A day it cannot do is refused, never turned into today. Seven days is the most.
-- **Kept until said.** Saved in the app's private settings, watched by a coroutine and by an exact
-  Android alarm, set again after a restart of the phone or an update. Said in the phone's own voice after a
-  chime; if that voice is missing, a longer chime alone. While muted there is a chime only, and the
-  words wait for unmute. Android clears alarms when an app is force-stopped, and nothing here can prevent that.
-- **Memory by voice** (`MemoryVoice`) asks no model either. "Forget that" deletes what was stored in the last ten
-  minutes. Anything found by its words is read back first, and only a "yes" straight after deletes it,
-  since words are misheard and a deletion is final. "Forget everything" is declined.
-- **A newer value replaces the old** only for things there is one of (a code, a birthday), and the old value
-  is said. Two facts about one person are both kept.
+- **The name is needed** (added after review round 10) for anything that sets, cancels, stores, deletes or reads out.
+  For some seconds after an answer anybody can be taken for the user, and could have emptied the memory.
+  Without it only the clock, the date and the time left are answered, and the time or words Operator
+  asked for. The model is not shown memories either when the name was not used.
+- **Kept until it reached the user.** Saved in the app's private settings, watched by a coroutine and by an exact
+  Android alarm, set again after a restart of the phone or an update. Each one is left as a notification, with its
+  words hidden on the lock screen, and with the glasses on it is also said, in the phone's own voice after a chime.
+  Without them it is not said to the room. If neither worked it is kept and tried again at the next
+  unmute or start. An alarm rings with the phone's alarm sound for up to as long as Android lets it. Android clears
+  alarms when an app is force-stopped, and nothing here can prevent that.
+- **A bare hour** is the next one between seven in the morning and midnight, and a wake-up is in the morning.
+- **The rest of the sentence.** Before changing anything, and before speaking, it waits up to two seconds for
+  whoever is talking to finish. "Never mind" within fifteen seconds takes back what was set.
+- **Memory by voice** (`MemoryVoice`) asks no model either. "Forget that" deletes only what was stored by the
+  sentence before; otherwise it drops the conversation and says that nothing saved changed. Anything
+  found by its words is deleted only by "Operator, yes" and nothing longer. What a memory says is never read
+  back to ask about it. Forgetting really deletes: that is what the word promises.
+- **A newer value does not replace the old.** Both are kept, and where there is one of the thing (a code, a
+  birthday) it offers to set the old one aside, which can be undone on the memory screen.
 - **The conversation**: the last four exchanges with Operator, up to ten minutes, in memory on the phone.
   Sent only with a question, never with an unasked remark. Cleared by mute and by forgetting something.
   What a picture showed is not kept. They go as labelled lines in the context and not as separate chat

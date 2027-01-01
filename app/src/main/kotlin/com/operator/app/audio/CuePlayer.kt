@@ -46,6 +46,9 @@ interface Cues {
     /** What is left of today's money is kept for questions. */
     fun savingMoney() = Unit
 
+    /** What was just set has been taken back. */
+    fun undone() = working()
+
     fun failed(why: Throwable) {
         val failure = why as? BackendException
         if (failure?.unreachable == true) unreachable() else if (failure?.spent == true) spent() else failed()
@@ -64,6 +67,8 @@ class CuePlayer(
     private val selectionSupplier: () -> RouteSelection,
     /** A recording of the phone saying this, when it has one. */
     private val line: (String) -> PcmClip? = { null },
+    /** True when what is played cannot be heard, because the volume is at nothing. */
+    private val inaudible: (voiceLink: Boolean) -> Boolean = { false },
 ) : Cues {
     /** True while a cue is sounding, so the open microphone can ignore it. */
     val sounding: Boolean get() = playing.get() > 0
@@ -78,17 +83,21 @@ class CuePlayer(
     override fun unreachable() = say(UNREACHABLE)
     override fun spent() = say(SPENT)
     override fun savingMoney() = say(SAVING)
+    override fun undone() = say(UNDONE)
 
-    /** A timer or reminder: a chime, then the line if it was recorded, or else a longer chime. Returns when it is over. */
-    suspend fun announce(text: String) {
+    /** Says a prepared line and returns when it is over. False when it was not heard. */
+    suspend fun sayNow(text: String): Boolean = line(text)?.takeIf { it.channels == 1 }?.let { renderSafely(it) } ?: false
+
+    /** A timer or reminder: a chime, then the line if it was recorded, or else a longer chime. True when the words were heard. */
+    suspend fun announce(text: String): Boolean {
         val spoken = line(text)?.takeIf { it.channels == 1 }
         val chime = listOf(Tone(880.0, 120), Tone(1_175.0, 120), Tone(880.0, 120), Tone(1_175.0, 160))
         renderSafely(tones(if (spoken == null) chime + chime else chime))
-        if (spoken != null) renderSafely(spoken)
+        return spoken != null && renderSafely(spoken)
     }
 
-    private suspend fun renderSafely(clip: PcmClip) = withContext(Dispatchers.IO) {
-        try { render(clip.samples, clip.sampleRateHz) } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "Cue not played", e) }
+    private suspend fun renderSafely(clip: PcmClip): Boolean = withContext(Dispatchers.IO) {
+        try { render(clip.samples, clip.sampleRateHz) } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "Cue not played", e); false }
     }
 
     private fun say(text: String) = line(text)?.takeIf { it.channels == 1 }?.let(::play) ?: failed()
@@ -104,7 +113,7 @@ class CuePlayer(
         scope.launch { renderSafely(clip) }
     }
 
-    private suspend fun render(pcm: ShortArray, rateHz: Int) {
+    private suspend fun render(pcm: ShortArray, rateHz: Int): Boolean {
         val output = selectionSupplier().output
         val voiceLink = output?.usesCommunicationLink == true
         val track = AudioTrack.Builder()
@@ -124,13 +133,14 @@ class CuePlayer(
             .setBufferSizeInBytes(pcm.size * 2)
             .setTransferMode(AudioTrack.MODE_STATIC)
             .build()
-        try {
+        return try {
             output?.let { monitor.findOutput(it) }?.let { track.setPreferredDevice(it) }
             track.write(pcm, 0, pcm.size)
             playing.incrementAndGet()
             try {
                 track.play()
                 delay(pcm.size * 1_000L / rateHz + DRAIN_MILLIS)
+                track.playbackHeadPosition > 0 && !inaudible(voiceLink)
             } finally {
                 playing.decrementAndGet()
             }
@@ -152,6 +162,7 @@ class CuePlayer(
     companion object {
         const val UNREACHABLE = "I can't reach your computer."
         const val SAVING = "To save money, I'll only answer to my name for the rest of today."
+        const val UNDONE = "Cancelled."
         const val SPENT = "I've reached today's spending limit."
         private const val TAG = "CuePlayer"
         private const val SAMPLE_RATE_HZ = 16_000

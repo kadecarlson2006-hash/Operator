@@ -179,4 +179,13 @@ class ConversationTrackerTest {
             asked().let { t -> ends(t); t.onOperatorFinished(30_000); assertEquals(Turn.Ambient, t.onHeard("Lovely day.", 31_000, 31_500)) }
         }
     }
+
+    @Test
+    fun `thanks does not take back what was asked`() = listOf("Never mind." to true, "cancel that" to true, "Thank you." to false, "stop" to false).forEach { (said, back) ->
+        val t = ConversationTracker()
+        t.onHeard("Operator, set a timer for ten minutes", 0, 1_000)
+        t.onOperatorFinished(2_000)
+        assertEquals(Turn.Dismissed, t.onHeard(said, 3_000, 3_500))
+        assertEquals(back, t.tookBack, said)
+    }
 }

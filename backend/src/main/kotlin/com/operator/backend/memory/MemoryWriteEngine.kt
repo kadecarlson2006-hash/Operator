@@ -36,7 +36,12 @@ class MemoryWriteEngine(
 ) {
 
     /** Returns the fact to store, or null when this is an ordinary question. */
-    fun detect(input: String): ExplicitMemoryCommand? {
+    fun detect(input: String): ExplicitMemoryCommand? = read(input)?.takeIf { isWhole(it.content) }
+
+    /** "Remember it", "note that down": a command with nothing in it worth keeping. */
+    fun saysTooLittle(input: String): Boolean = read(input)?.let { !isWhole(it.content) } ?: false
+
+    private fun read(input: String): ExplicitMemoryCommand? {
         // "Remember: buy milk" looks like a speaker's label, and lost the very word that matters.
         val said = input.trim().takeIf { i -> TRIGGERS.any { i.startsWith(it, ignoreCase = true) } } ?: WakeWord.stripAddress(input)
         val politely = POLITELY.find(said)
@@ -44,17 +49,24 @@ class MemoryWriteEngine(
         // "can you remember that guy's name?" is not.
         val trimmed = said.substring(politely?.range?.last?.plus(1) ?: 0)
             .let { if (politely != null && it.split(' ').size >= FEWEST_WORDS_IN_A_FACT) it.trimEnd('?', ' ') else it }
-        val lower = trimmed.lowercase()
+        val lower = trimmed.lowercase().replace('’', '\'')
         val phrase = TRIGGERS.firstOrNull { lower.startsWith(it) } ?: return null
         val rest = trimmed.substring(phrase.length)
         // "Remembering names is hard" opens with the letters of the command, not the word.
         if (rest.firstOrNull()?.isLetterOrDigit() == true) return null
         // "Remember when we went to Paris?" is reminiscing, and "remember what I said?" is a question.
         if (trimmed.endsWith("?") || (phrase == "remember" && QUESTION_AFTER_REMEMBER.containsMatchIn(rest))) return null
-        if (REMINISCING.containsMatchIn(rest)) return null
+        if (REMINISCING.containsMatchIn(rest) && !IS.containsMatchIn(rest)) return null
+        // Something to do is a reminder, which the phone keeps. Stored here it would never be said.
+        if (TO_DO.containsMatchIn(rest) && (phrase == "remember" || phrase.endsWith("forget"))) return null
         val content = normalise(rest)
         if (content.isBlank()) return null
         return ExplicitMemoryCommand(content, phrase)
+    }
+
+    private fun isWhole(content: String): Boolean {
+        val words = content.lowercase().split(' ')
+        return !NOTHING_SAID.containsMatchIn(content) && (words.size > 2 || words.size == 2 && words[0] !in setOf("the", "a", "my", "our", "that", "this"))
     }
 
     suspend fun write(
@@ -99,10 +111,6 @@ class MemoryWriteEngine(
         return MemoryWriteResult(stored, updatedExisting, embedded, confirmation(updatedExisting, stored.id))
     }
 
-    /** Puts [content] in the place of what [old] said, embedding and all. */
-    suspend fun replace(old: Memory, content: String, userId: UUID = DEFAULT_USER_ID): Memory =
-        store.update(userId, UUID.fromString(old.id), MemoryUpdate(content = content, confidence = EXPLICIT_CONFIDENCE, importance = EXPLICIT_IMPORTANCE)).also { embed(userId, it) }
-
     private suspend fun embed(userId: UUID, memory: Memory): Boolean {
         if (!embeddings.available) return false
         val model = embeddings.modelId ?: return false
@@ -142,7 +150,7 @@ class MemoryWriteEngine(
 
     private fun normalise(raw: String): String =
         raw.trim()
-            .removePrefix(":").trim()
+            .trimStart(':', ',', '-', ' ')
             .replace(Regex("\\s+"), " ")
             .trimEnd('.', ',', ';')
             .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
@@ -151,11 +159,14 @@ class MemoryWriteEngine(
         val log = LoggerFactory.getLogger(MemoryWriteEngine::class.java)
         const val EXPLICIT_IMPORTANCE = 0.8f
         val QUESTION_AFTER_REMEMBER = Regex("""^\s+(when|what|who|where|why|how|if|whether)\b""", RegexOption.IGNORE_CASE)
-        val POLITELY = Regex("""^(please|(can|could|would|will) you( please)?|i (want|need) you to|i'd like you to),?\s+""", RegexOption.IGNORE_CASE)
+        val POLITELY = Regex("""^(?:(?:please|okay|ok|hey|and|so|now|also|(?:can|could|would|will) you(?: please)?|i (?:want|need) you to|i'd like you to),?\s+)+""", RegexOption.IGNORE_CASE)
         const val FEWEST_WORDS_IN_A_FACT = 5
 
         /** "Remember that time we went to Paris": a story starting, not a fact to keep. */
-        val REMINISCING = Regex("""^\s+(time|day|night|trip|summer|winter|guy|place)\s+(we|i|you|he|she|they|when|in|at)\b""", RegexOption.IGNORE_CASE)
+        val REMINISCING = Regex("""^\s+(the |that )?(time|day|night|trip|summer|winter|guy|girl|man|woman|lady|place|song|movie|one)\s+(we|i|you|he|she|they|when|in|at|from|with|who|that)\b""", RegexOption.IGNORE_CASE)
+        val IS = Regex("""\b(is|are|was|has|needs|likes)\b""", RegexOption.IGNORE_CASE)
+        val TO_DO = Regex("""^,?\s+to\s""", RegexOption.IGNORE_CASE)
+        val NOTHING_SAID = Regex("""^(for (me|us|later|next time)|down|it|this|that|me|everything|all of (it|that))( please| for me| down| later)*$""", RegexOption.IGNORE_CASE)
         const val EXPLICIT_CONFIDENCE = 0.95f
 
         /** Longest first, so "remember that" wins over "remember". */

@@ -80,7 +80,13 @@ class DecisionController(
     private val onAsked: () -> Unit = {},
     private val cues: Cues = SilentCues,
     /** Does what the phone can do by itself. Null means it is not one of those. */
-    private val onPhone: (question: String, continues: Boolean) -> String? = { _, _ -> null },
+    private val onPhone: (question: String, continues: Boolean, named: Boolean) -> String? = { _, _, _ -> null },
+    /** Says it in the phone's own voice, with no computer and nothing to pay. False when it could not. */
+    private val sayOnPhone: suspend (String) -> Boolean = { false },
+    /** Whether doing this changes something, so that the whole of it should be heard first. */
+    private val changes: (String) -> Boolean = { false },
+    /** Waits, though not for long, for whoever is talking to finish. */
+    private val awaitQuiet: suspend () -> Unit = {},
     /** Answers a question about what is in view. Null from it means the question is not one. */
     private val look: suspend (question: String, mode: OperatorMode, muted: Boolean, continues: Boolean) -> DecideResponse? = { _, _, _, _ -> null },
     /** The question is no longer wanted, so neither is a picture being taken for it. */
@@ -164,7 +170,9 @@ class DecisionController(
         lateinit var started: Job
         started = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                val decision = asked?.let { onPhone(it.question, it.continues)?.let(::done) ?: notMeant(it) } ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window) } ?: backend.decide(
+                // What is being said now may be the rest of it, and then this is cancelled and asked again whole.
+                if (question != null && changes(question)) awaitQuiet()
+                val decision = asked?.let { onPhone(it.question, it.continues, it.named)?.let(::done) ?: notMeant(it) } ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window) } ?: backend.decide(
                     trigger = trigger,
                     transcript = window.map { "${it.speaker.label}: ${it.text}" },
                     mode = mode.name,
@@ -180,7 +188,10 @@ class DecisionController(
                     named = asked?.named ?: true,
                 )
                 if (question != null) awaitSpeechFree()
-                apply(if (question != null) decision.orAdmission() else decision, trigger, question)
+                // Nobody is talked over.
+                if (decision.shouldSpeak || question != null) awaitQuiet()
+                val saidHere = decision.reasonCode == ON_PHONE && sayOnPhone(decision.response.orEmpty())
+                apply(if (question != null) decision.orAdmission() else decision, trigger, question, saidHere)
             } catch (e: CancellationException) {
                 // Only if nothing has taken over: the decision that replaced this one is in flight.
                 if (job === started) _state.update { it.copy(inFlight = false) }
@@ -267,18 +278,18 @@ class DecisionController(
         }
     }
 
-    private fun apply(decision: DecideResponse, trigger: String, question: String?) {
+    private fun apply(decision: DecideResponse, trigger: String, question: String?, saidHere: Boolean) {
         // Forgotten there, and so here: the thing itself was just being talked about.
         if (decision.reasonCode == "MEMORY_FORGOTTEN") transcript.clear()
         val text = decision.response?.takeIf { decision.shouldSpeak && it.isNotBlank() }
         // Speech can still be refused downstream — muted, already speaking, no TTS configured — so
         // a decision to speak is not the same as having spoken.
-        val actuallySpoke = text != null && speak(listOfNotNull(text, decision.notice).joinToString(" "))
+        val actuallySpoke = text != null && (saidHere || speak(listOfNotNull(text, decision.notice).joinToString(" ")))
         // What the camera saw is said once. Kept here it would go out again with every later question.
         val looked = decision.reasonCode == Looker.LOOKED
         if (actuallySpoke) scope.launch {
             // Nothing that was not heard is remembered as said.
-            if (!audible()) return@launch _state.update { if (it.spoken == text) it.copy(spoken = null, error = "The voice failed.") else it }
+            if (!saidHere && !audible()) return@launch _state.update { if (it.spoken == text) it.copy(spoken = null, error = "The voice failed.") else it }
             val kept = if (looked) Looker.PLACEHOLDER else text!!
             if (decision.expectsReply) { wantsAnswer = decision.reasonCode; onAsked() }
             transcript.add(kept, Speaker.OPERATOR)

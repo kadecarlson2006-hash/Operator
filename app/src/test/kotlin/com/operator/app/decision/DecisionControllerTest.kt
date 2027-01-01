@@ -452,7 +452,7 @@ class DecisionControllerTest {
         }
         val transcript = RollingTranscript(clock = { now })
         val c = DecisionController(backend, transcript, this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },
-            onPhone = { q, _ -> "It's noon.".takeIf { q == "what time is it" } })
+            onPhone = { q, _, _ -> "It's noon.".takeIf { q == "what time is it" } })
         suspend fun ask(q: String): List<String> { c.ask(q); advanceUntilIdle(); return sent.last() }
         ask("is it on")
         now += 300_000
@@ -500,7 +500,7 @@ class DecisionControllerTest {
             }
         }
         val c = DecisionController(backend, RollingTranscript(), this, speak = { said += it; true }, onAsked = { asked++ }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },
-            onPhone = { q, _ -> "When should I remind you?".takeIf { q.startsWith("remind") } })
+            onPhone = { q, _, _ -> "When should I remind you?".takeIf { q.startsWith("remind") } })
         fun turn(text: String) = com.operator.core.conversation.Turn.Question(text, unnamed = true, reply = true)
         c.ask("will it rain"); advanceUntilIdle()
         c.ask(turn("Salina")); advanceUntilIdle()
@@ -510,5 +510,32 @@ class DecisionControllerTest {
         c.ask(turn("Lovely day.")); advanceUntilIdle()
         assertEquals(2, replies.size)
         assertEquals(3, said.size)
+    }
+
+    @Test
+    fun `what the phone did is said by the phone, and the name travels with the question`() = runTest {
+        val names = mutableListOf<Boolean>()
+        val paid = mutableListOf<String>(); val own = mutableListOf<String>()
+        var works = true
+        val c = DecisionController(answering(), RollingTranscript(), this, speak = { paid += it; true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },
+            onPhone = { _, _, named -> names += named; "It's noon." }, sayOnPhone = { if (works) own += it; works }, audible = { false })
+        c.ask(com.operator.core.conversation.Turn.Question("what time is it", unnamed = true)); advanceUntilIdle()
+        c.ask(com.operator.core.conversation.Turn.Question("what time is it")); advanceUntilIdle()
+        assertEquals(listOf(false, true), names)
+        assertEquals(2 to 0, own.size to paid.size)
+        assertEquals("It's noon.", c.state.value.spoken)
+        works = false
+        c.ask("what time is it"); advanceUntilIdle()
+        assertEquals(1, paid.size)
+    }
+
+    @Test
+    fun `half of a request that changes something is not acted on while the rest is being said`() = runTest {
+        val done = mutableListOf<String>()
+        val c = DecisionController(answering(), RollingTranscript(), this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },
+            onPhone = { q, _, _ -> done += q; "Done." }, changes = { q -> q.startsWith("remind") }, awaitQuiet = { delay(1_000) })
+        c.ask("remind me in ten minutes"); advanceTimeBy(500)
+        c.ask("remind me in ten minutes to call Dana", replaces = true); advanceUntilIdle()
+        assertEquals(listOf("remind me in ten minutes to call Dana"), done)
     }
 }

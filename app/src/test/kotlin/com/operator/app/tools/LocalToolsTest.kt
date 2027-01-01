@@ -21,9 +21,11 @@ class LocalToolsTest {
     private var saved: String? = null
     private var wakeAt: Long? = null
     private var allowed = true
+    private val released = mutableListOf<String>()
+    private fun Reminders.clear() = all().forEach(::remove)
 
     private fun TestScope.reminders() = Reminders(
-        this, clock = { start + currentTime }, load = { saved }, save = { saved = it }, wake = { wakeAt = it }, announce = { if (allowed) said += it; allowed },
+        this, clock = { start + currentTime }, load = { saved }, save = { saved = it }, wake = { wakeAt = it }, release = { released += it }, announce = { if (allowed) said += it.line; allowed },
     )
 
     private fun TestScope.tools(r: Reminders = reminders()) = LocalTools(r, clock = { start + currentTime }, zone = { ZoneId.of("America/Chicago") })
@@ -39,7 +41,8 @@ class LocalToolsTest {
         advanceTimeBy(360_001)
         assertEquals(listOf("Your timer for 10 minutes is done."), said)
         assertNull(saved)
-        assertEquals("Nothing is set.", t.answer("cancel the timer"))
+        assertEquals("No timer is set.", t.answer("cancel the timer"))
+        assertEquals(listOf("Your timer for 10 minutes is done."), released)
     }
 
     @Test
@@ -53,7 +56,7 @@ class LocalToolsTest {
         t.answer("remind me to eat")
         assertNull("a new question is not a time", t.answer("what's the weather"))
         assertNull("and ends the wait for one", t.answer("ten minutes"))
-        r.cancelAll()
+        r.clear()
     }
 
     @Test
@@ -65,7 +68,7 @@ class LocalToolsTest {
         t.answer("set a timer for ten minutes")
         assertEquals("I've left that set as it was.", t.answer("set a timer for ten minutes and then some", continues = true))
         assertEquals(2, r.all().size)
-        r.cancelAll()
+        r.clear()
     }
 
     @Test
@@ -87,5 +90,81 @@ class LocalToolsTest {
         assertEquals("It's 2:10 PM.", tools().answer("what time is it"))
         assertEquals("It's Thursday, September 24.", tools().answer("what day is it"))
         assertEquals("I already only speak when I'm asked.", tools().answer("be quiet for an hour"))
+    }
+
+    @Test
+    fun `without the name only the clock answers`() = runTest {
+        val r = reminders(); val t = tools(r)
+        t.answer("set a timer for ten minutes")
+        listOf("set a timer for an hour", "remind me in ten minutes to punch Dave", "cancel all my timers", "what reminders do I have", "be quiet for an hour").forEach {
+            assertEquals(it, LocalTools.NAME_FIRST, t.answer(it, named = false))
+        }
+        assertEquals("It's 2:10 PM.", t.answer("what time is it", named = false))
+        assertEquals("10 minutes left.", t.answer("how long is left on the timer", named = false))
+        assertEquals(1, r.all().size)
+        t.answer("remind me at 5:30")
+        assertNull(t.answer("pass the salt please", named = false))
+        t.answer("remind me to eat")
+        assertEquals("I'll remind you in 10 minutes: eat.", t.answer("ten minutes", named = false))
+        r.clear()
+    }
+
+    @Test
+    fun `cancelling takes only what was meant, and keeps it cancelled`() = runTest {
+        val r = reminders(); val t = tools(r)
+        t.answer("set a timer for ten minutes"); t.answer("remind me in 20 minutes to call Dana"); t.answer("remind me in 30 minutes to feed the dog")
+        assertEquals("Cancelled: the timer with 10 minutes left.", t.answer("cancel the timer"))
+        assertTrue("timer" !in saved!!)
+        assertEquals("You have 2: call Dana, in 20 minutes; feed the dog, in 30 minutes. Tell me which one to cancel, or say cancel all reminders.", t.answer("cancel the reminder"))
+        assertEquals(2, r.all().size)
+        assertEquals("Cancelled: call Dana, in 20 minutes.", t.answer("cancel the reminder to call Dana"))
+        assertEquals("One: feed the dog, in 30 minutes.", t.answer("what reminders do I have"))
+        t.answer("set a timer for 5 minutes"); t.answer("set a timer for 9 minutes")
+        assertEquals("Cancelled: the timer with 5 minutes left.", t.answer("cancel the five minute timer"))
+        assertEquals("Cancelled all 2.", t.answer("cancel everything"))
+        assertNull(saved)
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), said)
+    }
+
+    @Test
+    fun `never mind takes it back, for a moment`() = runTest {
+        val r = reminders(); val t = tools(r)
+        t.answer("set a timer for ten minutes")
+        assertTrue(t.undo())
+        assertEquals(0, r.all().size)
+        t.answer("set a timer for ten minutes"); advanceTimeBy(16_000)
+        assertTrue(!t.undo())
+        assertEquals(1, r.all().size)
+        r.clear()
+    }
+
+    @Test
+    fun `the day is kept when the time comes later, and any words will do for what it is about`() = runTest {
+        val r = reminders(); val t = tools(r)
+        assertEquals("When should I remind you?", t.answer("remind me tomorrow to call Sam"))
+        assertEquals("I'll remind you tomorrow at 9:00 AM: call Sam.", t.answer("at 9"))
+        t.answer("remind me at 5:30")
+        assertEquals("I'll remind you at 5:30 PM: Call your mom.", t.answer("Call my mom."))
+        assertEquals("For how long?", t.answer("set a timer"))
+        assertEquals("5 minutes, starting now.", t.answer("5"))
+        assertEquals("Alarm set for tomorrow at 6:00 AM.", t.answer("wake me up tomorrow at 6"))
+        r.clear()
+    }
+
+    @Test
+    fun `one that reached nobody is kept, and two in the same words are both said`() = runTest {
+        var works = false
+        val told = mutableListOf<Long>()
+        val r = Reminders(this, clock = { start + currentTime }, load = { null }, save = { saved = it }, release = { released += it }, announce = { if (!works) error("no sound"); told += it.atMillis; true })
+        r.add(Reminder(start + 1_000, "Reminder: eat.")); r.add(Reminder(start + 2_000, "Reminder: eat."))
+        advanceTimeBy(5_000)
+        assertEquals(2, r.all().size)
+        assertEquals(emptyList<String>(), released)
+        works = true
+        r.check(); runCurrent()
+        assertEquals(listOf(start + 1_000, start + 2_000), told)
+        assertEquals(listOf("Reminder: eat."), released)
+        assertNull(saved)
     }
 }
