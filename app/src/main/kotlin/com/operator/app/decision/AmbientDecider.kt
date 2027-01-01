@@ -103,6 +103,7 @@ class AmbientDecider(
     private fun onLine(line: TranscriptEntry) {
         // Whatever was being waited out has been added to, or answered.
         stopSettling()
+        if (line.speaker == Speaker.OPERATOR) conversation.onOperatorSaid(line.text)
         // Nothing to react to if the last thing said was Operator's own.
         if (line.speaker == Speaker.OPERATOR || !audioAllowed()) return
 

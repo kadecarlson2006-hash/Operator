@@ -304,5 +304,7 @@ fun Application.operatorModule(deps: BackendDependencies, access: AccessPolicy =
 
 /** The value is not logged: it is where somebody lives. */
 private fun homeTown(setting: String?): Town? = setting?.let { value ->
-    Places.town(value).also { if (it == null) LoggerFactory.getLogger(BackendDependencies::class.java).warn("OPERATOR_HOME_LOCATION is not a US town Operator knows; write it like: Salina, Kansas") }
+    runCatching { Places.town(value) }.getOrNull().also {
+        if (it == null) LoggerFactory.getLogger(BackendDependencies::class.java).warn("OPERATOR_HOME_LOCATION was not understood. Write a US town and its state, like: Salina, Kansas. If yours is very small, use the nearest larger one.")
+    }
 }

@@ -25,6 +25,9 @@ class WeatherTest {
             "what's the temperature", "is it cold outside", "is it sunny out", "what's it like outside", "will it be hot tomorrow",
             "should I bring a coat", "when will the rain stop", "is there a tornado warning", "what's the humidity",
             "is it going to rain on my daughter's game tonight",
+            "what's the weather this weekend", "how's the weather this morning", "give me the weather report", "is it going to rain in my area", "will the sun come out tomorrow",
+            "weather in Sun Valley", "what's the weather in Jupiter, Florida", "what's the high for tomorrow", "are we getting snow", "what's the wind like", "what's the temp",
+            "what's tomorrow looking like", "is it going to be a nice day",
         ).forEach { assertTrue(WeatherQuestion.judge(it), it) }
         listOf(
             "who sang Purple Rain", "how hot is the sun", "what was the weather yesterday", "what temperature does water boil",
@@ -122,8 +125,23 @@ class WeatherTest {
 
     @Test
     fun `a warning in force is said first, and a town in another state is named with it`(): Unit = runBlocking {
-        val text = service(alerts = """{"features":[{"properties":{"event":"Tornado Warning","ends":"2026-09-24T13:15:00-05:00","expires":"2026-09-24T13:00:00-05:00"}}]}""").text()
-        assertTrue("Tornado Warning until 1:15 PM." in text && "Say the state" !in text, text)
-        assertTrue("Say the state" in service().text(assertNotNull(Places.town("Denver, CO"))))
+        val text = service(alerts = """{"features":[{"properties":{"event":"Tornado Warning","severity":"Extreme","ends":"2026-09-24T13:15:00-05:00","expires":"2026-09-24T13:00:00-05:00"}}]}""").text()
+        assertTrue("Tornado Warning until 1:15 PM." in text && "Say the town" !in text, text)
+        assertTrue("Say the town and the state, Denver, Colorado" in service().text(assertNotNull(Places.town("Denver, CO"))))
+    }
+
+    @Test
+    fun `the worst comes first, once, and a test or a cancelled warning not at all`(): Unit = runBlocking {
+        fun alert(event: String, severity: String, more: String = "") = """{"properties":{"event":"$event","severity":"$severity"$more}}"""
+        val text = service(
+            alerts = listOf(
+                alert("Air Quality Alert", "Unknown"), alert("Heat Advisory", "Moderate"), alert("Flood Watch", "Severe"), alert("Wind Advisory", "Minor"),
+                alert("Frost Advisory", "Minor"), alert("Tornado Warning", "Extreme"), alert("Tornado Warning", "Extreme"),
+                alert("Blizzard Warning", "Severe", ""","messageType":"Cancel""""), alert("Tsunami Warning", "Extreme", ""","status":"Test""""),
+            ).joinToString(",", """{"features":[""", "]}"),
+        ).text()
+        assertTrue("to be said first: Tornado Warning.\n" in text, text)
+        assertTrue("only if it bears on what was asked: Flood Watch; Heat Advisory; Wind Advisory; Frost Advisory; and 1 more." in text, text)
+        assertFalse("Blizzard" in text || "Tsunami" in text, text)
     }
 }

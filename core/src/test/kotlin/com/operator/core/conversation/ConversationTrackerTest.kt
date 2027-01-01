@@ -162,4 +162,12 @@ class ConversationTrackerTest {
         t.onHeard("Operator, what is that?", 0, 1_000)
         assertEquals(Turn.Ambient, t.onHeard("Lovely day.", 2_000, 2_500))
     }
+
+    @Test
+    fun `a question from Operator can be answered in a word`() {
+        fun after(said: String) = ConversationTracker().apply { onOperatorSaid(said); onOperatorFinished(0) }
+        assertEquals(Turn.Question("Salina.", unnamed = true), after("Which town do you mean?").onHeard("Salina.", 1_000, 1_500))
+        assertEquals(Turn.Ambient, after("It's raining.").onHeard("Salina.", 1_000, 1_500))
+        assertEquals(Turn.Ambient, after("Which town do you mean?").onHeard("I was telling your brother about it yesterday", 1_000, 2_500))
+    }
 }

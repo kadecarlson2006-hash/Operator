@@ -66,8 +66,9 @@ class WeatherService(
     private val spots = ConcurrentHashMap<Town, Spot>()
     private val kept = ConcurrentHashMap<Town, Kept>()
 
-    suspend fun forecast(town: Town): WeatherReport? = try {
-        withTimeoutOrNull(timeoutMillis) { report(town) }
+    /** [warningsAsked] waits longer for the warnings, when they are the question. */
+    suspend fun forecast(town: Town, warningsAsked: Boolean = false): WeatherReport? = try {
+        report(town, if (warningsAsked) timeoutMillis else graceMillis)
             ?: null.also { log.info("No official forecast available, searching instead") }
     } catch (e: CancellationException) {
         throw e
@@ -76,27 +77,30 @@ class WeatherService(
         null
     }
 
-    private suspend fun report(town: Town): WeatherReport? = coroutineScope {
+    private suspend fun report(town: Town, patienceMillis: Long): WeatherReport? = coroutineScope {
         // Asked for every time: a tornado warning does not wait ten minutes.
         val alerts = async { orNull { alerts(town) } }
-        val recent = kept[town]?.takeIf { clock() - it.atMillis in 0 until KEEP_MILLIS } ?: fetch(town)
-        val warnings = withTimeoutOrNull(graceMillis) { alerts.await() }
-        alerts.cancel()
-        if (recent == null) return@coroutineScope null
-        val now = Instant.ofEpochMilli(clock()).atZone(recent.spot.zone)
-        val days = recent.days.filter { it.ends(now.zone).isAfter(now) }
-        if (days.isEmpty()) return@coroutineScope null
-        WeatherReport(town.label, describe(town, now, days, recent.hours.filter { it.ends(now.zone).isAfter(now) }, warnings))
+        try {
+            val recent = kept[town]?.takeIf { clock() - it.atMillis in 0 until KEEP_MILLIS } ?: fetch(town) ?: return@coroutineScope null
+            val warnings = withTimeoutOrNull(patienceMillis) { alerts.await() }
+            val now = Instant.ofEpochMilli(clock()).atZone(recent.spot.zone)
+            val days = recent.days.filter { it.ends(now.zone).isAfter(now) }
+            if (days.isEmpty()) return@coroutineScope null
+            WeatherReport(town.label, describe(town, now, days, recent.hours.filter { it.ends(now.zone).isAfter(now) }, warnings))
+        } finally {
+            alerts.cancel()
+        }
     }
 
     private suspend fun fetch(town: Town): Kept? = coroutineScope {
-        val spot = spots[town] ?: find(town)?.also { makeRoom(spots); spots[town] = it } ?: return@coroutineScope null
-        // Worth having, not worth failing for, or waiting long for.
-        val hourly = async { orNull { periods("$forecastUrl/gridpoints/${spot.grid}/forecast/hourly") } }
-        val days = periods("$forecastUrl/gridpoints/${spot.grid}/forecast")
-        val hours = withTimeoutOrNull(graceMillis) { hourly.await() }
-        hourly.cancel()
-        Kept(spot, days, hours.orEmpty(), clock()).takeIf { days.isNotEmpty() }?.also { makeRoom(kept); kept[town] = it }
+        // The time limit is for the forecast itself. Once that is here, nothing else can lose it.
+        val (spot, days) = withTimeoutOrNull(timeoutMillis) {
+            val spot = spots[town] ?: find(town)?.also { makeRoom(spots); spots[town] = it } ?: return@withTimeoutOrNull null
+            spot to periods("$forecastUrl/gridpoints/${spot.grid}/forecast")
+        } ?: return@coroutineScope null
+        if (days.isEmpty()) return@coroutineScope null
+        val hours = withTimeoutOrNull(graceMillis) { orNull { periods("$forecastUrl/gridpoints/${spot.grid}/forecast/hourly") } }
+        Kept(spot, days, hours.orEmpty(), clock()).also { makeRoom(kept); kept[town] = it }
     }
 
     private fun makeRoom(cache: MutableMap<Town, *>) { if (cache.size >= MAX_KEPT) cache.clear() }
@@ -118,20 +122,23 @@ class WeatherService(
     /** Null when they could not be had, which is not the same as none. */
     private suspend fun alerts(town: Town): List<Alert>? =
         get("$forecastUrl/alerts/active", "point" to at(town))?.let { json.decodeFromString<Alerts>(it) }?.features?.map { it.properties }
+            ?.filter { (it.status == null || it.status == "Actual") && it.messageType != "Cancel" }
+            ?.sortedWith(compareBy({ SEVERITY.indexOf(it.severity).let { i -> if (i < 0) SEVERITY.size else i } }, { !it.isWarning }))
+            ?.distinctBy { it.event }
 
     private fun describe(town: Town, now: ZonedDateTime, days: List<Period>, hours: List<Period>, alerts: List<Alert>?): String = buildString {
         appendLine("National Weather Service forecast for ${town.label}. It is ${now.format(CLOCK)} there; late in the evening, today's weather is tonight's.")
-        if (home != null && town.state != home.state) appendLine("Say the state as well as the town: others share its name, and this may not be the one meant.")
-        appendLine(
-            when {
-                alerts == null -> "Warnings could not be checked just now. If asked about them, say so."
-                alerts.isEmpty() -> "No weather warnings or watches are in force there."
-                else -> "In force there now, and worth saying first: " + alerts.take(MAX_ALERTS).joinToString("; ") { a ->
-                    val until = (a.ends ?: a.expires)?.let { OffsetDateTime.parse(it).atZoneSameInstant(now.zone) }
-                    a.event + until?.let { " until ${day(it, now)}${it.format(CLOCK_TIME)}" }.orEmpty()
-                } + "."
-            },
-        )
+        if (town != home) appendLine("Say the town and the state, ${town.label}: others share its name, and this may not be the one meant.")
+        fun List<Alert>.listed() = take(MAX_ALERTS).joinToString("; ") { a ->
+            val until = (a.ends ?: a.expires)?.let { OffsetDateTime.parse(it).atZoneSameInstant(now.zone) }
+            a.event + until?.let { " until ${day(it, now)}${it.format(CLOCK_TIME)}" }.orEmpty()
+        } + if (size > MAX_ALERTS) "; and ${size - MAX_ALERTS} more." else "."
+        if (alerts == null) appendLine("Warnings could not be checked just now. If asked about them, say so.")
+        if (alerts?.isEmpty() == true) appendLine("No weather warnings or watches are in force there.")
+        val (urgent, other) = alerts.orEmpty().partition { it.isWarning && it.severity in URGENT }
+        if (urgent.isNotEmpty()) appendLine("In force there now, and to be said first: " + urgent.listed())
+        // A watch can last for days. Said with every answer it would stop being heard.
+        if (other.isNotEmpty()) appendLine("Also in force, to mention only if it bears on what was asked: " + other.listed())
         hours.firstOrNull()?.let { h -> appendLine("This hour: ${h.brief()}" + h.humidity()?.let { ", humidity $it percent" }.orEmpty()) }
         days.take(MAX_PERIODS).forEachIndexed { i, p ->
             val label = label(p, now, first = i == 0)
@@ -183,7 +190,16 @@ class WeatherService(
 
     @Serializable private data class Alerts(val features: List<Feature<Alert>> = emptyList())
 
-    @Serializable private data class Alert(val event: String = "A weather alert", val ends: String? = null, val expires: String? = null)
+    @Serializable private data class Alert(
+        val event: String = "A weather alert",
+        val ends: String? = null,
+        val expires: String? = null,
+        val severity: String? = null,
+        val status: String? = null,
+        val messageType: String? = null,
+    ) {
+        val isWarning: Boolean get() = event.endsWith("Warning")
+    }
 
     @Serializable private data class Feature<T>(val properties: T)
 
@@ -228,6 +244,8 @@ class WeatherService(
 
     companion object {
         private val log = LoggerFactory.getLogger(WeatherService::class.java)
+        private val SEVERITY = listOf("Extreme", "Severe", "Moderate", "Minor")
+        private val URGENT = setOf("Extreme", "Severe")
         private const val KEEP_MILLIS = 10 * 60_000L
         private const val MAX_KEPT = 50
         private const val MAX_PERIODS = 14

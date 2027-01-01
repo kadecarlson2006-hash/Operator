@@ -181,7 +181,19 @@ class ModelDecisionEngine(
         // because the line before it was.
         val continued = asked?.takeIf { invited && FollowUp.leansOnContext(it) }?.let { earlierLines(request, it) }
         val rewriteStartedAt = clock()
-        val report = if (invited && asked != null && !search) officialForecast(asked, continued) else null
+        val report = if (invited && asked != null && !search) {
+            try {
+                officialForecast(request, asked, continued)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Such as a damaged list of towns. The web still knows the weather.
+                log.warn("No official forecast: {}", e::class.simpleName)
+                null
+            }
+        } else {
+            null
+        }
         // A question about the user's own life looks in memory first; if that is no help the model
         // can still ask for a search, except where the web could not possibly know.
         val searched = search || report == null && maySearch(request) && (
@@ -193,7 +205,7 @@ class ModelDecisionEngine(
         // Only when it can
         // help: a plain question is already a good query, and the rewrite is a whole round trip
         // spent before the search can start (see QueryNeedsRewrite).
-        val searchQuery = if (searched && config.searchQueryRewrite) {
+        val searchQuery = if (searched && config.searchQueryRewrite && (!search || config.answerDeadlineMillis - (clock() - startedAt) > REWRITE_NEEDS_MILLIS)) {
             asked
                 ?.takeIf { continued != null || QueryNeedsRewrite.judge(it) }
                 ?.let { rewriteForSearch(request, it, modelId, fallbacks, continued) }
@@ -261,7 +273,7 @@ class ModelDecisionEngine(
 
         val modelStartedAt = clock()
         // Offered with a forecast in hand too: what looked like weather may have been a team called the Storm.
-        val mayAsk = !searched && report?.place != "" && maySearch(request)
+        val mayAsk = !searched && maySearch(request)
         fun ask(model: String) = AIRequest(
             modelId = model,
             systemPrompt = systemPrompt,
@@ -276,13 +288,15 @@ class ModelDecisionEngine(
         // One budget for the whole answer. Rewrite, first model and fallback each had their own
         // minute, so the backend could work for two after the phone had given up on it.
         val whole = config.answerDeadlineMillis - (clock() - startedAt)
-        // A first look that may end in a search leaves time for one.
-        val left = (if (mayAsk) maxOf(whole - SEARCH_RESERVE_MILLIS, whole / 2) else whole).coerceAtLeast(MIN_ATTEMPT_MILLIS)
+        val left = whole.coerceAtLeast(MIN_ATTEMPT_MILLIS)
+        // A first look that may end in a search brings the fallback in sooner, to leave time for one.
+        // It is not cut off: an answer that arrives late is still an answer.
+        val prompt = if (mayAsk) maxOf(left - SEARCH_RESERVE_MILLIS, left / 2) else left
         val answer = try {
             withTimeoutOrNull(left) {
                 answerFrom(
                     fallback = fallbacks.firstOrNull(),
-                    patienceMillis = (left - FALLBACK_RESERVE_MILLIS).coerceAtLeast(left / 2),
+                    patienceMillis = (prompt - FALLBACK_RESERVE_MILLIS).coerceAtLeast(prompt / 2),
                     first = { provider.generateWith(OpenRouterCall(fallbacks, plugin, json = true), ask(modelId)) },
                     second = { provider.generateWith(OpenRouterCall(webSearch = plugin, json = true), ask(it)) },
                 )
@@ -427,27 +441,33 @@ class ModelDecisionEngine(
      * The forecast, when that is what was asked. A follow-up belongs to the latest thing that was
      * about something current: "what about tomorrow" after a score is not about the weather.
      */
-    private suspend fun officialForecast(asked: String, continued: String?): WeatherReport? {
+    private suspend fun officialForecast(request: DecisionRequest, asked: String, continued: String?): WeatherReport? {
         val service = weather ?: return null
         // Only what Operator was asked: a voice across the room talking about Phoenix has not moved the user there.
         val earlier = continued?.let(::askedBefore).orEmpty()
         val direct = WeatherQuestion.judge(asked)
-        if (!direct) {
+        // "Which town?" "Salina."
+        val reply = !direct && answersWhichTown(request, asked)
+        if (!direct && !reply) {
             if (NeedsCurrentInformation.judge(asked) && !TIME_ONLY.containsMatchIn(asked)) return null
             val topic = earlier.lastOrNull { WeatherQuestion.judge(it) || NeedsCurrentInformation.judge(it) } ?: return null
             if (!WeatherQuestion.judge(topic)) return null
         }
         val named = Places.find(asked, service.home, followUp = !direct)
         // "Why?" and "what about the Chiefs" follow a forecast without being about one.
-        if (!direct && named == Whereabouts.Unsaid && !WeatherQuestion.asksWhen(asked)) return null
+        if (!direct && named == Whereabouts.Unsaid && (reply || !WeatherQuestion.asksWhen(asked))) return null
         val where = named.takeIf { it != Whereabouts.Unsaid }
             ?: earlier.filter { WeatherQuestion.judge(it) }.asReversed().map { Places.find(it, service.home) }.firstOrNull { it != Whereabouts.Unsaid }
-        return when (where) {
-            is Whereabouts.In -> service.forecast(where.town)
-            Whereabouts.Elsewhere -> null
-            else -> service.home?.let { service.forecast(it) }
-                ?: if (service.home == null) WeatherReport("", "No town was named and no home town is set, so there is no forecast. Ask which town they mean.") else null
-        }
+        if (where == Whereabouts.Elsewhere) return null
+        val town = (where as? Whereabouts.In)?.town ?: service.home
+            ?: return WeatherReport("", "No town was named and no home town is set, so there is no forecast. Ask which town they mean.")
+        return service.forecast(town, warningsAsked = WARNINGS.containsMatchIn(asked))
+    }
+
+    /** Operator asked which town a forecast was for, and this is the next thing said. */
+    private fun answersWhichTown(request: DecisionRequest, asked: String): Boolean {
+        val lines = earlierLines(request, asked)?.lines() ?: return false
+        return lines.last().let { it.startsWith(OPERATOR_LINE) && WHICH_TOWN.containsMatchIn(it) } && lines.dropLast(1).lastOrNull()?.let { WeatherQuestion.judge(it) } == true
     }
 
     /** The lines before the question that were put to Operator: by name, or because it answered them. */
@@ -649,6 +669,10 @@ class ModelDecisionEngine(
         /** What the first model leaves for the fallback to join it with. */
         private const val FALLBACK_RESERVE_MILLIS = 5_000L
         const val SPEND_LIMIT = "SPEND_LIMIT"
+        private val WHICH_TOWN = Regex("""\b(which|what) (town|city|place)\b""", RegexOption.IGNORE_CASE)
+        private val WARNINGS = Regex("""\b(warnings?|watch|watches|alerts?|advisor(y|ies)|tornado(es)?|hurricane|severe)\b""", RegexOption.IGNORE_CASE)
+        /** A search asked for late has no time to have its words improved first. */
+        private const val REWRITE_NEEDS_MILLIS = 9_000L
         private const val OPERATOR_LINE = "Operator:"
         private const val SEARCH_RESERVE_MILLIS = 5_000L
         private const val RETRIEVAL_MILLIS = 2_500L

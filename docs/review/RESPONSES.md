@@ -5,7 +5,7 @@
 | 1 "Hey Operator" | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
 | 2 Hearing | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
 | 3 One START button | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
-| 4 Speed, right day at night | READY FOR RE-REVIEW, except what needs live runs | the commit that adds `Places.kt` |
+| 4 Speed, right day at night | READY FOR RE-REVIEW, except what needs live runs | the commit that answers round 7 part 2 |
 | 5 Glasses camera | READY FOR RE-REVIEW, off the hardware | the commit that answers round 7 |
 | 7 Conversation engine | not started | |
 | 8 One-screen app | not started | |
@@ -55,7 +55,18 @@ Both blockers were real. The rules listed what to stop, so they now list what to
 | F-114 | PARTLY here | Missed questions added. OPEN: mock device in every build (F-052), the rest of META_GLASSES.md, the Content-Type header, test reports |
 | F-115 | FIXED here for what it names | OPEN: `LookRouteTest` still runs without the access gate |
 
-Part 2 (F-120 to F-123, weather) is NOT STARTED and is next.
+## Round 7 responses, part 2: the weather
+
+Nothing here has met the real service or a live model.
+
+| Finding | Reply | Notes |
+|---|---|---|
+| F-120, F-101 | FIXED here | Your rule: the state if said, a town within 150 km of home, or else the largest. Names of countries, famous cities abroad and longer names are searched. Here, outside and home mean home. Your sentences are tests, from Salina, Chicago, Columbus, Dallas, Los Angeles and Portland. Town and state are always said when it is not home. The home setting needs its state, in any case. DIFFERENT from you: the resolved town is not logged, only "set" or "not understood", because it is where somebody lives. "Miami OK" without a comma is searched |
+| F-121, F-102 | FIXED here | Your phrasings are tests. "Salina" answers "which town?", on the phone as well: after a question from Operator a reply of five words or fewer counts. So a bystander's short remark right then is taken for the reply. Search stays open when there is no town |
+| F-122 | FIXED here, mostly untested | Warnings sorted by severity, repeats, tests and cancellations removed, "and N more" (tested). Severe warnings are said first, the rest only if relevant. Waits up to 4 s for them when they are the question. The forecast is kept once it arrives. A damaged town list falls back to search. A slow first look is no longer cut off at the reserve; the fallback is brought in sooner instead. NOT tested: the longer wait, the kept forecast, the damaged list and the slow first look |
+| F-123 | PARTLY here | Same-state repeats are ignored when loaded. "Ontario, California" and "Nevada, Missouri" are tests. Credit is in the README. OPEN: tidying the list file, Puerto Rico, pinning its version, and the untested lines you listed |
+| F-100 | Wording added | ADR-058 and `.env.example` say the home town's position is sent |
+| F-104 | OPEN | `Trigger: DIRECT_REQUEST` in the context block |
 
 ## F-046 and R-53 (spending)
 

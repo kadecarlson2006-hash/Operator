@@ -14,11 +14,15 @@ object WeatherQuestion {
 
     private val ABOUT_WEATHER = listOf(
         Regex("""\b(weather|forecast|wind ?chill|heat index|humidity)\b"""),
+        Regex("""\b(what's|what is|what will) the (high|low|highs|lows|wind|winds)\b( (like|speed|be|for|going to be))?( (today|tonight|tomorrow|this|on|right now|outside|like|for)\b|[?.!]*$)"""),
+        Regex("""\b(are|will|do) we (getting|get|going to get|expecting|expect|have|having) (any |some |more |much )?$FALLS\b"""),
+        Regex("""\b(today|tomorrow|tonight|weekend|week) (look|looking|going to look) like\b|\bsun(shine)? (come|coming|be) out\b"""),
+        Regex("""\b(be|is it|it) a (really |very )?(nice|beautiful|hot|cold|warm|rainy|sunny|windy|snowy|lovely|good) (day|night|evening|weekend)( (today|tomorrow|out|outside|this)\b|[?.!]*$)"""),
         Regex("""(^(is|will|any)|\b(is|will) (it|there)|\b(going to|gonna|chance of|supposed to|expecting))\b[^.?!]*\b($FALLS|windy|humid)\b"""),
         Regex("""\b(when|what time) (will|does|is|do) [^.?!]*\b$FALLS\b"""),
         Regex("""\bhow (hot|cold|warm|windy|humid|chilly) (is it|will it|it is|it's|does it|outside)\b"""),
         Regex("""\b(is|will) it (be |get |going to be |gonna be )?(really |very |too |that )?$FEELS( (out|outside|in|there|today|tonight|tomorrow|this|right now|later|on)\b|[?.!]*$)"""),
-        Regex("""\b(what's|what is|what will|what was) the temperature\b|\btemperature\b.*\b(outside|today|tonight|tomorrow|right now)\b"""),
+        Regex("""\b(what's|what is|what will|what was) the (temperature|temp)\b|\b(temperature|temp)\b.*\b(outside|today|tonight|tomorrow|right now)\b"""),
         Regex("""\b(what's|what is|how's|how is) it (like |look |looking )?(outside|out there|out)\b"""),
         Regex("""\b(do|will|should|would) (i|we) (need|bring|wear|take|grab|pack) (a |an |my |our )?(heavy |light |rain )?(coat|jacket|raincoat|umbrella|sweater|gloves|sunscreen|shorts)\b"""),
         Regex("""\b(tornado|severe|thunderstorm|flood|storm|blizzard|winter|heat|wind|weather) (warnings?|watch|watches|advisory|advisories|alerts?)\b"""),
@@ -28,9 +32,9 @@ object WeatherQuestion {
 
     /** Weather words about something else. */
     private val NOT_THE_SKY = Regex(
-        """\b(sales|revenue|earnings|budget|economic|market) forecast\b|\bweather (app|channel|report|service|the|this|that)\b(?! (today|like|in)\b)|\bunder the weather\b""" +
+        """\b(sales|revenue|earnings|budget|economic|market) forecast\b|\bweather (app|channel|service)\b|\bweather (the|this|that) (storm|crisis|recession|downturn|scandal)\b|\bunder the weather\b""" +
             """|\bumbrella (policy|insurance|term|company|organi[sz]ation)\b|\b(the storm|storms?) (game|score|match|win|won|play|playing|beat|lose|lost)\b|\bthe storm\b.*\b(win|play|playing|beat|lose|score)\b""" +
-            """|\b(sun|moon|mars|venus|jupiter|space|oven|stove|grill|freezer|fridge|boil|boils|boiling|cook|cooked|chicken|steak|turkey|body|engine|cpu|pool|bath)\b|\bin (here|there|this|my|our|the (house|room|car|garage|office|basement|attic))\b""",
+            """|\b(on|of) (the )?(sun|moon|mars|venus|jupiter)\b|\b(hot|cold|warm) (is|are|was) (the )?(sun|moon|mars|venus|jupiter)\b|\b(space|oven|stove|grill|freezer|fridge|boil|boils|boiling|cook|cooked|chicken|steak|turkey|body|engine|cpu|pool)\b|\bin (here|there|(this|my|our)(?! (area|town|city|neighbou?rhood|part|weather|heat|cold|rain|snow))|the (house|room|car|garage|office|basement|attic))\b""",
     )
 
     /** What a follow-up must mention, if not a place, to still be about the weather. */

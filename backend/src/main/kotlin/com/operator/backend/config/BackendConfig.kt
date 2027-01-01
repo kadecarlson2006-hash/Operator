@@ -1,5 +1,6 @@
 package com.operator.backend.config
 
+import com.operator.backend.weather.Places
 import com.operator.core.config.OperatorConfig
 import java.io.File
 
@@ -54,7 +55,7 @@ data class BackendConfig(
         "webSearch" to operator.webSearchEnabled.toString(),
         "dailySpendLimitUsd" to (operator.dailySpendLimitUsd?.toString() ?: "off"),
         "officialWeather" to (operator.officialWeather && operator.webSearchEnabled).toString(),
-        "homeLocation" to if (operator.homeLocation == null) "not set" else "set",
+        "homeLocation" to operator.homeLocation.let { if (it == null) "not set" else if (runCatching { Places.town(it) }.getOrNull() == null) "not understood" else "set" },
         "searchQueryRewrite" to operator.searchQueryRewrite.toString(),
         "searchRewriteTimeoutMs" to operator.searchRewriteTimeoutMillis.toString(),
         "decisionFallbacks" to operator.decisionFallbackModelIds.joinToString("|").ifEmpty { "none" },

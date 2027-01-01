@@ -48,6 +48,7 @@ class ConversationTracker(
     private var followUpUntil = Long.MIN_VALUE
     private var openQuestion: String? = null
     private var openUnnamed = false
+    private var awaitingReply = false
     private var openQuestionEndedAt = Long.MIN_VALUE
 
     /** True while a line without the name could still be meant for Operator. */
@@ -96,7 +97,7 @@ class ConversationTracker(
         // it is meant for Operator. Being wrong costs an answer nobody asked for.
         if (startedAtMillis <= followUpUntil) {
             if (isDismissal(text)) return dismiss()
-            if (soundsLikeARequest(text) || isFragment(text)) return question(text, endedAtMillis, unnamed = true)
+            if (soundsLikeARequest(text) || isFragment(text) || awaitingReply && words(text).size <= REPLY_WORDS) return question(text, endedAtMillis, unnamed = true)
         }
         return Turn.Ambient
     }
@@ -108,6 +109,10 @@ class ConversationTracker(
         openQuestion = null
         followUpUntil = atMillis + followUpMillis
     }
+
+    /** What Operator is saying. If it asks something, a short reply need not sound like a request. */
+    @Synchronized
+    fun onOperatorSaid(text: String) { awaitingReply = text.trimEnd().endsWith("?") }
 
     /** An answer is about to be spoken, so the question it answers can no longer be added to. */
     @Synchronized
@@ -124,6 +129,7 @@ class ConversationTracker(
         if (isDismissal(text)) return dismiss()
         attentionUntil = Long.MIN_VALUE
         followUpUntil = Long.MIN_VALUE
+        awaitingReply = false
         openQuestion = text
         openUnnamed = unnamed
         openQuestionEndedAt = endedAtMillis
@@ -156,6 +162,7 @@ class ConversationTracker(
         private val JOINING = setOf("in", "on", "at", "for", "of", "to", "from", "with", "about", "near", "by", "or", "and")
         private val HANGING = JOINING + setOf("the", "a", "an", "my", "is", "are", "between", "than", "if")
         private const val FRAGMENT_WORDS = 3
+        private const val REPLY_WORDS = 5
 
         private val GREETINGS = setOf("hey", "hi", "hello", "ok", "okay", "yo")
         private const val MANGLED_WORDS = 4

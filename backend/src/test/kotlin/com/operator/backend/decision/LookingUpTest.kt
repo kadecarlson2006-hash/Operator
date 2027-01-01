@@ -145,6 +145,25 @@ class LookingUpTest {
     }
 
     @Test
+    fun `which town is a question that can be answered`(): Unit = runBlocking {
+        val before = "Someone: operator will it rain tomorrow\nOperator: Sure. Which town do you mean?"
+        for (reply in listOf("Salina", "in Salina", "Salina, Kansas", "I'm in Salina", "Salina please")) {
+            weatherCalls.clear()
+            engine { speaks }.decide(ask(reply, before))
+            assertEquals(listOf(at("Salina, Kansas")), points(), reply)
+        }
+        weatherCalls.clear()
+        engine { speaks }.decide(ask("Salina", "Someone: operator who won\nOperator: Which town do you mean?"))
+        assertTrue(weatherCalls.isEmpty(), "only when it was the weather that was asked")
+    }
+
+    @Test
+    fun `outside is outside here, not where the last question was`(): Unit = runBlocking {
+        engine(home = "Salina, Kansas") { speaks }.decide(ask("is it raining here", "Someone: operator what's the weather in Denver\nOperator: Dry."))
+        assertEquals(listOf(at("Salina, Kansas")), points())
+    }
+
+    @Test
     fun `a forecast that misses the point can be swapped for a search, however the model spells it`(): Unit = runBlocking {
         val result = engine(home = "Salina, Kansas") { if (searched(it)) speaks else HttpStatusCode.OK to """{"shouldSpeak":false,"reasonCode":"needs search"}""" }
             .decideWithOutcome(ask("is it cold outside or is that just me"))
