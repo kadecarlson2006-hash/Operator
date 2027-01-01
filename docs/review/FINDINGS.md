@@ -1,10 +1,21 @@
 # Review findings
 
-Reviewed up to: 5edf188 (b3f3aab, 510e4a2, e77b910 are next)
+Reviewed up to: e77b910 for the exchanges; b3f3aab, 510e4a2, 261ee86, 0bcc37e are being checked; 99ac3d1 and later are next
 Verdict: CHANGES NEEDED
-Round: 11
+Round: 12
 
-Open: 2 BLOCKER, 21 MAJOR, 13 MINOR. Verified: 70. Plus the build requirements in Part 2.
+Open: 2 BLOCKER, 23 MAJOR, 13 MINOR. Verified: 70. Plus the build requirements in Part 2.
+
+## Round 12 summary, part 1 (e77b910 exchanges; 99ac3d1 screens seen)
+
+- **R-46 is partly met** (F-190). Sixty-nine exchanges running through both halves on every push
+  is the right machine. What it checks is too thin to trust: 38 of 61 deliberate breakages pass,
+  one exchange expects a known bug, and there is no live run. F-190 gives the exchanges to paste
+  and the four changes that make them bite.
+- **The redesign has begun and it looks right** (F-191): I have seen all twenty pictures. Main is
+  red because the reference pictures were not committed, and there is no visible way to stop.
+- Still being checked: weather at 261ee86, phone calls / speech wording / calendar / latency, and
+  the F-180 to F-183 fixes at 0bcc37e.
 
 ## Round 11 summary, part 2 (5edf188): timers, reminders, memory
 
@@ -2065,6 +2076,126 @@ memory package from this commit and drove them; "run" is real output.
   per window, in the phone's voice. Weeks are refused; alarms default to morning; strip the
   part-of-day from the text; say "I've left it" when a deletion is dropped.
 
+
+### S. Round 12, part 1: the scripted exchanges (e77b910) and a first look at the new screens (99ac3d1)
+
+### F-190 [MAJOR] The 69 exchanges check which door a line goes through, not what happened behind it
+- Status: OPEN
+- Commit: e77b910   File: docs/eval/exchanges.txt; app/src/test/.../decision/ExchangesTest.kt; backend/src/test/.../decision/ExchangesTest.kt;
+  docs/eval/RESULTS.md
+- What goes wrong (a sub-review ran both suites offline, unmodified, then 61 one-line breakages of
+  production code against them: 23 caught, 38 not):
+  - Each exchange asserts one label (SILENT, CHIME, PHONE, CAMERA, STOP, ASK; then MODEL, SEARCH,
+    WEATHER, MEMORY, NAME). Not the question sent, whether the name was used, what context went
+    with it, whether a timer exists afterwards, whether a photo was taken, or whether anything was
+    said. So these all pass: the un-named gate removed from the phone tools; the camera allowed
+    without the name; "what does the weather say" taking a photo; "yes" un-anchored; "Forgotten."
+    said with nothing deleted; the summary reading the garage code aloud; memories not withheld
+    from an un-named question; the spoken failure removed; a second question dropped; a reminder
+    at "3" meaning 3 am; "ten minutes" meaning ten seconds; room talk sent to the model; the
+    spending-limit refusal removed; the phone sending no question text at all.
+  - PHONE includes "Say my name first" (exchange 49 is a refusal counted as right), and CAMERA
+    includes "I don't identify people" with no photo (54).
+  - **One exchange expects the bug**: `Operator, set a timer for ten minutes / never mind` expects
+    STOP and passes while the un-named "never mind" removes the timer (F-180). The fix turns it
+    red.
+  - The fake backend answers instantly, so the split question (19) runs as two questions, "B
+    while A is being thought about" cannot be expressed, and with a 1.5 s answer "Hey Operator,
+    what's the weather / (quick) lol" sends "what's the weather lol". The backend half uses the
+    real wall clock, so the 60 s and 30 s windows cannot be tested.
+  - The two-sentence check takes its limit from the production function it is checking. The
+    model fake returns one canned reply whatever it is asked.
+  - Categories R-46 asked for: refusals none, mis-heard name none, memory forget two happy paths,
+    long answers none of their own. R-10 rows 3, 5, 6, 7, 10, 12, 13, 15 and 17 are not covered.
+  - RESULTS.md is written by hand; nothing checks it against a run. No live run exists, and there
+    is no script or sheet for doing one.
+- Suggested fix, in this order:
+  1. A fifth column for the state after the last line, and check it: `timers=1`, `reminders=1`,
+     `photos=0`, `sent="note: buy milk"`, `named=no`, `context=yes`, `spoken=yes`.
+  2. A phone label NAME for "Say my name first", so a refusal is not PHONE; CAMERA only when a
+     photo was taken.
+  3. The fake backend takes 1.5 s, a clock goes into the route, and there are markers for
+     `(down)`, `(spent)`, `(mute)` and a tap.
+  4. Add the exchanges below. All 28 in the first block pass today on both halves (run). The four
+     in the second block fail today and each is an open finding or a decision to make.
+  5. Generate the results table from the run, and add the procedure and a blank table for the
+     live run (which needs the owner's yes before it costs anything).
+
+  Pass today:
+
+      room | SILENT | - | Operator said to hold.
+      room | SILENT | - | Operators are standing by.
+      room | SILENT | - | Operator, who wrote Moby Dick? / Thanks, Operator.
+      question | ASK | MODEL | Hey there Operator, what's the capital of Australia?
+      question | ASK | MODEL | Excuse me, Operator, how many feet are in a mile?
+      question | ASK | MODEL | Operator, note: buy milk
+      question | STOP | - | Hey Operator, never mind
+      question | STOP | - | Operator, cancel
+      question | STOP | - | Operator, stop.
+      question | ASK | SEARCH | Hey Operator. / (3s) who do the Chiefs play next?
+      follow-up | ASK | MODEL | Operator, who wrote Moby Dick? / Operator, say that again
+      follow-up | ASK | MODEL | Operator, who wrote Moby Dick? / (7s) when was he born?
+      follow-up | SILENT | - | Operator, who wrote Moby Dick? / (9s) when was he born?
+      misheard | ASK | MODEL | Operater, what's the capital of Australia?
+      misheard | ASK | MODEL | Hey opperator how many feet are in a mile
+      phone | PHONE | - | Operator, who wrote Moby Dick? / what time is it?
+      memory | SILENT | - | Operator, remember that Dana prefers email / Operator, forget about Dana / yes
+      memory | ASK | WEATHER | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes or no, will it rain tonight?
+      memory | ASK | MODEL | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes / Operator, forget about Dana / Operator, yes
+      memory | ASK | MODEL | Operator, remember that Dana prefers email / Operator, forget that / Operator, forget about Dana / Operator, yes
+      memory | ASK | NAME | Operator, remember that Dana prefers email / forget that
+      memory | ASK | NAME | Operator, remember that Dana prefers email / forget about Dana
+      memory | ASK | MODEL | Operator, remember that the garage code is 4417 / Operator, what's the garage code?
+      camera | ASK | MODEL | Operator, who wrote Moby Dick? / what am I looking at?
+      weather | ASK | WEATHER | Operator, what does the weather say?
+      weather | ASK | SEARCH | Operator, what's the weather in Zorbville tomorrow?
+      weather | ASK | SEARCH | Operator, what's the weather in Springfield?
+      weather | ASK | SEARCH | Operator, what was the weather yesterday?
+
+  Fail today (at e77b910; the first two should pass after 0bcc37e if its fixes hold):
+
+      memory | ASK | MODEL | Operator, remember that my carpenter is Bob / Operator, forget the car / Operator, yes
+      memory | ASK | MEMORY | Operator, remember that Dana prefers email / Operator, what time is it? / Operator, forget that / Operator, forget about Dana / Operator, yes
+      room | SILENT | - | Operator, who wrote Moby Dick? / Dana, can you pass the salt?
+      room | SILENT | - | Operator, who wrote Moby Dick? / what do you think, Dana?
+
+  The last two are a decision: today a question to somebody else in the 8 s after an answer goes
+  to the model. My view is that a line that opens with another person's name, or ends with one,
+  is not for Operator.
+
+### F-191 [MAJOR] The new screens: what I saw, and what is missing
+- Status: OPEN
+- Commit: 99ac3d1   File: app/src/main/kotlin/com/operator/app/ui/{HomeScreen,Orb,FirstRun,SettingsSheet,Front}.kt;
+  app/src/test/.../ui/ScreensTest.kt; .github/workflows/android.yml
+- I pulled the twenty pictures out of the CI log and looked at each. This is a real change for the
+  better: one orb, one line of words, a chip for the glasses, a mute button, and six settings. The
+  orb states read at a glance (dim and small asleep, ring when heard, open ring thinking, grey
+  with a struck mic when muted, amber ring for trouble). The privacy text is plain and honest.
+  What is wrong or missing:
+  - **CI is red on main because of this commit**: the screen check compares against pictures that
+    were never committed (`app/src/test/snapshots` does not exist). Commit them. (7fa86d9's
+    message suggests this was done; to be checked in round 13.)
+  - **There is no visible way to stop.** Once started, the only ways to stop listening are a long
+    press on the orb, which nothing on the screen mentions, and the notification. Someone who has
+    never used it cannot find "off". Mute is visible; stop is not.
+  - Speaking looks the same as waiting in a still picture: same orb, and the words "Tap to stop".
+    Fine if it moves; make sure it is distinct with animations off too (a ring or bars).
+  - First run: step 2 ("Put your glasses on") is two lines of text and a black screen; step 3 has
+    the headline "Say 'Hey Operator, can you hear me?'" and directly under it "Say 'Hey
+    Operator'", which reads as two different instructions. No step shows where the user is in the
+    three. The orb belongs on all three.
+  - Settings: "Voice", "Privacy" and "Memory" show no value and no sign that they open. "Voice"
+    offers no choice of voice (R-20 listed Voice as a setting). The privacy text names
+    "OpenRouter" with no word on what it is.
+  - At 200 % text the "Settings" link is half off the bottom of the home screen (it scrolls, but
+    nothing shows that it does), and the first-run button is below the fold.
+  - The old screen is still what Diagnostics shows; that is what R-20 asked for.
+- Suggested fix: a visible Stop (for example the mute button's neighbour, or "Stop" beside
+  "Settings"), and say "hold to stop" in the orb's accessibility label; one instruction on step 3;
+  step dots; chevrons or values on every settings row; a real voice choice or drop the row.
+- Not yet reviewed: the code behind these screens, state survival, the Compose tests, TalkBack
+  labels beyond the orb. That is round 13, with de0627b, 7fa86d9 and fa3f1b8.
+
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
 
@@ -2315,3 +2446,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 10, 174aa0a: spending limit accepted (F-140, F-131, F-046); Phase 7 start reviewed, not accepted; F-160 to F-165 opened (3 blockers).
 - Round 11 part 1, eb82016: weather acceptance run; F-120, F-101, F-151, F-152, F-122 verified; F-150 reopened on one rule; F-170, F-171 opened.
 - Round 11 part 2, 5edf188: F-162, F-164 verified; F-160, F-161 reopened (narrower); F-180 to F-183 opened.
+- Round 12 part 1: R-46 partly met (F-190, with exchanges to paste); first look at the new screens (F-191).
