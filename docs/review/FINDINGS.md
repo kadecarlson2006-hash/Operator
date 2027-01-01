@@ -1,10 +1,10 @@
 # Review findings
 
-Reviewed up to: e6a9ce8 (9439464 is being checked)
+Reviewed up to: 9439464 (the head of main; nothing is waiting to be reviewed)
 Verdict: CHANGES NEEDED
 Round: 26
 
-Open: 1 BLOCKER, 25 MAJOR, 15 MINOR. Verified: 99. Plus the build requirements in Part 2.
+Open: 1 BLOCKER, 24 MAJOR, 15 MINOR. Verified: 100. Plus the build requirements in Part 2.
 
 
 ## Where each phase stands (round 21)
@@ -14,7 +14,7 @@ Open: 1 BLOCKER, 25 MAJOR, 15 MINOR. Verified: 99. Plus the build requirements i
 | 1 "Hey Operator", 2 Hearing, 3 One START button | Accepted off the hardware (round 5) (withdrawn at a991471 for F-390; restored at 936bdec, where the sound side is byte-for-byte as it was). F-020 is a stated limit: late, not lost, in rooms that never go quiet |
 | 4 Weather, speed | Accepted off the hardware (round 15); F-220 open on a few time phrases |
 | 5 Camera | Accepted off the hardware (round 9) |
-| 7 Conversation | Not accepted: **F-330 (blocker: pieces of a memory command still reach un-named requests; wrong memories stored)**, F-370 (two tones and one sentence still let a yes delete), F-261, F-212. R-46 (the exchange suite) is accepted but for two calls |
+| 7 Conversation | Close. **F-330 (blocker) is down to four narrow holes**: a memory read back, a "?" on a command, reminder text, sixteen cuts. Then F-370 leftovers, F-261, F-212. R-46 (the exchange suite) is accepted |
 | 8 One-screen app | Close: F-232 small items, F-233 tests; a voice picker is accepted as after plug-in day |
 | 9 Ways to reach Operator, sounds | Not accepted: F-240, F-241, F-300; most of what is left is HW |
 | 10 Security, spending, supervision | Spending limit accepted; F-242, F-250 open; F-291 away from home: items 1 to 5 verified, small things left, then the real tunnel decides |
@@ -22,6 +22,18 @@ Open: 1 BLOCKER, 25 MAJOR, 15 MINOR. Verified: 99. Plus the build requirements i
 
 Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
 "ready for review". Please bring it in line with this one.
+
+## Round 26, part 2 (9439464): what is said by name stays with its user
+
+- **The structural fix is right.** All but one of the 44 earlier leaks are closed, nothing
+  un-named completes a memory, the hard rule holds over 5,284 blocks, and the phone half now
+  matches the real route call for call. **R-46 is accepted.**
+- F-330 stays a blocker on four narrow holes (14 of 855 sequences): a memory read back aloud
+  travels with the next un-named follow-up; a transcriber's "?" on a command makes it travel;
+  reminder text travels; only sixteen cuts are remembered. Each is a flag or a count.
+- Saying a stored memory back: whole memories stay unsaid (the owner's earlier choice); anything
+  put together from pieces must be said back by whichever side joined it.
+- F-370 item 2 verified, with one small regression.
 
 ## Round 26, part 1 (e6a9ce8): sound tests, and the headset button
 
@@ -2516,7 +2528,8 @@ memory package from this commit and drove them; "run" is real output.
 ### S. Round 12, part 1: the scripted exchanges (e77b910) and a first look at the new screens (99ac3d1)
 
 ### F-190 [MAJOR] The 69 exchanges check which door a line goes through, not what happened behind it
-- Status: OPEN
+- Status: VERIFIED
+- Round 26 (9439464): closed; **R-46 is accepted.** 221 exchanges; the phone half replayed through the real route differs in 0 of 243 calls and 0 of 108 sent rows; a missing or unknown reply fails both halves; whole words are pinned; of the 105 deliberate breakages 2 pass everything. What individual findings say is unpinned stays with those findings. Minor leftovers (computer tags on a phone row; a zone whose date differs from UTC) move to F-330's small list.
 - Round 25 (936bdec): whole words are pinned (substring matching now fails a unit test); a missing reply, or an exchange with no reply in the file, fails both halves. Two calls still differ between the file and the real route ("I've kept that memory." before a model answer after a lapsed deletion question): record what the route says. Left, minor: computer tags on a phone row; the zone. **R-46 is accepted** when those two calls match; what the suite does not pin is listed finding by finding.
 - Round 24 (0838205): the by-ear row now fails without the by-ear check (run). Whole-words is still not pinned: substring matching passes everything. Still open, as the build agent says: computer tags on a phone row; an unknown call answered "An answer."; a zone whose date differs from UTC. Of the 105, 2 pass everything. The phone half and the real route still differ in two calls ("I've kept that memory." before a model answer after a lapsed deletion question). **R-46 is accepted when the whole-words case fails under substring matching and an unknown call fails the phone half**; the other two are minor.
 - Round 23 (fe72591): 203 exchanges; both halves pass under four time zones with a byte-identical replies file. Of the list of 105, 22 pass the exchange suites alone and **2 pass everything**; the measure holds. The four faults:
@@ -3689,6 +3702,20 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-330 [BLOCKER] After the blocker fixes: a refused memory stays in the conversation, and the edges of "by ear"
 - Status: OPEN
+- Round 26 (9439464): **the structure is right and the class is closed; four narrow holes keep this open, each a flag or a count.** 855 sequences through the real tracker, controller and route. All 44 sequences that leaked at 936bdec are closed but one. No un-named or by-ear line completes a memory (0 in 855) and the hard rule holds (0 in 5,284 blocks). The phone half and the real route agree in 243 of 243 calls. Removing any of the five parts fails a test. What still reaches a request made for somebody un-named (14 of 855):
+  1. **A memory read back.** "Operator, what's my pin?" / "Your pin is 123." / anyone's "what was that again?": the exchange is carried, verbatim. An answer made with memories in the prompt is the user's alone: have the route say so in its reply, and mark the exchange on that. (6 sequences.)
+  2. **A question mark decides privacy.** "Operator, remember that my pin is 123?" (the transcriber's "?") / "Do you want me to store that?": carried to the next un-named follow-up. Exempt only what the engine itself calls reminiscing ("remember the Alamo?", "remember when ..."), not anything ending in "?". (2)
+  3. **Reminders.** "Operator, what reminders do I have" / "One: call the bank about the loan, at 5:00 PM." is carried verbatim, and so is the confirmation of one being set. The calendar already travels only as "(Read from the calendar.)": do the same for reminders. (4)
+  4. **Only sixteen cuts are remembered.** After sixteen more named lines inside the minute, the oldest named line and its reply return to unasked remarks and the button; and six such sequences leave the phone and are stopped only by the computer's second check. Expire a cut by age, not by count. (2)
+  Also: **the remark button carries the last named exchange** (38 of 141 presses): either send it nothing of the kind, or treat the wearer's own press as named and say so. "Operator, never mind", "Operator" alone and "Operator, mute" never pass through `ask()` and stay in the unasked window with the name (harmless content; cut them too).
+  **On saying it back** (the build agent asked): agreed for whole memories - the owner was told confirmations do not read private details aloud, and I will not overrule that from here; it goes to the owner as a choice. But **anything put together from pieces must be said back, by whichever side joined it**: today a hanging command joined by the phone to a bystander's line is stored with "Understood." ("Operator, remember my wife's birthday" + "she said yes" is stored as "My wife's birthday she said yes"; "remember that my pin is" + "Pass the salt."). And let "Operator, what did you just store?" read the last one back to the named user.
+  Smaller, same area:
+  - **A waited-for memory is dropped without a word** by a named request the phone answers (time, a timer), a bystander's un-named question, a by-ear line, the button, or any tone; "Operator, it's May third" then goes to the model as a question. Say "I've dropped that memory." whenever a live half is discarded, and do not let un-named or by-ear lines end the wait.
+  - The thirty seconds start at different moments on the two sides: a completion 27.5 s after the reply is sent as "the rest" and the computer has lapsed.
+  - "it's X" completes anything ("My wife's birthday is raining"); it is said back, so it is heard. Leave it, or refuse a value that is a clause.
+  - Regression from item 2 of F-370: after any tone, "Operator, forget that" about a memory just stored says "I've dropped this conversation. Nothing saved has changed." where it asked "Forget what I just stored?". A tone should clear the pending question only.
+  - Cost of the change, accepted: an un-named follow-up sees one exchange back, and a room line said before a named question is not seen by it.
+  - Unpinned (35 of 111 one-line changes pass everything): the thirty seconds on either side alone as five seconds; only one cut remembered; the button given every exchange; memory replies not marked; "remember this" + anything completing.
 - Round 26 (e6a9ce8): `recentComments` are now filtered on the route as the transcript is (pinned). **A memory read back still travels**: "Operator, what is my pin?" / "Your pin is 123." reach un-named, unasked and button requests in the transcript and the comments, on the computer's side; an answer that reads a memory aloud is the user's alone. (Whether the phone still sends it after 9439464 is being checked.) Small: the new line recomputes the filter once per comment (38 s for a 114 KB request: compute it once); it matches exact strings.
 - Round 25 (936bdec): **still a blocker, narrower.** The sixteen sequences of round 24 that fell inside the rule are closed (three, four and five breaths; the 1.6 s breath; the value said again and stored; the two-step by name; the glued question; by ear). No un-named speaker can complete or alter a half memory (14 tries, real route). But 19 of 227 new sequences still put a piece of a named memory command into a request made for somebody un-named, and the new completion stores wrong memories:
   1. **The rest of a half command, said without the name, is itself sent to the model as an un-named question.** "Operator, remember that my pin" / "Tell me the whole thing ..." / three seconds / "is 123": the phone sends `is 123` un-named, the computer passes it to the model ("What was said to you: is 123"), and it is then kept as an ordinary exchange for everyone. Also "is it 123", "should be 123", "or 123", "is May third". Fifteen sequences. (`ConversationTracker.kt:151`; `DecisionController.kt:188-199`; `MemoryVoice.kt:85`.)
@@ -3850,6 +3877,7 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-370 [MAJOR] The edges of the take-back rule, and of the question it asks
 - Status: OPEN
+- Round 26 (9439464): item 2 is fixed: on the real route, for all three questions, a yes is refused after the eight-second attention tone, the failure tone, a falling tone, "Say my name first ...", a by-ear sentence, a named phone answer, "Thanks, Operator", an announcement. It still deletes, rightly, directly, after a bystander's ignored "yes", and as "Operator" [chime] "yes". 108 cells. Left: the regression noted in F-330 (a tone now also forgets what was just stored, so "forget that" no longer asks); "no / undo / scratch that" after a memory in flight was stored; items 5, 6, 8; the unpinned checks.
 - Round 25 (936bdec): item 1 holds on the real route for all three questions (a by-ear sentence, and a by-ear line ending in the falling tone, each refuse the later yes); item 3 holds (576 new blocks: a reminder, timer or alarm is taken back across one or two lines ignored in silence, 96 of 96; never after a tone, an answer, or a minute; memory never); item 4 holds (429 in-flight blocks, nothing taken back; every named word drops the question). Hard rule: 0 in 5,609 blocks. Left:
   - **Item 2 is half done.** After the eight-second attention tone (name alone, chime, nothing said) and after the remark button fails with the failure tone, "Operator, yes" still deletes the memory: those tones are played by the container, and `onVerdict` only clears the last thing said. Have it count a turn.
   - After "Say my name first, and I'll do that." (a by-ear "forget that") the yes still deletes. A sentence is a sentence: count it.
@@ -4273,3 +4301,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 25 part 1, 936bdec: F-390 verified (sound side as at f8fabd2); F-020 numbers and a sketch; F-060 count.
 - Round 25 part 2, 936bdec: F-330 still blocker (two structural changes asked); F-370 items 1, 3, 4 verified; R-46 near accepted.
 - Round 26 part 1, e6a9ce8: F-051, F-055 verified; F-053 raised to major (stray key-up unmutes); F-060 31 of 76; F-242, F-062, F-330 notes.
+- Round 26 part 2, 9439464: F-190 verified (R-46 accepted); F-330 down to four holes; F-370 item 2 verified.
