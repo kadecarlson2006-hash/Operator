@@ -1,10 +1,24 @@
 # Review findings
 
-Reviewed up to: 174aa0a
+Reviewed up to: eb82016 (weather). 5edf188 and later are under review
 Verdict: CHANGES NEEDED
-Round: 10
+Round: 11
 
-Open: 3 BLOCKER, 24 MAJOR, 12 MINOR. Verified: 61. Plus the build requirements in Part 2.
+Open: 3 BLOCKER, 20 MAJOR, 13 MINOR. Verified: 66. Plus the build requirements in Part 2.
+
+## Round 11 summary, part 1 (eb82016): weather acceptance run
+
+A sub-review refreshed its harness to this commit and ran the 158 listed sentences from eight
+homes through the real matcher and the engine's routing (1,264 runs), then about 330 more.
+
+- **No forecast for a wrong named town in any run.** That was the hard part and it is done.
+- **The bar is missed by one rule** (F-170, first bullet): "weather in Normal / Surprise / Hope"
+  get home's forecast. Fix that, put the listed sentences in the test, and Phase 4 is accepted
+  off the hardware.
+- The fixed "Which town do you mean?" and the 5 s weather clock are verified.
+- CI for 5edf188 was red on a timing-dependent test (F-171); b3f3aab is green.
+- The F-160 to F-165 replies (5edf188) and the newer commits (b3f3aab, 510e4a2, e77b910) are
+  being checked now; their statuses are unchanged in this part.
 
 ## Round 10 summary (bde6673, 174aa0a)
 
@@ -1165,7 +1179,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   line, and put the feature behind the same switch as search. Correct the ADR.
 
 ### F-101 [MAJOR] The forecast is often for the wrong town
-- Status: REOPENED
+- Status: VERIFIED
+- Round 11 (eb82016): as F-120.
 - Round 9 (8bb67d7): see F-120 and F-150.
 - Round 7 (9a25a8e): each example I gave now behaves, but the ranking that replaced it is wrong the other way: see F-120.
 - Commit: e0aedd7   File: WeatherService.kt:87-90; WeatherQuestion.kt:28,33-36,45-46
@@ -1403,7 +1418,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 ### L. Round 7, part 2 (9a25a8e): the weather fix re-checked
 
 ### F-120 [MAJOR] A small town nearby beats a famous city, and foreign cities resolve to a village in the home state
-- Status: REOPENED
+- Status: VERIFIED
+- Round 11 (eb82016): no wrong named town in 1,264 runs; what is left is F-170.
 - Round 9 (8bb67d7): every case I listed is fixed (run from eight homes against the real code): famous cities win, foreign capitals are searched, here/outside/home mean home, the home setting needs its state. The same class of error remains in new places: F-150.
 - Commit: 9a25a8e   File: backend/.../weather/Places.kt:140-185
 - What goes wrong (a sub-review ran the real `Places` from this commit against the bundled list):
@@ -1458,7 +1474,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   run the earlier question for it; keep search open when there is no town.
 
 ### F-122 [MAJOR] Weather alerts are cut off in the order they arrive, and the answer budget is shorter for everyone
-- Status: REOPENED
+- Status: VERIFIED
+- Round 11 (eb82016): through F-152.
 - Round 9 (8bb67d7): alerts are sorted, de-duplicated, stripped of tests and cancellations, and counted. The timing got worse, not better: F-152.
 - Commit: 9a25a8e   File: weather/WeatherService.kt:70,83,92-99,129-132; ModelDecisionEngine.kt:263,279,284
 - What goes wrong (read; the alert service's ordering and defaults are unknown offline):
@@ -1660,7 +1677,8 @@ A sub-review compiled this commit's real `Places`, `WeatherQuestion`, `Conversat
 engine's routing, and ran them against the bundled list from eight home towns.
 
 ### F-150 [MAJOR] The forecast is still given for a town the user did not mean
-- Status: OPEN
+- Status: REOPENED
+- Round 11 (eb82016): very close. 158 listed sentences from 7 homes and none: 211 right town, 925 searched, 77 home where home was meant, 15 "which town?", and **no forecast for a wrong named town anywhere**. The bar is missed by one rule: a capitalised word that is also an ordinary word is not treated as a place, so "weather in Normal", "weather in Surprise" and "weather in Hope" get home's forecast from every home (21 of the 28 wrong results; the other 7 are the declared lower-case limit). See F-170.
 - Commit: 8bb67d7   File: backend/.../weather/Places.kt:54-90,150-220
 - What goes wrong (output of the real code; the town is then named aloud as fact):
   - "Largest of that name": "Vail" is Vail, Arizona; "Breckenridge" is Texas; "Sun Valley" is
@@ -1689,7 +1707,8 @@ engine's routing, and ran them against the bundled list from eight home towns.
   produces a forecast for a town other than the one meant; any number of them may be searched.
 
 ### F-151 [MAJOR] After any answer that ends in a question mark, a bystander's short remark becomes a paid question
-- Status: OPEN
+- Status: VERIFIED
+- Round 11 (eb82016): the question is a fixed sentence with a reason code, the phone arms only on `expectsReply`, a non-town remark is silence with no model call, it cannot chain, and the whole question (the warnings flag included) is kept. Leftovers in F-170.
 - Commit: 8bb67d7   File: core/.../conversation/ConversationTracker.kt:100,115,122-132; app/.../decision/AmbientDecider.kt:106;
   backend/.../decision/ModelDecisionEngine.kt:458-471
 - What goes wrong (real tracker and routing):
@@ -1711,7 +1730,8 @@ engine's routing, and ran them against the bundled list from eight home towns.
   gets silence with no model call and no search. In reply mode accept any town in any case.
 
 ### F-152 [MAJOR] The weather step can now take nearly nine seconds, and warnings are not reliably first
-- Status: OPEN
+- Status: VERIFIED
+- Round 11 (eb82016): one 5 s clock measured on the real service class with a mock (alerts never arriving: forecast at 5.0 s with "could not be checked"); hourly alongside; a malformed alert is skipped; no second look under 6 s; all nine phrasings recognised. One regression in what is said first: F-170.
 - Commit: 8bb67d7   File: backend/.../weather/WeatherService.kt:70-141; ModelDecisionEngine.kt:208,290-299,464
 - What goes wrong (read, not run; the service has never been called from here):
   - The 4 s cap on the whole weather step is gone. Forecast up to 4 s, then hourly 0.8 s (now
@@ -1735,6 +1755,7 @@ engine's routing, and ran them against the bundled list from eight home towns.
 
 ### F-153 [MINOR] Unproven lines in the weather fix
 - Status: OPEN
+- Round 11 (eb82016): 28 of 63 one-line changes to `Places`, the tracker and `WeatherService` still pass every test, including the single clock and the whole alert ranking. `PlacesTest` does not contain 78 of the 158 listed sentences, the four failing ones among them.
 - Commit: 8bb67d7
 - Seventeen changes to `Places`, `WeatherQuestion` and the tracker were made one at a time with
   the tests still green, among them: the well-known-town rule, the same-state de-duplication, both
@@ -1871,6 +1892,60 @@ sentences through the parser myself. "[ran]" is real output.
 - No test covers an un-named question reaching the phone tools or memory (F-160), the route
   passing the conversation through, the four-exchange cap, mute clearing the exchanges through the
   container, or anything in `announce`, the alarm receiver or the manifest.
+
+
+### Q. Round 11, part 1 (eb82016): weather acceptance run
+
+### F-170 [MAJOR] What is left before Phase 4 meets the bar
+- Status: OPEN
+- Commit: eb82016   File: backend/.../weather/Places.kt:145,184-190,221-227,266-267; weather/WeatherService.kt:152,265;
+  core/.../conversation/ConversationTracker.kt:94
+- What goes wrong (real output from the sub-review's harness):
+  - **The one that misses the bar:** a capitalised word after in/at/for that is also an ordinary
+    word is not a place. "weather in Normal", "weather in Surprise", "weather in Hope", "weather
+    in Spring", "Sunrise", "Hurricane", "Christmas", "Home": home's forecast, with nothing said.
+    From Phoenix, "weather in Surprise" (a suburb of 140,000) answers for Phoenix. By the bar
+    these must be a search or a question, never home.
+  - Lower case goes further than the declared limit: also after "for" and before "weather":
+    "forecast for yellowstone", "tahoe weather", "weather up north", "weather at my mom's house",
+    "what's the weather where my mom lives" all get home. Capitalised and first in the sentence
+    too: "Yellowstone this weekend, what's the weather".
+  - "weather in New York state" is New York City. "is it raining in Denver or here" answers
+    Denver only.
+  - A first name in a follow-up is a city: after "do I need a jacket", "what about Austin /
+    Charlotte / Eugene / Norman" is that city's forecast.
+  - Answering "Which town do you mean?": "Salina", "in Salina", "it's Salina" are searched rather
+    than forecast (acceptable by the bar, but the user was just asked and answered); "home",
+    "here", "Tahoe", "Normal" are silence with no chime, which is a question answered with
+    nothing; "Salina" then "Kansas" in two breaths loses the reply and goes to the model; after
+    the town is given, "what about tomorrow" asks which town again; any short remark uses up the
+    one reply.
+  - Said first: severe warnings not on the nine-name list (Winter Storm, Storm Surge, Tropical
+    Storm, Dust Storm, Snow Squall, Flood, High Wind) are now "only if it bears on what was
+    asked" and cut to "and 3 more". Event names are matched exactly and with case, so "Tornado
+    Emergency" is not first.
+  - From Dallas, "weather in Reno" is Reno, Nevada although Reno, Texas is 74 km away: one town
+    per name per state is kept, and it is the farther one.
+- Suggested fix: the ordinary-word exemption applies only to lower-case words; a capitalised word
+  after a lead, before "weather"/"forecast", or first in the sentence is a place, and an unknown
+  one is searched. "where", "my mom's", "up north", "state" after a name: search. Carry the reply
+  through a continuation and keep the town for the follow-up window. While the town question is
+  open, a short reply that is no town gets one fixed line ("I need the town and state.").
+  Demote by list (Red Flag, advisories) instead of promoting by list. Add the 78 missing listed
+  sentences to `PlacesTest`. **With the first bullet fixed and the listed sentences in the test,
+  Phase 4 is accepted off the hardware**; the rest may follow as minor items.
+
+### F-171 [MINOR] A backend test that passes or fails by timing
+- Status: OPEN
+- Commit: 5edf188   File: backend/src/test/kotlin/com/operator/backend/decision/LookingUpTest.kt:129-135
+- What goes wrong: CI for 5edf188 failed in `home is where nobody said, whatever somebody else was
+  talking about` (`expected: <[38.8403,-97.6114]> but was: <[]>`). The same commit passes here
+  three times in a row with `--rerun-tasks`, and b3f3aab is green in CI. The test reads the list
+  of weather calls straight after `decide` returns; the call it wants is made inside a timed
+  lookup, so on a slow runner the list is still empty, or the lookup timed out.
+- Suggested fix: find out which (lookup timed out under load, or an assertion racing a call) and
+  make the test independent of wall-clock time. A red run on main that goes green by itself is
+  how real failures get ignored.
 
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
@@ -2120,3 +2195,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 9 part 1, 4543a6c: F-130, F-132, F-113 verified; Phase 5 accepted off-hardware; F-131/F-046 reopened; F-140, F-141 opened.
 - Round 9 part 2, 8bb67d7: F-121, F-102 verified; F-120, F-101, F-122 reopened; F-150 to F-153 opened; acceptance bar for Phase 4 stated.
 - Round 10, 174aa0a: spending limit accepted (F-140, F-131, F-046); Phase 7 start reviewed, not accepted; F-160 to F-165 opened (3 blockers).
+- Round 11 part 1, eb82016: weather acceptance run; F-120, F-101, F-151, F-152, F-122 verified; F-150 reopened on one rule; F-170, F-171 opened.
