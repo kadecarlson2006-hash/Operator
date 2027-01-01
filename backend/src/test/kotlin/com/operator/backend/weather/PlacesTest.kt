@@ -26,21 +26,25 @@ class PlacesTest {
         listOf(
             "what's the overnight forecast", "Temperature today?", "High today?", "weather on friday", "weather on the fourth", "will it rain on my way to work", "how's the weather on the drive home", "is it going to rain at all",
             "will it rain at lunch", "will it rain at the game", "what will it be like at the lake", "weather on the weekend", "do I need to wear a jacket at five", "is it going to be cold on christmas", "do I need to bring an umbrella to work",
-            "what's the weather where I am", "what's the weather like where I live tomorrow", "is there any rain on the radar",
+            "will it rain on me", "will it rain on us tonight", "will it rain on the parade", "will it rain at practice", "will it rain at the ballpark", "is it raining at the house", "weather at the farm", "will it rain at the football game", "weather on the golf course",
+            "will it rain on Mother's Day", "will it rain on mother's day", "will it rain on game day", "what's the weather where I'm standing", "Today's weather", "Tomorrow's weather", "Tonight's forecast", "Current weather", "Hourly forecast", "Also, what's the weather",
+            "Sorry, what's the weather", "Wait, what's the weather tomorrow", "Raining today?", "what's the weather where I am", "what's the weather like where I live tomorrow", "is there any rain on the radar",
         )
 
     /** In small letters, or not by name. None of these is home. */
     private val notHome = listOf(
         "weather at lake tahoe", "weather at yellowstone", "weather at disney world", "weather at wrigley field", "weather on maui", "weather on the coast", "weather at the cabin", "weather at grandma's", "weather overseas", "weather abroad",
         "what's the weather in the US", "weather in martha's vineyard", "what's the weather like where we're going", "what's the weather where I'm from", "weather where we're staying", "is it raining at yosemite", "will it snow on the east coast",
+        "weather in high point", "weather in high springs", "weather in low moor", "weather in Outlook", "weather at our cabin", "weather at my cabin", "weather at my sister's", "is it raining at my sisters tonight", "At lake tahoe what's the weather",
+        "weather to the east", "weather in winter park", "weather in winter haven", "weather in national city", "weather at the grand canyon", "weather at the super bowl", "what's the weather in Denver and then at home", "weather in Denver and also here", "weather in Denver as well as here",
         "what's the weather in Denver versus here", "what's the weather at home and in Denver", "weather in Denver compared to home", "weather in Miami OK", "weather in Salina OK", "I'm driving to yellowstone, what's the weather",
     )
 
     @Test
     fun `somewhere else is never answered with home`() {
         listOf("Salina, Kansas", "Dallas, TX", "Chicago, IL", "Los Angeles, CA", "Columbus, Ohio", "Portland, OR", "Phoenix, AZ", "Houston, TX").forEach { from ->
-            assertEquals(notHome.associateWith { "elsewhere" }, notHome.associateWith { find(it, home(from)) }, "from $from")
-            assertEquals(plain.associateWith { null }, plain.associateWith { find(it, home(from)) }, "from $from")
+            assertEquals(emptyList(), notHome.map { it to find(it, home(from)) }.filter { it.second != "elsewhere" }, "from $from")
+            assertEquals(emptyList(), plain.map { it to find(it, home(from)) }.filter { it.second != null }, "from $from")
         }
     }
 
@@ -63,6 +67,7 @@ class PlacesTest {
             "is it raining in Winston-Salem?" to "Winston-Salem, NC", "weather in Salina Utah" to "Salina, UT", "weather in Abilene Texas tonight" to "Abilene, TX", "weather in Charleston West Virginia" to "Charleston, WV",
             "weather in Independence, Missouri" to "Independence, MO", "weather in Normal, Illinois" to "Normal, IL", "weather in Ontario, California" to "Ontario, CA", "weather in West, Texas" to "West, TX",
             "is the weather in Miami, OK bad" to "Miami, OK", "weather in Washington, DC" to "Washington, DC", "weather in Seattle" to "Seattle, WA",
+            "weather in high point north carolina" to "High Point, NC", "weather in High Point" to "High Point, NC",
         ),
     )
 

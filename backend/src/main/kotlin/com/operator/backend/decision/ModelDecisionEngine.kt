@@ -492,7 +492,8 @@ class ModelDecisionEngine(
         if (!direct && named == Whereabouts.Unsaid && !WeatherQuestion.asksWhen(asked)) return null
         val where = named.takeIf { it != Whereabouts.Unsaid }
             ?: earlier.filter { WeatherQuestion.judge(it) }.asReversed().map { Places.find(it, service.home) }.firstOrNull { it != Whereabouts.Unsaid }
-        if (where == Whereabouts.Elsewhere) return null
+        // "At my mom's house" is not for the web to know, and not for Operator to guess.
+        if (where == Whereabouts.Elsewhere) return if (direct && PersonalQuestion.neverSearch(asked)) ASK_WHICH else null
         val town = (where as? Whereabouts.In)?.town ?: service.home
             ?: return ASK_WHICH
         return service.forecast(town, warningsAsked = WARNINGS.containsMatchIn(asked))

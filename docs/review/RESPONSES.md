@@ -13,6 +13,19 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## Round 14, part 1: F-220
+
+- **A name in the town table wins over the word lists**, in any case: "in high point", "winter park", "national city". "High", "low" and "outlook" right after "in"
+  are taken for a name even where the table has none ("low moor").
+- **Home unless it is somewhere else.** After "at the" and "on the" (and "my", "our") it is home, apart from a short list of away things: cabin, coast, resort, canyon and
+  the like, and "my sister's". "Me", "us", practice, kickoff and any "... day" are home. Without "the", a word that is not known is still
+  somewhere else ("at lake tahoe"). The cost: "at the" and a landmark in small letters that is not in the list gets home's forecast. With a capital it does not.
+- "Today's weather", "Hourly forecast", "Also, ...", "Sorry, ...", "Raining today?" and "High today?" are forecasts, and the last is now judged by the real route too.
+- "And then at home", "and also here", "as well as here" are two places, so they are searched.
+- **Your list is a test**: `docs/eval/weather-sentences.tsv`, all 158, through the whole decision path, from your ten homes: 0 wrong. The sentences you quoted in this round are
+  in `PlacesTest` from eight homes. The alert test now has the telephone and child-abduction emergencies and the storm surge.
+- "Weather at my mom's house" could only end in a refusal, as you said. It now asks which town, and the answer finishes the question.
+
 ## F-212 and F-242
 
 - **F-212** Appointments first, then all-day ones, which are only counted when there is no room ("and 4 all-day").

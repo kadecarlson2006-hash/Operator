@@ -13,6 +13,7 @@ object WeatherQuestion {
     private const val FALLS = """(?:rain|raining|rainy|snow|snowing|snowy|storm|storms|storming|stormy|thunderstorms?|hail|sleet|freeze)"""
 
     private val ABOUT_WEATHER = listOf(
+        Regex("""^(the )?(high|low|sunny|cloudy|hot|cold|humid|windy|icy|foggy|$FALLS)( out| outside)? (today|tonight|tomorrow|outside|right now|this (morning|afternoon|evening|weekend))[?.! ]*$"""),
         Regex("""\b(weather|forecast|wind ?chill|heat index|humidity)\b"""),
         Regex("""\b(what's|what is|what will) the (high|low|highs|lows|wind|winds)\b( (like|speed|be|for|going to be))?( (today|tonight|tomorrow|this|on|right now|outside|like|for)\b|[?.!]*$)"""),
         Regex("""\b(are|will|do) we (getting|get|going to get|expecting|expect|have|having) (any |some |more |much )?$FALLS\b"""),
@@ -46,7 +47,7 @@ object WeatherQuestion {
     )
 
     fun judge(question: String): Boolean {
-        val q = question.lowercase().replace('’', '\'')
+        val q = Places.OPENING.replace(question, "").ifBlank { question }.lowercase().replace('’', '\'')
         if (HISTORY.containsMatchIn(q) || NOT_THE_SKY.containsMatchIn(q)) return false
         return ABOUT_WEATHER.any { it.containsMatchIn(q) }
     }

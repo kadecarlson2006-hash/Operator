@@ -167,5 +167,12 @@ class WeatherTest {
         assertTrue("to be said first: tornado emergency; Tornado Warning; Winter Storm Warning.\n" in text, text)
         assertTrue("only if it bears on what was asked: Red Flag Warning; Flood Watch; Heat Advisory; Wind Advisory; and 2 more." in text, text)
         assertFalse("Blizzard" in text || "Tsunami" in text, text)
+        // Four are named. One about the telephones is not among them, and a storm surge is.
+        val many = service(
+            alerts = listOf("911 Telephone Outage Emergency", "Child Abduction Emergency", "Winter Storm Warning", "Flood Warning", "High Wind Warning", "Storm Surge Warning", "Flash Flood Warning")
+                .joinToString(",", """{"features":[""", "]}") { alert(it, "Extreme") },
+        ).text()
+        assertTrue("to be said first: Flash Flood Warning; Storm Surge Warning; " in many, many)
+        assertTrue("only if it bears on what was asked: 911 Telephone Outage Emergency; Child Abduction Emergency." in many, many)
     }
 }

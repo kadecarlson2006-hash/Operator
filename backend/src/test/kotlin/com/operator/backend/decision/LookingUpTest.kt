@@ -22,6 +22,7 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -143,6 +144,15 @@ class LookingUpTest {
         engine { speaks }.decide(ask("what's the weather in Paris"))
         assertTrue(searched(sent.single()))
         assertTrue(weatherCalls.isEmpty())
+    }
+
+    @Test
+    fun `the weather at a relative's house asks which town that is`(): Unit = runBlocking {
+        val engine = engine(home = "Salina, Kansas") { speaks }
+        assertEquals("Which town do you mean?", engine.decide(ask("what's the weather at my mom's house")).response)
+        assertEquals(emptyList(), sent, "and it is not sent to a search")
+        engine.decide(ask(assertNotNull(engine.withTown("Denver, Colorado"))))
+        assertEquals(listOf(at("Denver, CO")), points())
     }
 
     @Test
