@@ -26,6 +26,12 @@
   in `PlacesTest` from eight homes. The alert test now has the telephone and child-abduction emergencies and the storm surge.
 - "Weather at my mom's house" could only end in a refusal, as you said. It now asks which town, and the answer finishes the question.
 
+## F-233, first part
+
+- The emulator test now gets a first answer. A small server on the emulator stands in for the computer (`FakeComputer.kt`); a line is put in the transcript, and the real app
+  finds the computer, asks, shows the answer, plays it, and stops it from the orb while still listening. The microphone and transcription are not part of it.
+- Still open: the permission-refused path, the missing pictures, the wiring in `Front.kt`, and state after the process is killed.
+
 ## F-212 and F-242
 
 - **F-212** Appointments first, then all-day ones, which are only counted when there is no room ("and 4 all-day").

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -14,6 +15,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
+import com.operator.app.backend.Reach
+import com.operator.app.backend.SpeechPhase
 import com.operator.core.model.OperatorMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,7 +52,23 @@ class StartTest {
         tap("second")
         app.waitUntil(15_000) { container.glassesAudio.session.value }
         assertFalse("speaking up unasked, which sends the room, is never on by itself", container.ambient.enabled)
-        tap("second")
+
+        // From a question to an answer, with everything real but the microphone and the computer.
+        FakeComputer("Herman Melville wrote it.", seconds = 20).use { computer ->
+            assertTrue(container.useAddress(computer.address))
+            app.waitUntil(15_000) { container.locator.state.value.reach == Reach.CONNECTED }
+            container.transcript.add("Hey Operator, who wrote Moby Dick?")
+            app.waitUntil(20_000) { container.decision.state.value.spoken == "Herman Melville wrote it." }
+            assertTrue("${computer.asked}", computer.asked.any { it.first == "/decide" && "\"question\":\"who wrote Moby Dick?\"" in it.second })
+            app.waitUntil(15_000) { container.speech.state.value.phase == SpeechPhase.PLAYING }
+            app.waitUntil(5_000) { app.onAllNodesWithText("Done").fetchSemanticsNodes().isNotEmpty() }
+            tap("main")
+            app.waitUntil(10_000) { app.onAllNodesWithText("Herman Melville wrote it.").fetchSemanticsNodes().isNotEmpty() }
+            app.waitUntil(5_000) { app.onAllNodesWithText("Tap to stop").fetchSemanticsNodes().isNotEmpty() }
+            tap("orb")
+            app.waitUntil(5_000) { !container.speech.state.value.busy }
+            assertTrue("stopping the answer does not stop listening", container.glassesAudio.session.value)
+        }
 
         tap("settings")
         tap("row-How talkative")
