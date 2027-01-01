@@ -47,6 +47,9 @@ class ConversationTracker(
     private val name: String = WakeWord.DEFAULT_NAME,
 ) {
     private var attentionUntil = Long.MIN_VALUE
+
+    /** After a press, when it was pressed: what somebody was already saying is not the question. */
+    private var invitedAt = Long.MIN_VALUE
     private var followUpUntil = Long.MIN_VALUE
     private var openQuestion: String? = null
     private var openUnnamed = false
@@ -63,7 +66,9 @@ class ConversationTracker(
     private var openQuestionEndedAt = Long.MIN_VALUE
 
     /** True while a line without the name could still be meant for Operator. */
-    fun attentive(nowMillis: Long): Boolean = nowMillis <= attentionUntil || nowMillis <= followUpUntil
+    fun attentive(nowMillis: Long): Boolean = asking(nowMillis) || nowMillis <= followUpUntil
+
+    private fun asking(atMillis: Long): Boolean = atMillis in invitedAt..attentionUntil
 
     /** @param named the phone heard the name in the sound itself; see [mangledAddress]. */
     @Synchronized
@@ -75,8 +80,7 @@ class ConversationTracker(
             when (val request = mangledAddress(text)) {
                 null -> Unit
                 "" -> {
-                    attentionUntil = endedAtMillis + attentionMillis
-                    openQuestion = null
+                    listenFrom(endedAtMillis)
                     return Turn.Attention
                 }
                 else -> return question(request, endedAtMillis)
@@ -84,14 +88,13 @@ class ConversationTracker(
         }
 
         if (WakeWord.isBareAddress(text, name)) {
-            attentionUntil = endedAtMillis + attentionMillis
-            openQuestion = null
+            listenFrom(endedAtMillis)
             return Turn.Attention
         }
         if (WakeWord.isAddressed(text, name)) return question(WakeWord.stripAddress(text, name), endedAtMillis)
 
         // Right after the name, anything at all is the question: they just asked for the floor.
-        if (startedAtMillis <= attentionUntil) return question(text, endedAtMillis)
+        if (asking(startedAtMillis)) return question(text, endedAtMillis)
 
         val open = openQuestion
         if (open != null && startedAtMillis - openQuestionEndedAt <= continuationMillis) {
@@ -118,14 +121,21 @@ class ConversationTracker(
     /** The user pressed for the floor, which is as good as the name. */
     @Synchronized
     fun invite(nowMillis: Long) {
-        attentionUntil = nowMillis + attentionMillis
+        listenFrom(nowMillis)
+        invitedAt = nowMillis - PRESS_MILLIS
+    }
+
+    private fun listenFrom(atMillis: Long) {
+        attentionUntil = atMillis + attentionMillis
+        invitedAt = Long.MIN_VALUE
         openQuestion = null
     }
 
     /** Operator has finished speaking: a reply may now skip the name. */
     @Synchronized
     fun onOperatorFinished(atMillis: Long) {
-        attentionUntil = Long.MIN_VALUE
+        // Pressing to ask cuts an answer short, and the end of that answer does not end the asking.
+        if (invitedAt == Long.MIN_VALUE) attentionUntil = Long.MIN_VALUE
         openQuestion = null
         followUpUntil = atMillis + followUpMillis
     }
@@ -147,6 +157,7 @@ class ConversationTracker(
     @Synchronized
     fun reset() {
         attentionUntil = Long.MIN_VALUE
+        invitedAt = Long.MIN_VALUE
         followUpUntil = Long.MIN_VALUE
         openQuestion = null
         awaitingReply = false
@@ -155,6 +166,7 @@ class ConversationTracker(
     private fun question(text: String, endedAtMillis: Long, unnamed: Boolean = false): Turn {
         if (isDismissal(text)) return dismiss(text, named = !unnamed)
         attentionUntil = Long.MIN_VALUE
+        invitedAt = Long.MIN_VALUE
         followUpUntil = Long.MIN_VALUE
         val reply = awaitingReply && words(text).size <= REPLY_WORDS
         awaitingReply = false
@@ -195,6 +207,8 @@ class ConversationTracker(
         /** Words that leave a sentence hanging when it ends on one, and join it to the last when it starts with one. */
         private val JOINING = setOf("in", "on", "at", "for", "of", "to", "from", "with", "about", "near", "by", "or", "and")
         private val HANGING = JOINING + setOf("the", "a", "an", "my", "is", "are", "between", "than", "if")
+        /** Somebody may begin to speak as they press. */
+        private const val PRESS_MILLIS = 300L
         private const val FRAGMENT_WORDS = 3
         private const val REPLY_WORDS = 5
 

@@ -9,7 +9,9 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.KeyEvent
+import android.graphics.Color
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -37,24 +39,29 @@ import com.operator.app.ui.theme.OperatorTheme
 
 class MainActivity : ComponentActivity() {
     /** Opened by something that means "I'm asking now". */
-    private var asked by mutableStateOf(false)
+    private var pressed by mutableStateOf<String?>(null)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (Ask.isAsked(intent)) asked = true
+        Ask.pressed(intent)?.let { pressed = it }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // The screen is black whatever the phone's theme, so what is drawn over it is light.
+        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         // Not when the same screen is being made again.
-        if (savedInstanceState == null && Ask.isAsked(intent)) asked = true
+        if (savedInstanceState == null) pressed = Ask.pressed(intent)
         val container = (application as OperatorApplication).container
         setContent {
             OperatorTheme {
                 val viewModel: OperatorViewModel = viewModel(factory = OperatorViewModel.factory(container))
                 OperatorRoot(viewModel, this)
-                LaunchedEffect(asked) { if (asked) { asked = false; viewModel.ask(this@MainActivity) } }
+                LaunchedEffect(pressed) {
+                    val what = pressed ?: return@LaunchedEffect
+                    pressed = null
+                    if (what == Ask.RESUME) viewModel.resume(this@MainActivity) else viewModel.ask(this@MainActivity)
+                }
             }
         }
     }
@@ -118,14 +125,21 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
     // Asked for when the user first asks about their calendar, and no sooner.
     val calendarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.calendarAsked() }
     val calendarWanted by viewModel.calendarWanted.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { viewModel.resume(activity) }
     LaunchedEffect(calendarWanted) { if (calendarWanted) calendarLauncher.launch(CalendarPermission.PERMISSION) }
 
     var blocked by rememberSaveable { mutableStateOf(false) }
+    var refusals by rememberSaveable { mutableStateOf(0) }
+
+    // Closing the question without answering looks just like "never ask again", the first time.
+    fun answered(given: Map<String, Boolean>) {
+        val refused = given[MicrophonePermission.PERMISSION] == false
+        if (refused) refusals++
+        blocked = refused && refusals > 1 && !activity.shouldShowRequestPermissionRationale(MicrophonePermission.PERMISSION)
+    }
 
     // START asks for everything it needs at once. Only the microphone is essential.
     val startLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        blocked = it[MicrophonePermission.PERMISSION] == false && !activity.shouldShowRequestPermissionRationale(MicrophonePermission.PERMISSION)
+        answered(it)
         viewModel.refreshPermissions()
         if (ContextCompat.checkSelfPermission(activity, MicrophonePermission.PERMISSION) == PackageManager.PERMISSION_GRANTED) {
             viewModel.start(activity)
@@ -134,8 +148,7 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
 
     // The first-run step asks without starting.
     val allowLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { given ->
-        // Refused, and not to be asked again: from here only the phone's settings can change it.
-        blocked = given[MicrophonePermission.PERMISSION] == false && !activity.shouldShowRequestPermissionRationale(MicrophonePermission.PERMISSION)
+        answered(given)
         viewModel.refreshPermissions()
     }
 

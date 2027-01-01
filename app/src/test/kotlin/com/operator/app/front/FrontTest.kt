@@ -14,13 +14,19 @@ class FrontTest {
     fun `each state has its face, its words and its tap`() = listOf(
         Now() to Triple(Face.ASLEEP, "Tap to start", Tap.START),
         on to Triple(Face.LISTENING, "Say “Hey Operator”", Tap.ASK),
-        on.copy(glasses = null) to Triple(Face.LISTENING, "Glasses not connected. Using the phone.", Tap.ASK),
+        on.copy(glasses = null) to Triple(Face.LISTENING, "Using the phone. Answers are out loud.", Tap.ASK),
         on.copy(attentive = true) to Triple(Face.HEARD, "Listening…", Tap.NOTHING),
         on.copy(attentive = true, answering = true) to Triple(Face.THINKING, "Thinking…", Tap.NOTHING),
         on.copy(answering = true, speaking = true) to Triple(Face.SPEAKING, "Tap to stop", Tap.STOP),
         on.copy(muted = true, speaking = true) to Triple(Face.MUTED, "Muted", Tap.UNMUTE),
         on.copy(onCall = true) to Triple(Face.MUTED, "On a call. I'll be back after it.", Tap.NOTHING),
-        on.copy(reach = Reach.NOT_FOUND) to Triple(Face.TROUBLE, "Can't reach home base. Is Operator running on your computer?", Tap.ASK),
+        on.copy(reach = Reach.NOT_FOUND) to Triple(Face.TROUBLE, "Can't reach your computer. Is Operator running on it?", Tap.RETRY),
+        on.copy(microphoneTrouble = true) to Triple(Face.TROUBLE, "I can't hear anything. Another app may be using the microphone.", Tap.RETRY),
+        on.copy(reconnecting = true) to Triple(Face.TROUBLE, "I can't hear you. Reconnecting…", Tap.RETRY),
+        on.copy(settling = true) to Triple(Face.LISTENING, "One moment…", Tap.ASK),
+        on.copy(reach = Reach.LOOKING) to Triple(Face.LISTENING, "Looking for your computer…", Tap.ASK),
+        on.copy(glasses = null, glassesAway = true, answering = true) to Triple(Face.TROUBLE, "Glasses disconnected. Tap to carry on with the phone.", Tap.USE_PHONE),
+        on.copy(glasses = null, glassesAway = true, muted = true) to Triple(Face.MUTED, "Muted", Tap.UNMUTE),
         Now(microphoneBlocked = true) to Triple(Face.ASLEEP, "Operator can't use the microphone. Allow it in your phone's settings.", Tap.START),
     ).forEach { (now, want) -> assertEquals(want, Triple(now.face, now.words, now.tap)) }
 
@@ -34,13 +40,13 @@ class FrontTest {
 
     @Test
     fun `the privacy page names everyone who is sent something`() {
-        val page = privacy(Talk.WHEN_ASKED, spotsName = true).joinToString(" ")
+        val page = privacy(Talk.WHEN_ASKED, spotsName = true).joinToString(" ") { it.second }
         listOf("OpenRouter", "ElevenLabs", "National Weather Service", "not the sound").forEach { assertTrue(it, it in page) }
     }
 
     @Test
     fun `it is never said that nothing leaves the phone when something does`() {
-        assertTrue("Nothing said near you leaves" in privacy(Talk.WHEN_ASKED, spotsName = true)[0])
-        listOf(privacy(Talk.WHEN_ASKED, false), privacy(Talk.SOMETIMES, true), privacy(Talk.TALKATIVE, true)).forEach { assertTrue("everything said near you is sent" in it[0]) }
+        assertTrue("Nothing said near you leaves" in privacy(Talk.WHEN_ASKED, spotsName = true)[0].second)
+        listOf(privacy(Talk.WHEN_ASKED, false), privacy(Talk.SOMETIMES, true), privacy(Talk.TALKATIVE, true)).forEach { assertTrue("everything said near you is sent" in it[0].second) }
     }
 }

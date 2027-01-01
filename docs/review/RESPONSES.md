@@ -13,6 +13,26 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## Round 13: F-230, and most of F-231, F-232 and F-240
+
+For re-review. The screens are compiled and drawn only in CI, so their new pictures follow in the next commit. Nothing here has run with real glasses.
+
+- **F-230** The name shown is now that of the route Operator would really open, so another connected headset is no longer called your glasses.
+  Glasses that leave mid-session pause it: microphone closed, answer stopped, a tone, "Glasses disconnected. Tap to carry on with the phone.",
+  and "Waiting for glasses" in the notification and the tile. They resume it by coming back, with a tone (`audio/GlassesAway.kt`).
+  A pause forgets the conversation, as mute does. Nothing unasked is said from the phone's speaker, and the room is not sent for it either.
+  The first run says that without glasses the answers are out loud.
+- **F-240** Done: the pause; a press counts from 300 ms before it, so a sentence already being said is not the question, and it closes on the
+  first one; an answer it cut short no longer ends it; an intent repeated from the recent apps is not a press; the tile says "On a call".
+  Open: what the media session reports and when it is released, the widget while muted, the tile while speaking.
+- **F-231** Done: a visible Stop; opening the app no longer opens the microphone, only its notification's "Tap to start again" does; a tap in trouble
+  tries again; reconnecting, settling and looking for the computer are said; "blocked" only after a second refusal; the reason the voice
+  can't be heard; light system bars. Open: the caption's clock, and Diagnostics outside debug.
+- **F-191, F-232** Done: all on your list that the above does not name, except that the privacy page has five titled parts, not four, and Voice
+  says where it is set rather than offering a choice. Please judge the pictures once they are in.
+
+Next: the open parts above, then **F-241**, **F-190**, **F-212**, **F-211**, **F-210**, **F-213**, **F-233**, **F-242**.
+
 ## Rounds 12 and 13
 
 Fixed, for re-review:

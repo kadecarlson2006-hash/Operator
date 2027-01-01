@@ -199,4 +199,15 @@ class ConversationTrackerTest {
         assertEquals(Turn.Dismissed, t.onHeard("Operator, $said", 4_000, 4_500))
         assertEquals(back to false, t.tookBack to t.wantedBack, said)
     }
+
+    @Test
+    fun `a press is for what is said after it, and outlives the answer it cut short`() {
+        val t = ConversationTracker()
+        t.invite(10_000)
+        assertEquals(Turn.Ambient, t.onHeard("So I told him the deadline is Thursday.", 8_000, 10_500), "already being said")
+        assertEquals(false to true, t.attentive(9_000) to t.attentive(9_800))
+        t.onOperatorFinished(10_200)
+        assertEquals(Turn.Question("the deadline for the press line"), t.onHeard("the deadline for the press line", 11_000, 12_000))
+        assertEquals(Turn.Ambient, t.onHeard("the deadline for the press line.", 15_000, 16_000), "once")
+    }
 }

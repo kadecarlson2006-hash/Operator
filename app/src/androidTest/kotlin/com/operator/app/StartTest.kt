@@ -59,9 +59,21 @@ class StartTest {
 
         app.activityRule.scenario.recreate()
         app.waitUntil(10_000) { app.onAllNodesWithTag("orb").fetchSemanticsNodes().isNotEmpty() }
-        assertTrue("and would be after the phone restarts", container.settings.listening)
         assertTrue("still listening after the screen is made again", container.glassesAudio.session.value)
+        tap("orb")
+        app.waitUntil(5_000) { container.attentive.value }
+        tap("mute")
+        app.waitUntil(5_000) { container.stateManager.current.muted }
+        tap("mute")
+        app.waitUntil(5_000) { !container.stateManager.current.muted }
         app.onNodeWithTag("orb").performTouchInput { longClick() }
+        app.waitUntil(15_000) { !container.glassesAudio.session.value }
+        app.activityRule.scenario.recreate()
+        app.waitForIdle()
+        assertFalse("opening the app does not open the microphone", container.glassesAudio.session.value)
+        tap("orb")
+        app.waitUntil(15_000) { container.glassesAudio.session.value }
+        app.onNodeWithTag("stop").performClick()
         app.waitUntil(15_000) { !container.glassesAudio.session.value }
 
         app.waitUntil(5_000) { !container.settings.listening }

@@ -13,6 +13,7 @@ import com.operator.app.transcription.ListenState
 import com.operator.app.transcription.ListenStatus
 import com.operator.core.transcription.TranscriptEntry
 import com.operator.core.audio.AudioLoopbackState
+import com.operator.core.audio.HeadsetChoice
 import com.operator.core.config.OperatorConfig
 import com.operator.core.diagnostics.RouteEvent
 import com.operator.core.glasses.GlassesAction
@@ -40,6 +41,7 @@ data class OperatorUiState(
     /** The name was just heard, or the orb was tapped. */
     val attentive: Boolean = false,
     val onCall: Boolean = false,
+    val glassesAway: Boolean = false,
     /** Where the Operator computer is, and whether it answers. */
     val connection: Connection = Connection(null),
     /** Whether this phone can listen for the name without sending anything. */
@@ -57,8 +59,8 @@ data class OperatorUiState(
     val config: OperatorConfig = OperatorConfig(),
     val appVersion: String = "",
 ) {
-    /** The glasses or headset in use, by name. */
-    val headset: String? get() = routes.communicationDevices.firstOrNull { it.usesCommunicationLink }?.name
+    /** What Operator listens through, by name, when that is not the phone. Another headset being connected is not enough. */
+    val headset: String? get() = HeadsetChoice.resolve(loopback.selection, routes.inputs, routes.outputs).input?.takeIf { it.usesCommunicationLink }?.name
 
     fun now(microphoneBlocked: Boolean = false) = Now(
         inSession = inSession,
@@ -69,6 +71,9 @@ data class OperatorUiState(
         attentive = attentive,
         microphoneAllowed = microphonePermissionGranted,
         microphoneBlocked = microphoneBlocked && !microphonePermissionGranted,
+        reconnecting = listen.status == ListenStatus.RECONNECTING,
+        settling = listen.status == ListenStatus.CALIBRATING,
+        glassesAway = glassesAway,
         microphoneTrouble = listen.status == ListenStatus.ERROR,
         reach = connection.reach,
         glasses = headset,

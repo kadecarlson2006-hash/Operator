@@ -1,8 +1,10 @@
 package com.operator.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +63,8 @@ data class HomeActions(
     val onVerdict: (String) -> Unit = {},
     val onOpenSettings: () -> Unit = {},
     val onPhoneSettings: () -> Unit = {},
+    val onRetry: () -> Unit = {},
+    val onUsePhone: () -> Unit = {},
 )
 
 internal fun HomeActions.tap(now: Now) = when (now.tap) {
@@ -68,6 +72,8 @@ internal fun HomeActions.tap(now: Now) = when (now.tap) {
     Tap.ASK -> onAsk()
     Tap.STOP -> onStopSpeaking()
     Tap.UNMUTE -> onToggleMute()
+    Tap.RETRY -> onRetry()
+    Tap.USE_PHONE -> onUsePhone()
     Tap.NOTHING -> Unit
 }
 
@@ -77,9 +83,9 @@ internal fun HomeScreen(now: Now, level: () -> Float, last: DecisionState, still
     BoxWithConstraints(Modifier.fillMaxSize().background(OperatorColors.Background).safeDrawingPadding()) {
         val tall = maxHeight
         val orb = minOf(maxWidth * 0.72f, maxHeight * 0.42f, 300.dp)
-        // Scrolls only when large text needs more room than there is.
+        // Scrolls only when large text needs more room than there is. Stop and Settings never scroll away.
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = tall).padding(horizontal = 20.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(bottom = BOTTOM).verticalScroll(rememberScrollState()).heightIn(min = tall - BOTTOM).padding(horizontal = 20.dp).padding(top = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -90,22 +96,38 @@ internal fun HomeScreen(now: Now, level: () -> Float, last: DecisionState, still
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 16.dp)) {
                 Orb(now, level, still, onTap = { actions.tap(now) }, onLongPress = actions.onStopListening, size = orb)
-                Text(
-                    now.words,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = if (now.face == Face.TROUBLE) OperatorColors.Amber else OperatorColors.Cream,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 20.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag("words"),
-                )
+                WordsLine(now, still, Modifier.padding(top = 20.dp))
             }
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 // Room is kept for it, so that the orb stays where it is when an answer comes.
                 Box(Modifier.fillMaxWidth().heightIn(min = 130.dp), contentAlignment = Alignment.BottomCenter) { LastExchange(last, actions.onVerdict) }
-                TextButton(onClick = actions.onOpenSettings, modifier = Modifier.heightIn(min = 48.dp).testTag("settings")) {
-                    Text("Settings", style = MaterialTheme.typography.bodyLarge, color = OperatorColors.CreamDim)
-                }
             }
         }
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(min = BOTTOM), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            if (now.inSession) Quiet("Stop", "stop", actions.onStopListening)
+            Quiet("Settings", "settings", actions.onOpenSettings)
+        }
+    }
+}
+
+private val BOTTOM = 64.dp
+
+@Composable
+private fun Quiet(label: String, tag: String, onClick: () -> Unit) = TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp).testTag(tag)) {
+    Text(label, style = MaterialTheme.typography.bodyLarge, color = OperatorColors.CreamDim, maxLines = 1)
+}
+
+/** The one line under the orb. It changes with the orb, on the same curve. */
+@Composable
+internal fun WordsLine(now: Now, still: Boolean, modifier: Modifier = Modifier) {
+    Crossfade(now.words to now.face, modifier, animationSpec = changing(still), label = "words") { (words, face) ->
+        Text(
+            words,
+            style = MaterialTheme.typography.headlineSmall,
+            color = if (face == Face.TROUBLE) OperatorColors.Amber else OperatorColors.Cream,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.testTag("words"),
+        )
     }
 }
 
@@ -125,6 +147,7 @@ private fun MuteButton(muted: Boolean, onToggle: () -> Unit) {
     Button(
         onClick = onToggle,
         modifier = Modifier.heightIn(min = 48.dp).testTag("mute"),
+        border = if (muted) null else BorderStroke(1.dp, OperatorColors.CreamDim),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (muted) OperatorColors.Cream else OperatorColors.SurfaceRaised,
             contentColor = if (muted) OperatorColors.Background else OperatorColors.Cream,

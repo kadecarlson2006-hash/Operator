@@ -997,3 +997,11 @@ the model cannot load, everything is sent as before, because a name that does no
 - Android opens a microphone only from a screen, so anything pressed while Operator is off brings the app up. It comes through
   an alias that other apps cannot use, because any of them could otherwise open the microphone.
 - Muted means muted: none of them asks while muted. The tile and the orb unmute instead, and that is said on them.
+
+## ADR-068: Operator waits for the glasses
+
+- If the glasses leave while they are in use, Operator pauses. Going on with the phone would listen from a pocket and answer out
+  loud to the room. It goes on when they return, or when the user taps to carry on with the phone.
+- Starting without glasses is a choice, and the screen says that answers are out loud.
+- What nobody asked for is said only through something worn, whatever else is chosen.
+- Opening the app does not open the microphone. It used to go on where it had left off.

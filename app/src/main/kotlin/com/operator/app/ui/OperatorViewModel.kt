@@ -70,7 +70,7 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
         val connection: Connection,
     )
 
-    private data class Session(val on: Boolean, val attentive: Boolean, val onCall: Boolean)
+    private data class Session(val on: Boolean, val attentive: Boolean, val onCall: Boolean, val glassesAway: Boolean)
 
     private val audioSection = combine(
         container.loopback.state,
@@ -93,7 +93,7 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
             container.speech.state,
             container.decision.state,
             container.ambient.state,
-            combine(container.glassesAudio.session, container.attentive, container.calls.active, ::Session),
+            combine(container.glassesAudio.session, container.attentive, container.calls.active, container.glassesAway, ::Session),
             container.locator.state,
             ::VoiceSection,
         ),
@@ -120,6 +120,7 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
             inSession = ai.voice.session.on,
             attentive = ai.voice.session.attentive,
             onCall = ai.voice.session.onCall,
+            glassesAway = ai.voice.session.glassesAway,
             connection = ai.voice.connection,
             namesSpottedOnPhone = container.nameSpotter != null,
             transcript = ai.transcript,
@@ -152,9 +153,9 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
     val level: StateFlow<Float> = container.listen.state.map { (it.level * 16).roundToInt() / 16f }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0f)
 
-    /** It was listening when the phone or the app was last stopped, and nobody asked it to stop. */
+    /** It was listening when the phone or the app was last stopped, and the user has pressed to go on. Opening the app is not enough. */
     fun resume(context: Context) {
-        if (container.settings.setUp && container.settings.listening && container.microphonePermission.granted.value && !container.glassesAudio.session.value) start(context)
+        if (container.settings.setUp && container.microphonePermission.granted.value && !container.glassesAudio.session.value) start(context)
     }
 
     private val _setUp = MutableStateFlow(container.settings.setUp)
@@ -174,9 +175,11 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
         setAmbient(talk.volunteers)
     }
 
-    fun setPersonality(personality: Personality) = setWit(personality.wit)
+    fun setPersonality(personality: Personality) { if (Personality.of(container.stateManager.current.wit) != personality) setWit(personality.wit) }
 
     fun askNow() = container.askNow()
+    fun retry() = container.retry()
+    fun carryOnWithPhone() = container.carryOnWithPhone()
 
     /** From a shortcut, the tile or the widget: start if need be, then ask. Without permission the screen says what is missing. */
     fun ask(context: Context) {

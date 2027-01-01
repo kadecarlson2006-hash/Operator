@@ -2,12 +2,14 @@ package com.operator.app.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.combinedClickable
@@ -21,6 +23,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -42,6 +47,10 @@ import com.operator.app.ui.theme.OperatorColors
 /** One curve for every change of state. */
 private val Ease = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 private const val CHANGE_MILLIS = 220
+
+/** How everything on the screen changes, or nothing when [still]. */
+internal fun <T> changing(still: Boolean): FiniteAnimationSpec<T> = if (still) snap() else tween(CHANGE_MILLIS, easing = Ease)
+private val BARS = listOf(0.35f, 0.7f, 0.95f, 0.7f, 0.35f)
 private val Grey = Color(0xFF6E6A61)
 
 /**
@@ -112,6 +121,15 @@ internal fun Orb(now: Now, level: () -> Float, still: Boolean, onTap: () -> Unit
                     drawCircle(Brush.sweepGradient(listOf(Color.Transparent, OperatorColors.Cream, Color.Transparent)), inner * 1.16f, style = Stroke(whole * 0.035f))
                 }
                 Face.HEARD -> drawCircle(OperatorColors.Cream, inner * 1.12f, style = Stroke(whole * 0.03f))
+                // The way in, so it has to look like something to press.
+                Face.ASLEEP -> drawCircle(OperatorColors.Amber, whole * 0.72f, style = Stroke(whole * 0.02f))
+                // A voice, told apart from listening without having to move.
+                Face.SPEAKING -> BARS.forEachIndexed { i, tall ->
+                    val height = inner * (tall + (if (i % 2 == 0) wave else 1 - wave) * 0.22f * (if (moves) 1 else 0))
+                    val wide = inner * 0.13f
+                    val x = center.x + (i - BARS.size / 2) * wide * 2.1f
+                    drawRoundRect(OperatorColors.Background, Offset(x - wide / 2, center.y - height / 2), Size(wide, height), CornerRadius(wide / 2))
+                }
                 Face.TROUBLE -> drawCircle(OperatorColors.Amber, whole * 0.86f, style = Stroke(whole * 0.05f))
                 else -> Unit
             }

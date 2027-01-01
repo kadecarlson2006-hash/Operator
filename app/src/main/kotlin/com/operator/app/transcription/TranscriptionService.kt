@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import com.operator.app.MainActivity
 import com.operator.app.OperatorApplication
 import com.operator.app.R
+import com.operator.app.reach.Ask
 import com.operator.app.di.OperatorContainer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -111,11 +112,12 @@ class TranscriptionService : Service() {
         if (watching?.isActive == true) return
         watching = scope.launch {
             launch {
-                combine(container.stateManager.state, container.listen.state, container.calls.active) { operator, listen, onCall ->
+                combine(container.stateManager.state, container.listen.state, container.calls.active, container.glassesAway) { operator, listen, onCall, away ->
                     when {
                         !operator.isProcessing -> Shown.OFF
                         operator.muted -> Shown.MUTED
                         onCall -> Shown.ON_CALL
+                        away -> Shown.AWAY
                         listen.status == ListenStatus.RECONNECTING || listen.status == ListenStatus.ERROR -> Shown.NO_MICROPHONE
                         else -> Shown.LISTENING
                     }
@@ -134,9 +136,9 @@ class TranscriptionService : Service() {
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_listening)
             .setContentTitle("Operator stopped listening")
-            .setContentText("Tap to open it and start again.")
+            .setContentText("Tap to start again.")
             .setAutoCancel(true)
-            .setContentIntent(openApp())
+            .setContentIntent(Ask.pending(this, Ask.RESUME))
             .build()
         getSystemService(NotificationManager::class.java)?.notify(RESUME_NOTIFICATION_ID, notification)
     }
@@ -196,6 +198,7 @@ class TranscriptionService : Service() {
         LISTENING("Operator is listening", "Say “Hey Operator”, or press Ask."),
         MUTED("Operator is muted", "The microphone is closed."),
         ON_CALL("Operator is waiting", "The microphone is closed while you are on a call."),
+        AWAY("Operator is waiting for your glasses", "The microphone is closed until they are back."),
         OFF("Operator is off", "The microphone is closed."),
         NO_MICROPHONE("Operator can't hear", "The microphone is not available. Trying again."),
     }

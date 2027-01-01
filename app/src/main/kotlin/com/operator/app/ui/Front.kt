@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.operator.app.backend.Reach
 import com.operator.app.front.Personality
 import com.operator.app.front.Talk
 import com.operator.app.ui.theme.OperatorColors
@@ -56,6 +57,8 @@ internal fun Front(
         onVerdict = actions.onSendFeedback,
         onOpenSettings = { settings = true },
         onPhoneSettings = onPhoneSettings,
+        onRetry = viewModel::retry,
+        onUsePhone = viewModel::carryOnWithPhone,
     )
 
     if (!setUp) {
@@ -66,6 +69,7 @@ internal fun Front(
         FirstRun(
             step, now, { level }, still, answered = before >= 0 && state.decision.spokenCount > before, state.namesSpottedOnPhone, home,
             FirstRunActions(onAllow, onPhoneSettings, onBluetoothSettings, onNext = { step = Step.SAY_IT; actions.onStart() }, onDone = viewModel::finishSetUp),
+            state.connection, actions.onSetAddress,
         )
         return
     }
@@ -86,12 +90,20 @@ internal fun Front(
                         it.purpose == GlassesAction.Purpose.CONNECT && state.glasses.registration != GlassesRegistration.REGISTERED ||
                             it.purpose == GlassesAction.Purpose.CAMERA && state.glasses.registration == GlassesRegistration.REGISTERED
                     },
-                    state.appVersion,
+                    whyNoVoice = when {
+                        state.operator.muted -> "Unmute to hear it."
+                        state.onCall -> "It can be heard after your call."
+                        state.connection.reach != Reach.CONNECTED -> "It can be heard once your computer is connected."
+                        now.glasses == null -> "Put your glasses on to hear it. Otherwise it would be said out loud."
+                        else -> null
+                    },
+                    version = state.appVersion,
                 ),
                 SettingsActions(
                     onTalk = viewModel::setTalk, onPersonality = viewModel::setPersonality, onHearVoice = viewModel::hearVoice, onLoadMemories = viewModel::loadMemories,
                     onForget = viewModel::forget, onSetAddress = actions.onSetAddress, onGlassesStep = actions.onGlassesAction, onDiagnostics = { settings = false; diagnostics = true },
                 ),
+                still,
             )
         }
     }

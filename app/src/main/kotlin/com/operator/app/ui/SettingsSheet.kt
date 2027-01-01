@@ -1,11 +1,13 @@
 package com.operator.app.ui
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -13,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -27,18 +30,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.operator.app.R
 import com.operator.app.backend.Connection
 import com.operator.app.backend.Reach
 import com.operator.app.backend.SavedMemory
 import com.operator.app.front.Personality
 import com.operator.app.front.Talk
 import com.operator.app.front.privacy
+import com.operator.app.front.privacyInBrief
 import com.operator.app.ui.theme.OperatorColors
 import com.operator.core.glasses.GlassesAction
 
@@ -54,6 +62,8 @@ data class SettingsState(
     val glasses: String? = null,
     /** Connecting the glasses' camera, where that is still to be done. */
     val glassesSteps: List<GlassesAction> = emptyList(),
+    /** Why the voice could not be heard just now, when it could not. */
+    val whyNoVoice: String? = null,
     val version: String = "",
 )
 
@@ -70,20 +80,22 @@ data class SettingsActions(
 
 /** Six rows, one open at a time. [openFirst] is for tests. */
 @Composable
-internal fun SettingsContent(state: SettingsState, actions: SettingsActions, openFirst: String? = null) {
+internal fun SettingsContent(state: SettingsState, actions: SettingsActions, still: Boolean = false, openFirst: String? = null) {
+    LaunchedEffect(Unit) { actions.onLoadMemories() }
     var open by rememberSaveable { mutableStateOf(openFirst) }
 
     @Composable
     fun section(title: String, now: String, content: @Composable () -> Unit) {
         val isOpen = open == title
-        Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().animateContentSize(changing(still))) {
             Row(
                 Modifier.fillMaxWidth().clickable(role = Role.Button) { open = if (isOpen) null else title }
                     .semantics { stateDescription = if (isOpen) "Open" else "Closed" }.heightIn(min = 56.dp).padding(vertical = 8.dp).testTag("row-$title"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(title, style = MaterialTheme.typography.bodyLarge, color = OperatorColors.Cream, modifier = Modifier.weight(1f))
-                Text(now, style = MaterialTheme.typography.bodyMedium, color = OperatorColors.CreamDim, textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                Text(now, style = MaterialTheme.typography.bodyMedium, color = OperatorColors.CreamDim, textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+                Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = OperatorColors.CreamDim, modifier = Modifier.size(20.dp).rotate(if (isOpen) 180f else 0f))
             }
             if (isOpen) Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) { content() }
             HorizontalDivider(color = OperatorColors.Outline)
@@ -97,14 +109,19 @@ internal fun SettingsContent(state: SettingsState, actions: SettingsActions, ope
         section("Personality", state.personality.label) {
             Column(Modifier.selectableGroup()) { Personality.entries.forEach { p -> Choice(p.label, null, p == state.personality) { actions.onPersonality(p) } } }
         }
-        section("Voice", "") {
-            Words("The voice is chosen on your computer.")
-            Button(onClick = actions.onHearVoice, modifier = Modifier.heightIn(min = 48.dp)) { Text("Hear it") }
+        section("Voice", "Set on your computer") {
+            Words("The voice is the one in Operator's settings file on your computer.")
+            state.whyNoVoice?.let { Words(it) } ?: Button(onClick = actions.onHearVoice, modifier = Modifier.heightIn(min = 48.dp)) { Text("Hear it") }
         }
-        section("Privacy", "") { privacy(state.talk, state.spotsName).forEach { Words(it) } }
-        section("Memory", "") { Memories(state.memories, actions) }
+        section("Privacy", privacyInBrief(state.talk, state.spotsName)) {
+            privacy(state.talk, state.spotsName).forEach { (title, text) ->
+                Text(title, style = MaterialTheme.typography.bodyLarge, color = OperatorColors.Cream, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
+                Words(text)
+            }
+        }
+        section("Memory", state.memories.items?.size?.let { if (it == 0) "Nothing yet" else if (it == 1) "One thing" else "$it things" }.orEmpty()) { Memories(state.memories, actions) }
         section("Connection", if (state.connection.reach == Reach.CONNECTED) "Connected" else "Not connected") {
-            Words(state.glasses?.let { "Listening and speaking through $it." } ?: "No glasses connected. Connect them in the Meta AI app, as you would for music.")
+            Words(state.glasses?.let { "Listening and speaking through $it." } ?: "No glasses in use, so Operator listens and answers through the phone. Connect them in the Meta AI app, as you would for music.")
             state.glassesSteps.forEach { step ->
                 Button(onClick = { actions.onGlassesStep(step) }, modifier = Modifier.heightIn(min = 48.dp).padding(bottom = 8.dp)) {
                     Text(if (step.purpose == GlassesAction.Purpose.CAMERA) "Allow the glasses' camera" else "Connect the glasses' camera")
@@ -114,7 +131,7 @@ internal fun SettingsContent(state: SettingsState, actions: SettingsActions, ope
         }
         Text("About", style = MaterialTheme.typography.bodyLarge, color = OperatorColors.Cream, modifier = Modifier.padding(top = 20.dp))
         Words("Operator ${state.version}")
-        TextButton(onClick = actions.onDiagnostics, modifier = Modifier.heightIn(min = 48.dp).testTag("diagnostics")) { Text("Diagnostics", color = OperatorColors.Amber) }
+        TextButton(onClick = actions.onDiagnostics, modifier = Modifier.heightIn(min = 48.dp).testTag("diagnostics")) { Text("Diagnostics", style = MaterialTheme.typography.bodyMedium, color = OperatorColors.CreamDim) }
     }
 }
 
@@ -134,7 +151,6 @@ private fun Choice(label: String, detail: String?, chosen: Boolean, onChoose: ()
 
 @Composable
 private fun Memories(list: MemoryList, actions: SettingsActions) {
-    LaunchedEffect(Unit) { actions.onLoadMemories() }
     var asking by remember { mutableStateOf<SavedMemory?>(null) }
     val items = list.items
     when {
@@ -160,12 +176,12 @@ private fun Memories(list: MemoryList, actions: SettingsActions) {
 }
 
 @Composable
-private fun Address(connection: Connection, onSave: (String) -> Boolean) {
+internal fun Address(connection: Connection, onSave: (String) -> Boolean) {
     Words(
         when (connection.reach) {
-            Reach.CONNECTED -> "Your computer was found by itself."
-            Reach.NOT_PAIRED -> "Your computer answered, but this phone isn't paired with it. Install the app again from there."
-            else -> "Your computer is looked for by itself. If it isn't found, type the address that start-operator shows."
+            Reach.CONNECTED -> "Connected to your computer."
+            Reach.NOT_PAIRED -> "Your computer answered, but doesn't know this phone. Put the app on again from there."
+            else -> "Your computer is looked for by itself. If it isn't found, type the address it shows when Operator starts."
         },
     )
     var typed by rememberSaveable(connection.address) { mutableStateOf(connection.address.orEmpty().removePrefix("http://")) }

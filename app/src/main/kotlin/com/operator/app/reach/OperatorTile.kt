@@ -21,7 +21,9 @@ class OperatorTile : TileService() {
 
     override fun onStartListening() {
         showing = scope.launch {
-            combine(container.glassesAudio.session, container.stateManager.state) { on, state -> if (!on) "Off" else if (state.muted) "Muted" else "Listening" }.collect { said ->
+            combine(container.glassesAudio.session, container.stateManager.state, container.calls.active, container.glassesAway) { on, state, onCall, away ->
+                if (!on) "Off" else if (state.muted) "Muted" else if (onCall) "On a call" else if (away) "Waiting for glasses" else "Listening"
+            }.collect { said ->
                 qsTile?.apply {
                     state = if (said == "Listening") Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
                     subtitle = said

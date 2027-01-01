@@ -327,7 +327,7 @@ class OperatorBackendClient(
 
     private fun unreachable(): BackendException {
         onUnreachable()
-        return BackendException("Can't reach the Operator computer.", unreachable = true)
+        return BackendException("Can't reach your computer.", unreachable = true)
     }
 
     /** Whether an Operator that knows this phone is at [at]. Quick, because several may be tried. */

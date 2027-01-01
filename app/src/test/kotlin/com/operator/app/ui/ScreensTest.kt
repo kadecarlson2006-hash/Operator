@@ -67,6 +67,9 @@ class ScreensTest {
     @Test fun speaking() = home("home-speaking", on.copy(speaking = true), last = said)
     @Test fun muted() = home("home-muted", on.copy(muted = true))
     @Test fun trouble() = home("home-trouble", on.copy(reach = Reach.NOT_FOUND))
+    @Test fun glassesAway() = home("home-glasses-away", on.copy(glasses = null, glassesAway = true))
+    @Test fun onThePhone() = home("home-phone", on.copy(glasses = null))
+    @Test fun onACall() = home("home-call", on.copy(onCall = true))
     @Test fun largeText() = home("home-large-text", on.copy(glasses = null), last = said, fontScale = 2f)
 
     private fun step(name: String, step: Step, now: Now, answered: Boolean = false, fontScale: Float = 1f) {
@@ -79,16 +82,19 @@ class ScreensTest {
     @Test fun firstGlasses() = step("first-2-glasses", Step.GLASSES, Now())
     @Test fun firstGlassesOn() = step("first-2-connected", Step.GLASSES, Now(glasses = "Ray-Ban Meta"))
     @Test fun firstSayIt() = step("first-3-say-it", Step.SAY_IT, on)
+    @Test fun firstLost() = step("first-3-lost", Step.SAY_IT, on.copy(reach = Reach.NOT_FOUND))
+    @Test fun firstLarge() = step("first-2-large-text", Step.GLASSES, Now(), fontScale = 2f)
     @Test fun firstAnswered() = step("first-3-answered", Step.SAY_IT, on, answered = true)
 
     private fun settings(name: String, open: String?, state: SettingsState = SettingsState(glasses = "Ray-Ban Meta", connection = Connection("http://192.168.1.20:8080", Reach.CONNECTED), version = "1.0"), fontScale: Float = 1f) {
-        show(fontScale) { Box(Modifier.background(OperatorColors.Surface)) { SettingsContent(state, SettingsActions(), openFirst = open) } }
+        show(fontScale) { Box(Modifier.background(OperatorColors.Surface)) { SettingsContent(state, SettingsActions(), still = true, openFirst = open) } }
         picture(name)
     }
 
     @Test fun settingsClosed() = settings("settings", null)
     @Test fun settingsTalk() = settings("settings-talk", "How talkative")
     @Test fun settingsPrivacy() = settings("settings-privacy", "Privacy")
+    @Test fun settingsVoice() = settings("settings-voice", "Voice")
     @Test fun settingsMemory() = settings("settings-memory", "Memory", SettingsState(memories = MemoryList(listOf(SavedMemory("1", "The spare key is under the blue pot.")))))
     @Test fun settingsConnection() = settings("settings-connection", "Connection")
     @Test fun settingsLargeText() = settings("settings-large-text", "How talkative", fontScale = 2f)
@@ -99,17 +105,18 @@ class ScreensTest {
         val now = androidx.compose.runtime.mutableStateOf(Now())
         val actions = HomeActions(
             onStart = { did += "start" }, onAsk = { did += "ask" }, onStopSpeaking = { did += "quiet" }, onStopListening = { did += "stop" },
-            onToggleMute = { did += "mute" }, onPhoneSettings = { did += "phone" },
+            onToggleMute = { did += "mute" }, onPhoneSettings = { did += "phone" }, onRetry = { did += "retry" }, onUsePhone = { did += "carry on" },
         )
         show { HomeScreen(now.value, { 0f }, DecisionState(), still = true, actions = actions) }
-        listOf(Now(), on, on.copy(speaking = true), on.copy(muted = true), on.copy(answering = true), Now(microphoneBlocked = true)).forEach {
+        listOf(Now(), on, on.copy(speaking = true), on.copy(muted = true), on.copy(answering = true), Now(microphoneBlocked = true), on.copy(reconnecting = true), on.copy(glassesAway = true)).forEach {
             now.value = it
             compose.onNodeWithTag("orb").performClick()
         }
         now.value = on
         compose.onNodeWithTag("orb").performTouchInput { longClick() }
         compose.onNodeWithTag("mute").performClick()
-        assertEquals(listOf("start", "ask", "quiet", "mute", "phone", "stop", "mute"), did)
+        compose.onNodeWithTag("stop").performClick()
+        assertEquals(listOf("start", "ask", "quiet", "mute", "phone", "retry", "carry on", "stop", "mute", "stop"), did)
     }
 
     @Test
