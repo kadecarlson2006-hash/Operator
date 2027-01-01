@@ -11,13 +11,13 @@ Open: 2 BLOCKER, 25 MAJOR, 18 MINOR. Verified: 95. Plus the build requirements i
 
 | Phase | Reviewer's position |
 |---|---|
-| 1 "Hey Operator", 2 Hearing, 3 One START button | Accepted off the hardware (round 5) |
+| 1 "Hey Operator", 2 Hearing, 3 One START button | Accepted off the hardware (round 5) **as they stood at f8fabd2. Withdrawn for 1 and 2 at a991471: F-390 (blocker)** |
 | 4 Weather, speed | Accepted off the hardware (round 15); F-220 open on a few time phrases |
 | 5 Camera | Accepted off the hardware (round 9) |
 | 7 Conversation | Not accepted: F-380 (blocker), F-370, F-261, F-330, F-190 (four faults), F-212 |
 | 8 One-screen app | Close: F-232 small items, F-233 tests; a voice picker is accepted as after plug-in day |
 | 9 Ways to reach Operator, sounds | Not accepted: F-240, F-241, F-300; most of what is left is HW |
-| 10 Security, spending, supervision | Spending limit accepted; F-242, F-250 open; F-291 away from home: Tailscale is built and nothing unsafe found; six items left, then the real tunnel decides |
+| 10 Security, spending, supervision | Spending limit accepted; F-242, F-250 open; F-291 away from home: items 1 to 5 verified, small things left, then the real tunnel decides |
 | 6 Freeze | Not started |
 
 Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
