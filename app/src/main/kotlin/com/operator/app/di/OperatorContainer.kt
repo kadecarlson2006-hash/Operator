@@ -246,6 +246,7 @@ class OperatorContainer(app: Application) {
 
     fun stopTalking() {
         cues.stop()
+        if (speech.state.value.busy) cues.deafen()
         glassesAudio.stopSpeaking()
     }
 
@@ -288,7 +289,8 @@ class OperatorContainer(app: Application) {
     private fun tickIfSlow(askedAtMillis: Long) {
         tick?.cancel()
         tick = appScope.launch {
-            delay((askedAtMillis + TICK_MILLIS - System.currentTimeMillis()).coerceAtLeast(0))
+            // It has been heard, but not asked yet: this runs at once if there is nothing to wait for.
+            delay((askedAtMillis + TICK_MILLIS - System.currentTimeMillis()).coerceAtLeast(100))
             if (decision.state.value.answering && !talking() && listen.state.value.status != ListenStatus.CAPTURING) cues.working()
         }
     }
@@ -348,7 +350,7 @@ class OperatorContainer(app: Application) {
         return true
     }
 
-    private fun isMute(turn: Turn.Question) = !turn.unnamed && LocalRequests.isMute(turn.text)
+    private fun isMute(turn: Turn.Question) = !turn.unnamed && !turn.byEar && LocalRequests.isMute(turn.text)
 
     @Volatile private var acknowledgedAt = -ACKNOWLEDGED_MILLIS
 
@@ -387,6 +389,11 @@ class OperatorContainer(app: Application) {
         selectionSupplier = ::audioSelection,
         audioAllowed = { !silenced() && stateManager.current.isProcessing },
         waiting = { calls.active.value && !stateManager.current.muted && stateManager.current.isProcessing },
+        onEnded = {
+            cues.stop()
+            droppedByCall = false
+            abandonConversation()
+        },
     )
 
     /** Meta Wearables toolkit when compiled in, otherwise an honest no-op (ADR-004 / ADR-013). */
@@ -445,7 +452,7 @@ class OperatorContainer(app: Application) {
         if (text == DecisionController.STILL_LOOKING) return cues.sayNow(text)
         conversation.onAnswering()
         firstWord(ResponseTimes.Kind.PHONE)
-        return cues.sayNow(text).also { phoneVoice.drop(text); if (it && text != LocalTools.NAME_FIRST) conversation.onOperatorFinished(System.currentTimeMillis()) }
+        return cues.sayNow(text).also { phoneVoice.drop(text); if (it && text != LocalTools.NAME_FIRST && text != DROPPED_BY_CALL) conversation.onOperatorFinished(System.currentTimeMillis()) }
     }
 
     /** Until whoever is talking stops, and what they said has come back as words. */
@@ -516,9 +523,9 @@ class OperatorContainer(app: Application) {
                 is Turn.Question -> if (!isMute(turn) && !turn.continues && !(turn.reply && turn.unnamed)) tickIfSlow(saidAt ?: System.currentTimeMillis())
                 Turn.Dismissed -> {
                     cues.stop()
-                    decision.cancelQuestion()
+                    val done = decision.cancelQuestion()
                     responseTimes.dropped()
-                    if (conversation.tookBack && localTools.undo()) cues.undone()
+                    if (done && conversation.tookBack && localTools.undo()) cues.undone()
                     else if (conversation.wantedBack && localTools.stillSet()) appScope.launch { sayOnPhone(LocalTools.STILL_SET) }
                     else cues.dismissed()
                 }
@@ -533,7 +540,7 @@ class OperatorContainer(app: Application) {
         else pausing.stop(onlyGlasses = glassesAway.value && !stateManager.current.muted && stateManager.current.isProcessing && !calls.active.value)
     }
 
-    private val pausing = Pausing(appScope, quiet = { loopback.cancel(); glassesAudio.mute() }, forget = ::forgetExchange, resume = ::hearAgain)
+    private val pausing = Pausing(appScope, quiet = { loopback.cancel(); cues.stop(); glassesAudio.mute() }, forget = ::forgetExchange, resume = ::hearAgain)
 
     private fun hearAgain() {
         glassesAudio.unmute()

@@ -120,7 +120,7 @@ class DecisionController(
     /** Asked while another question was being answered. One, the newest: older ones have gone stale. */
     private var pending: Asked? = null
 
-    private class Asked(val question: String, val mayLook: Boolean, val continues: Boolean, val named: Boolean, val replyTo: String?, val turn: Long, val byEar: Boolean = false)
+    private class Asked(val question: String, val mayLook: Boolean, val continues: Boolean, val named: Boolean, val replyTo: String?, val turn: Long, val byEar: Boolean = false, val chain: Int = 0)
 
     /**
      * Counts what was said to Operator by name, what the phone said to anyone, and what ended a conversation. The computer does not
@@ -128,6 +128,10 @@ class DecisionController(
      * about something else.
      */
     private var turn = 0L
+
+    /** A question and whatever completed it are one. What the phone did for an earlier one is not this one's to replace (F-260). */
+    private var chain = 0
+    private var phoneHadChain = -1
     private var nudgedAt = Long.MIN_VALUE / 2
 
     /** The reason code of the last thing Operator said that wants an answer. */
@@ -148,7 +152,7 @@ class DecisionController(
      * Operator's name: without it nothing said, by anyone, can reach the camera.
      */
     fun ask(question: String, replaces: Boolean = false, mayLook: Boolean = false, named: Boolean = true, reply: Boolean = false, byEar: Boolean = false): Boolean {
-        val asked = Asked(question, mayLook, replaces, named, wantsAnswer.takeIf { reply }, if (named) ++turn else turn, byEar)
+        val asked = Asked(question, mayLook, replaces, named, wantsAnswer.takeIf { reply }, if (named) ++turn else turn, byEar, if (replaces) chain else ++chain)
         wantsAnswer = null
         if (job?.isActive == true) {
             // What it completes is the newest question, which may be the one still waiting.
@@ -162,14 +166,15 @@ class DecisionController(
     }
 
     /** Only a question that used Operator's name may reach the camera. */
-    fun ask(turn: Turn.Question): Boolean = ask(turn.text, replaces = turn.continues, mayLook = !turn.unnamed && !turn.byEar, named = !turn.unnamed, reply = turn.reply, byEar = turn.byEar)
+    fun ask(turn: Turn.Question): Boolean = ask(turn.text, replaces = turn.continues, mayLook = !turn.unnamed && !turn.byEar, named = !turn.unnamed && !turn.byEar, reply = turn.reply, byEar = turn.byEar)
 
-    /** "Never mind." Drops the question in flight and anything queued behind it. */
-    fun cancelQuestion() {
+    /** "Never mind." Drops the question in flight and anything queued behind it. True when the phone had already dealt with it, so that there may be something to undo. */
+    fun cancelQuestion(): Boolean {
         turn++
         pending = null
         if (answeringQuestion) job?.cancel()
         onDropped()
+        return phoneHadChain == chain
     }
 
     /** Muted: nothing being worked out now, asked for or not, may be said later. */
@@ -206,7 +211,7 @@ class DecisionController(
             try {
                 // What is being said now may be the rest of it, and then this is cancelled and asked again whole.
                 if (question != null && changes(question)) awaitQuiet()
-                val decision = (asked?.let { onPhone(it.question, it.continues, it.named)?.let { said -> if (!it.named) turn++; done(said) } ?: notMeant(it) } ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window, it.byEar) } ?: withTimeoutOrNull(ANSWER_MILLIS) { backend.decide(
+                val decision = (asked?.let { onPhone(it.question, it.continues && phoneHadChain == it.chain, it.named).also { _ -> phoneHadChain = it.chain }?.let { said -> if (!it.named) turn++; done(said) } ?: notMeant(it) } ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window, it.byEar) } ?: withTimeoutOrNull(ANSWER_MILLIS) { backend.decide(
                     trigger = trigger,
                     transcript = window.map { "${it.speaker.label}: ${it.text}" },
                     mode = mode.name,
@@ -230,6 +235,8 @@ class DecisionController(
                 val saidHere = (decision.reasonCode == ON_PHONE || decision.reasonCode == PRIVATE) && sayOnPhone(decision.response.orEmpty())
                 // The other voice belongs to a company, which has no business with the calendar.
                 val sayable = if (decision.reasonCode == PRIVATE && !saidHere) done(PhoneAnswer(NOT_ALOUD)) else decision
+                // It said "go ahead", or might have, and what came was not for it: the falling tone, rather than nothing.
+                if (asked?.byEar == true && decision.reasonCode == NOT_A_REPLY) cues.dismissed()
                 apply(if (question != null) sayable.orAdmission(question) else sayable, trigger, question, saidHere)
             } catch (e: CancellationException) {
                 // Only if nothing has taken over: the decision that replaced this one is in flight.

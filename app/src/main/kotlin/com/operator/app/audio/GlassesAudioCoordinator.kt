@@ -30,6 +30,8 @@ class GlassesAudioCoordinator(
     private val audioAllowed: () -> Boolean,
     /** Not now, but soon and by itself: on a call. */
     private val waiting: () -> Boolean = { false },
+    /** The user ended the session. Whatever else is being said or worked out ends with it. */
+    private val onEnded: () -> Unit = {},
 ) {
     private val _session = MutableStateFlow(false)
 
@@ -47,11 +49,16 @@ class GlassesAudioCoordinator(
         return true
     }
 
+    /** Ends the session, and with it the voice: afterwards there is no control left that could. */
     @Synchronized
     fun stopListening() {
+        val was = _session.value
         _session.value = false
         resumeJob?.cancel()
         listening.stop()
+        if (!was) return
+        speaking.cancel()
+        onEnded()
     }
 
     @Synchronized

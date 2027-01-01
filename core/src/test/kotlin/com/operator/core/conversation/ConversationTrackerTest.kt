@@ -214,14 +214,45 @@ class ConversationTrackerTest {
     @Test
     fun `once the phone has answered its name the question is wanted, however the name was written`() {
         listOf("Hey.", "Hay operator", "A operator", "The operator.", "Oprah.").forEach {
+            val byEar = "operator" !in it
             val t = ConversationTracker()
             t.nameHeard(1_200)
             t.onHeard(it, 0, 1_700, named = true)
-            assertEquals(Turn.Question("the population of Salina"), t.onHeard("the population of Salina", 3_000, 4_000), it)
+            assertEquals(Turn.Question("the population of Salina", byEar = byEar), t.onHeard("the population of Salina", 3_000, 4_000), it)
         }
         val t = ConversationTracker()
         t.nameHeard(1_200)
-        assertEquals(Turn.Question("what's the weather", byEar = true), t.onHeard("Hay operator, what's the weather", 0, 2_500, named = true))
+        assertEquals(Turn.Question("what's the weather"), t.onHeard("Hay operator, what's the weather", 0, 2_500, named = true))
         assertEquals(Turn.Ambient, ConversationTracker().onHeard("The opera tonight, what's it about", 0, 2_500, named = true), "nobody was told to go ahead")
+    }
+
+    @Test
+    fun `the phone's ear alone gives nobody the powers of the name`() {
+        fun misheard() = ConversationTracker().apply { nameHeard(1_200); onHeard("The opera tonight.", 0, 1_700, named = true) }
+        assertEquals(Turn.Question("look at that", byEar = true), misheard().onHeard("look at that", 3_000, 4_000))
+        misheard().let { t ->
+            assertEquals(Turn.Question("remind me", byEar = true), t.onHeard("remind me", 3_000, 4_000))
+            assertEquals(Turn.Question("remind me at five to call Dana", continues = true, byEar = true), t.onHeard("at five to call Dana", 4_500, 5_500))
+        }
+        misheard().let { t -> assertEquals(Turn.Dismissed, t.onHeard("never mind", 3_000, 3_500)); assertEquals(false to true, t.tookBack to t.wantedBack) }
+        misheard().let { t ->
+            assertEquals(Turn.Attention, t.onHeard("Hey Operator.", 3_000, 3_500))
+            assertEquals(Turn.Question("look at that"), t.onHeard("look at that", 5_000, 6_000), "the name was written down after all")
+        }
+        misheard().let { t -> t.invite(3_000); t.nameHeard(3_500); assertEquals(Turn.Question("look at that"), t.onHeard("look at that", 4_000, 5_000), "a press is no mishearing") }
+    }
+
+    @Test
+    fun `a follow-up is for somebody else only when it is somebody it is said to`() {
+        fun after(line: String, asked: Boolean = false) = ConversationTracker().apply { if (asked) expectReply(); onOperatorFinished(0) }.onHeard(line, 1_000, 2_000)
+        listOf(
+            "Dana, can you pass the salt?", "Dana can you pass the salt?", "Sarah! What time is it?", "What do you think, sarah?", "Hey Mike, what time is the game?",
+            "So, Dana, what did you think?", "Hey Siri, what time is it?", "Hey Google, what time is it?", "mom, where are my shoes?",
+        ).forEach { assertEquals(Turn.Ambient, after(it), it) }
+        listOf(
+            "Seriously, what about tomorrow?", "Honestly, will it rain?", "Again, what was that?", "Good, and tomorrow?", "Denver, then?", "who wrote it, Melville?",
+            "what about the capital, Topeka?", "how about next month, April?", "And in denver, Colorado?", "Will it rain?", "Taylor Swift, when does she tour?", "what about Dana?",
+        ).forEach { assertEquals(Turn.Question(it, unnamed = true), after(it), it) }
+        listOf("Salina, Kansas", "Denver, Colorado", "Paris, France").forEach { assertEquals(Turn.Question(it, unnamed = true, reply = true), after(it, asked = true), it) }
     }
 }

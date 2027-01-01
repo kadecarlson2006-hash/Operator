@@ -554,6 +554,33 @@ class DecisionControllerTest {
     }
 
     @Test
+    fun `finishing a sentence replaces only what its own first half set`() = runTest {
+        var now = 0L
+        val reminders = com.operator.app.tools.Reminders(this, clock = { now }, load = { null }, save = {}, wake = {}, release = {}, announce = { true })
+        val tools = com.operator.app.tools.LocalTools(reminders, clock = { now })
+        // The first half waits for a second while somebody is still talking, and is then overtaken by the whole.
+        var talking = false
+        val c = DecisionController(answering(), RollingTranscript(), this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },
+            onPhone = tools::respond, changes = tools::changes, awaitQuiet = { if (talking) delay(1_000) })
+        fun lines() = reminders.all().map { it.line }
+        c.ask("remind me in twenty minutes to call Dana"); advanceTimeBy(100)
+        now += 4_000; talking = true
+        c.ask("set a timer for ten"); advanceTimeBy(500)
+        talking = false
+        c.ask("set a timer for ten minutes", replaces = true); advanceTimeBy(100)
+        assertEquals(listOf("Your timer for 10 minutes is done.", "Reminder: call Dana."), lines())
+        // One whose first half was acted on is still one.
+        c.ask("remind me in thirty minutes"); advanceTimeBy(100)
+        c.ask("remind me in thirty minutes to feed the dog", replaces = true); advanceTimeBy(100)
+        assertEquals(listOf("Your timer for 10 minutes is done.", "Reminder: call Dana.", "Reminder: feed the dog."), lines())
+        assertTrue("there is something to undo", c.cancelQuestion())
+        talking = true
+        c.ask("set a timer for an hour"); advanceTimeBy(500)
+        assertFalse("and not what was set before it", c.cancelQuestion())
+        reminders.all().forEach { reminders.remove(it) }
+    }
+
+    @Test
     fun `an answer that takes too long is given up on in words`() = runTest {
         val spoken = mutableListOf<String>()
         val c = asker(SlowBackend(60_000) { speaks }, this, spoken)

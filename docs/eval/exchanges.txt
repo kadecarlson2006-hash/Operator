@@ -5,6 +5,8 @@
 # Lines are separated by " / " and said two seconds after the one before, or after the answer to it.
 # "(20s)" before a line waits that long instead, and "(quick)" half a second. Only the last line is judged.
 #
+# "[ear] " before a line: the phone took something in it for the name, and said to go ahead.
+#
 # state:    everything the phone did, and it must be exactly this: sent=the question as sent, "no name" when it was sent as said by
 #           anybody, context=how many earlier lines went with it, timers= and reminders= there are afterwards, photos= taken. "-" is nothing.
 #
@@ -116,3 +118,13 @@ memory | ASK | MEMORY | sent=yes; context=8 | Operator, remember that Dana prefe
 room | SILENT | - | - | Operator, who wrote Moby Dick? / Dana, can you pass the salt?
 room | SILENT | - | - | Operator, who wrote Moby Dick? / what do you think, Dana?
 follow-up | ASK | WEATHER | sent=and in Denver, Colorado?; no name; context=2 | Operator, what's the weather in Salina today? / and in Denver, Colorado?
+phone | NAME | - | reminders=1 | Operator, remind me at five to call Dana / Operator, set a timer / (quick) for ten minutes
+phone | STOP | - | reminders=1 | Operator, remind me at five to call Dana / Operator, set a timer / (quick) never mind
+ear | NAME | - | - | [ear] The opera tonight. / set a timer for ten minutes
+ear | NAME | - | - | [ear] The opera tonight. / what's on my calendar today
+ear | ASK | NAME | sent=remember that the code is 4412; no name | [ear] The opera tonight. / remember that the code is 4412
+ear | ASK | MODEL | sent=what is the tallest mountain in Africa?; no name | [ear] Hey. / what is the tallest mountain in Africa?
+ear | PHONE | - | timers=1 | [ear] Hay operator. / set a timer for ten minutes
+follow-up | ASK | WEATHER | sent=Seriously, what about tomorrow?; no name; context=2 | Operator, what's the weather in Salina today? / Seriously, what about tomorrow?
+room | SILENT | - | - | Operator, who wrote Moby Dick? / Dana can you pass the salt?
+room | SILENT | - | - | Operator, who wrote Moby Dick? / Hey Siri, what time is it?

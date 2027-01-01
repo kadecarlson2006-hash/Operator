@@ -14,7 +14,7 @@ sealed interface Turn {
         val unnamed: Boolean = false,
         /** Short, and said after Operator asked something: it may be the answer. */
         val reply: Boolean = false,
-        /** The phone heard the name, and the transcript does not show it. Good enough to answer, not to take a picture. */
+        /** Only the phone heard the name, which it also hears in "the opera tonight". Good enough to answer, and for nothing a line without the name may not do. */
         val byEar: Boolean = false,
     ) : Turn
 
@@ -56,9 +56,13 @@ class ConversationTracker(
 
     /** When the phone heard the name and then a pause, and said "go ahead". */
     private var promisedAt = Long.MIN_VALUE
+
+    /** The floor was given on the phone's ear alone, and nothing written down has shown the name yet. */
+    private var earOnly = false
     private var followUpUntil = Long.MIN_VALUE
     private var openQuestion: String? = null
     private var openUnnamed = false
+    private var openByEar = false
     private var awaitingReply = false
 
     /** Whether the last [Turn.Dismissed] takes back what was just asked. "Thanks" does not. */
@@ -84,14 +88,19 @@ class ConversationTracker(
 
         if (named && !WakeWord.isAddressed(text, name)) {
             // It was told to go ahead and did, whatever the name was written down as.
-            if (promisedAt in startedAtMillis..endedAtMillis) requestIn(text)?.let { return question(it, endedAtMillis, byEar = true) }
+            val written = name in words(text)
+            if (promisedAt in startedAtMillis..endedAtMillis) {
+                if (written) earOnly = false
+                requestIn(text)?.let { return question(it, endedAtMillis, byEar = !written) }
+            }
             when (val request = mangledAddress(text)) {
                 null -> Unit
                 "" -> {
                     listenFrom(endedAtMillis)
+                    earOnly = !written
                     return Turn.Attention
                 }
-                else -> return question(request, endedAtMillis, byEar = true)
+                else -> return question(request, endedAtMillis, byEar = !written)
             }
         }
 
@@ -102,7 +111,7 @@ class ConversationTracker(
         if (WakeWord.isAddressed(text, name)) return question(WakeWord.stripAddress(text, name), endedAtMillis)
 
         // Right after the name, anything at all is the question: they just asked for the floor.
-        if (asking(startedAtMillis)) return question(text, endedAtMillis)
+        if (asking(startedAtMillis)) return question(text, endedAtMillis, byEar = earOnly)
 
         val open = openQuestion
         if (open != null && startedAtMillis - openQuestionEndedAt <= continuationMillis) {
@@ -111,7 +120,7 @@ class ConversationTracker(
             // let a table of people keep adding to a question, so the answer never started.
             if (isUnfinished(open) || startsMidSentence(text)) {
                 openQuestion = null
-                return Turn.Question("$open $text", continues = true, unnamed = openUnnamed)
+                return Turn.Question("$open $text", continues = true, unnamed = openUnnamed, byEar = openByEar)
             }
         }
 
@@ -119,7 +128,7 @@ class ConversationTracker(
         // it is meant for Operator. Being wrong costs an answer nobody asked for.
         if (startedAtMillis <= followUpUntil) {
             if (isDismissal(text)) return dismiss(text, named = false)
-            if (isForSomebodyElse(text)) return Turn.Ambient
+            if (!awaitingReply && isForSomebodyElse(text)) return Turn.Ambient
             if (soundsLikeARequest(text) || AsksForMore.goesOn(text) || isFragment(text) || awaitingReply && words(text).size <= REPLY_WORDS) return question(text, endedAtMillis, unnamed = true)
         } else if (startedAtMillis > attentionUntil && followUpUntil != Long.MIN_VALUE) {
             awaitingReply = false
@@ -137,7 +146,10 @@ class ConversationTracker(
     /** The phone heard the name by itself and answered it, so the question is wanted whatever the transcript makes of the name. */
     @Synchronized
     fun nameHeard(atMillis: Long) {
+        // A tap a moment ago was not a mishearing.
+        val sure = asking(atMillis) && !earOnly
         listenFrom(atMillis)
+        earOnly = !sure
         invitedAt = atMillis
         promisedAt = atMillis
     }
@@ -145,6 +157,7 @@ class ConversationTracker(
     private fun listenFrom(atMillis: Long) {
         attentionUntil = atMillis + attentionMillis
         invitedAt = Long.MIN_VALUE
+        earOnly = false
         openQuestion = null
     }
 
@@ -181,7 +194,7 @@ class ConversationTracker(
     }
 
     private fun question(text: String, endedAtMillis: Long, unnamed: Boolean = false, byEar: Boolean = false): Turn {
-        if (isDismissal(text)) return dismiss(text, named = !unnamed)
+        if (isDismissal(text)) return dismiss(text, named = !unnamed && !byEar)
         attentionUntil = Long.MIN_VALUE
         invitedAt = Long.MIN_VALUE
         followUpUntil = Long.MIN_VALUE
@@ -189,6 +202,7 @@ class ConversationTracker(
         awaitingReply = false
         openQuestion = text
         openUnnamed = unnamed
+        openByEar = byEar
         openQuestionEndedAt = endedAtMillis
         return Turn.Question(text, unnamed = unnamed, reply = reply, byEar = byEar)
     }
@@ -265,21 +279,22 @@ class ConversationTracker(
         /** "And tomorrow", "in Kansas City": a follow-up too short to carry a verb. */
         private fun isFragment(text: String): Boolean = startsMidSentence(text) && words(text).size in 2..FRAGMENT_WORDS
 
-        private val NOT_NAMES = CONNECTIVES + REQUEST_OPENERS + GREETINGS + setOf(
-            "yes", "no", "nope", "yep", "please", "sorry", "wait", "actually", "thanks", "great", "cool", "sure", "right", "alright", "hmm", "now", "today", "tomorrow", "tonight",
-            "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "sir", "buddy", "man",
-        )
-
-        /** "Dana, can you pass the salt?" and "what do you think, Dana?", but not "and in Salina, Kansas?" */
+        /**
+         * "Dana, can you pass the salt?" and "what do you think, Dana?". Goes by names people have: going by capital letters and commas
+         * dropped "Denver, then?" and "Seriously, what about tomorrow?".
+         */
         private fun isForSomebodyElse(text: String): Boolean {
-            fun name(word: String) = word.first().isUpperCase() && word.lowercase() !in NOT_NAMES
-            OPENS_WITH.find(text)?.let { if (name(it.groupValues[1])) return true }
-            return ENDS_WITH.find(text)?.let { (before, last) -> before.first().isLowerCase() && name(last) } ?: false
+            val found = WORD.findAll(text).toList()
+            fun said(m: MatchResult) = m.value.lowercase()
+            val opening = found.takeWhile { said(it) in GREETINGS || said(it) in CONNECTIVES }.size
+            val first = found.getOrNull(opening) ?: return false
+            // "Taylor Swift, when does she tour?" is about somebody, and not to them.
+            val surname = found.getOrNull(opening + 1)?.let { it.value.first().isUpperCase() && text.substring(first.range.last + 1, it.range.first).isBlank() } ?: false
+            if (said(first) in People.NAMES && !surname) return true
+            if (said(first) == "google" && opening > 0) return true
+            val last = found.last()
+            return found.size > 1 && said(last) in People.NAMES && ',' in text.substring(found[found.size - 2].range.last + 1, last.range.first)
         }
-        private val OPENS_WITH = Regex("""^\W*(\p{L}{2,}),\s""")
-        private val ENDS_WITH = Regex("""(\p{L}[\p{L}']*),\s(\p{Lu}\p{L}+)\W*$""")
-        private operator fun MatchResult.component1() = groupValues[1]
-        private operator fun MatchResult.component2() = groupValues[2]
 
         fun isDismissal(text: String): Boolean =
             text.lowercase().replace('’', '\'').trim { !it.isLetterOrDigit() } in DISMISSALS

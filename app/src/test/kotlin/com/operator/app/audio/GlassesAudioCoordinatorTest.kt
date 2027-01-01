@@ -125,4 +125,23 @@ class GlassesAudioCoordinatorTest {
         coordinator.unmute()
         assertFalse(listening.listening)
     }
+
+    @Test
+    fun `ending the session ends the voice and whatever else was going on, once`() = runTest {
+        val speaking = FakeSpeaking()
+        var ended = 0
+        val coordinator = GlassesAudioCoordinator(FakeListening(), speaking, this, { RouteSelection.Default }, { true }, onEnded = { ended++ })
+        coordinator.startListening()
+        coordinator.speak("Today: Dentist at 2:30 PM.")
+        coordinator.stopListening()
+        assertTrue(speaking.state.value.cancelled)
+        coordinator.stopListening()
+        assertEquals(1, ended)
+        // With no session, what is being said was started somewhere else.
+        coordinator.speak("A test of the voice.")
+        coordinator.stopListening()
+        assertTrue(speaking.state.value.busy)
+        speaking.complete()
+        advanceUntilIdle()
+    }
 }

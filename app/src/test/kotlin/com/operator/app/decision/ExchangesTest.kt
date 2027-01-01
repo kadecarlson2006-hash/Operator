@@ -93,7 +93,7 @@ class ExchangesTest {
         val decider = AmbientDecider(transcript, this, { decision.request(it) }, { true }, conversation = conversation, ask = { decision.ask(it) }, onAddressed = { turn ->
             when (turn) {
                 Turn.Attention -> cues.attention()
-                Turn.Dismissed -> { did = "STOP"; decision.cancelQuestion(); if (conversation.tookBack) tools.undo() }
+                Turn.Dismissed -> { did = "STOP"; val done = decision.cancelQuestion(); if (done && conversation.tookBack) tools.undo() }
                 else -> Unit
             }
         })
@@ -108,7 +108,10 @@ class ExchangesTest {
             photos = 0
             val began = now()
             advanceTimeBy(700)
-            transcript.add(said, atMillis = now(), startedAtMillis = began)
+            val ear = said.startsWith(EAR)
+            // The phone takes something in it for the name, hears a pause, and says to go ahead.
+            if (ear) { conversation.nameHeard(now()); cues.attention(); advanceTimeBy(500) }
+            transcript.add(said.removePrefix(EAR), named = ear, atMillis = now(), startedAtMillis = began)
             runCurrent()
         }
         advanceTimeBy(1_700)
@@ -120,6 +123,8 @@ class ExchangesTest {
         return "$did | ${state.joinToString("; ").ifEmpty { "-" }}"
     }
 }
+
+private const val EAR = "[ear] "
 
 /** docs/eval/exchanges.txt, for the half of it that runs here. */
 internal class Exchange(val area: String, val phone: String, val computer: String, val state: String, val script: String) {

@@ -110,16 +110,19 @@ class ExchangesTest {
             var turns = 0L
             for ((wait, line) in e.lines) {
                 now += wait
-                val turn = tracker.onHeard(line, now, now + 700)
+                val ear = line.startsWith(EAR)
+                if (ear) tracker.nameHeard(now + 500)
+                val turn = tracker.onHeard(line.removePrefix(EAR), now, now + 700, named = ear)
                 now += 700
                 if (turn !is Turn.Question) { got = "NOTHING" to ""; continue }
-                if (!turn.unnamed) turns++
+                val named = !turn.unnamed && !turn.byEar
+                if (named) turns++
                 // What the phone does by itself never gets here.
                 if (LocalRequests.parse(turn.text, today) == null && CalendarQuestion.parse(turn.text, today.toLocalDate()) == null) {
                     val reply = client.post("/decide") {
                         contentType(ContentType.Application.Json)
                         setBody(buildJsonObject {
-                            put("trigger", "DIRECT_ADDRESS"); put("mode", "STANDBY"); put("question", turn.text); put("named", !turn.unnamed); put("turn", turns); put("timeZone", "America/Chicago")
+                            put("trigger", "DIRECT_ADDRESS"); put("mode", "STANDBY"); put("question", turn.text); put("named", named); put("turn", turns); put("timeZone", "America/Chicago")
                             put("transcript", JsonArray(listOf(JsonPrimitive("Someone: $line")))); put("conversation", JsonArray(conversation.map(::JsonPrimitive)))
                         }.toString())
                     }.bodyAsText().let { Json.parseToJsonElement(it).jsonObject }
@@ -144,6 +147,8 @@ class ExchangesTest {
         return got
     }
 }
+
+private const val EAR = "[ear] "
 
 /** docs/eval/exchanges.txt, for the half of it that runs here. */
 internal class Exchange(val area: String, val phone: String, val computer: String, val state: String, val script: String) {

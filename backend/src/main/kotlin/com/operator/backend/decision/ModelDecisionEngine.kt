@@ -201,7 +201,7 @@ class ModelDecisionEngine(
         val asked = question(request)
         // The exchange a follow-up continues: "what about tomorrow" is about the weather only
         // because the line before it was.
-        val continued = asked?.takeIf { invited && FollowUp.leansOnContext(it) }?.let { earlierLines(request, it) }
+        val continued = asked?.takeIf { invited && (FollowUp.leansOnContext(it) || FollowUp.leansOnContext(Places.OPENING.replace(it, ""))) }?.let { earlierLines(request, it) }
         val rewriteStartedAt = clock()
         val report = if (invited && asked != null && !search) {
             try {

@@ -8,6 +8,7 @@ import com.operator.app.backend.BackendException
 import com.operator.core.audio.PcmClip
 import com.operator.core.audio.RouteSelection
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.min
@@ -91,8 +93,22 @@ class CuePlayer(
     /** Words, and not a chime, are being said in the phone's own voice. */
     val speaking: StateFlow<Boolean> = _speaking.asStateFlow()
 
+    /** The recordings being said, each ended by completing it. One flag for all let the first to end cut off the second. */
+    private val saying = ConcurrentHashMap.newKeySet<CompletableDeferred<Unit>>()
+    private val stops = AtomicInteger()
+
     /** Ends the words being said now. */
-    fun stop() { _speaking.value = false }
+    fun stop() {
+        stops.incrementAndGet()
+        if (saying.isNotEmpty()) deafen()
+        saying.forEach { it.complete(Unit) }
+    }
+
+    /** What was cut off goes on sounding for a moment over Bluetooth, and is not somebody talking. */
+    fun deafen() {
+        playing.incrementAndGet()
+        scope.launch { try { delay(TAIL_MILLIS) } finally { playing.decrementAndGet() } }
+    }
 
     @Volatile private var askedAt = 0L
 
@@ -127,15 +143,19 @@ class CuePlayer(
     suspend fun announce(text: String): Boolean {
         val spoken = line(text)?.takeIf { it.channels == 1 }
         val chime = listOf(Tone(880.0, 120), Tone(1_175.0, 120), Tone(880.0, 120), Tone(1_175.0, 160))
+        val before = stops.get()
         renderSafely(tones(if (spoken == null) chime + chime else chime))
-        return spoken != null && renderSafely(spoken, words = true)
+        return stops.get() == before && spoken != null && renderSafely(spoken, words = true)
     }
 
     private suspend fun renderSafely(clip: PcmClip, deafen: Boolean = true, words: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         try { render(clip.samples, clip.sampleRateHz, deafen, words) } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "Cue not played", e); false }
     }
 
-    private fun say(text: String) = line(text)?.takeIf { it.channels == 1 }?.let(::play) ?: failed()
+    private fun say(text: String) {
+        val said = line(text)?.takeIf { it.channels == 1 } ?: return failed()
+        scope.launch { renderSafely(said, words = true) }
+    }
 
     private class Tone(val hz: Double, val millis: Int)
 
@@ -171,15 +191,16 @@ class CuePlayer(
         return try {
             output?.let { monitor.findOutput(it) }?.let { track.setPreferredDevice(it) }
             track.write(pcm, 0, pcm.size)
+            val cut = CompletableDeferred<Unit>()
             if (deafen) playing.incrementAndGet()
             try {
-                if (words) _speaking.value = true
+                if (words) { saying += cut; _speaking.value = true }
                 track.play()
                 val lasts = pcm.size * 1_000L / rateHz + DRAIN_MILLIS
-                if (words) withTimeoutOrNull(lasts) { speaking.first { !it } } else delay(lasts)
+                if (words) withTimeoutOrNull(lasts) { cut.await() } else delay(lasts)
                 track.playbackHeadPosition > 0 && !inaudible(voiceLink)
             } finally {
-                if (words) _speaking.value = false
+                if (words) { saying -= cut; _speaking.value = saying.isNotEmpty() }
                 if (deafen) playing.decrementAndGet()
             }
         } finally {
@@ -207,6 +228,7 @@ class CuePlayer(
         private const val FADE_MILLIS = 10
         private const val ONE_INVITATION_MILLIS = 700L
         private const val DRAIN_MILLIS = 120L
+        private const val TAIL_MILLIS = 300L
         private const val VOLUME = 0.25
     }
 }

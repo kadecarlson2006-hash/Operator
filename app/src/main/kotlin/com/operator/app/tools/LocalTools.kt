@@ -52,7 +52,7 @@ class LocalTools(
     fun changes(question: String): Boolean = LocalRequests.changes(question, now())
 
     /**
-     * What to say, or null when this is not for the phone. [continues] completes the question before.
+     * What to say, or null when this is not for the phone. [continues] completes the question this was last asked, and replaces what that did.
      * Without the name ([named]) it may have been anyone, so nothing is created, changed, completed,
      * confirmed or removed, and nothing private is read out. There are no exceptions: each one there
      * has been let somebody else's words do something.

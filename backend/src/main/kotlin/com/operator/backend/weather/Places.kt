@@ -136,7 +136,7 @@ object Places {
     private val SKY = "anything sunny rainy snowy cold hot warm dry windy nice storms showers thunderstorms umbrella jacket sun clouds cloudy humid sir thing things raining snowing rain snow hail windy foggy icy freezing muggy breezy stormy chilly".split(' ').toSet()
     private val WHEN_NEXT = setOf("this", "today", "tonight", "tomorrow", "next", ",")
 
-    internal val OPENING = Regex("""^(?:(?:(?:also|sorry|wait|hold on|then|by the way|btw|quick question|excuse me|hi|hello|thanks|please)\b(?=[\s]*[,.!])|(?:well|u+m+|u+h+|e+r+|h+m+|oh|yeah|yes|no|nope|so|okay|ok|alright|all right|right|and|hey|anyway|actually|listen|look|now|man|wow)\b)[\s,.!]+)+""", RegexOption.IGNORE_CASE)
+    internal val OPENING = Regex("""^(?:(?:(?:also|sorry|wait|hold on|then|by the way|btw|quick question|excuse me|hi|hello|thanks|please|seriously|honestly|again|good|nice|great|cool)\b(?=[\s]*[,.!])|(?:well|u+m+|u+h+|e+r+|h+m+|oh|yeah|yes|no|nope|so|okay|ok|alright|all right|right|and|hey|anyway|actually|listen|look|now|man|wow)\b)[\s,.!]+)+""", RegexOption.IGNORE_CASE)
 
     /** Before "weather" and with a capital only because the question begins there. */
     private fun saysWhen(word: String) = plain(word).let { it in KINDS_OF_WEATHER || it.removeSuffix("s") in setOf("today", "tomorrow", "tonight", "weekend", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday") }

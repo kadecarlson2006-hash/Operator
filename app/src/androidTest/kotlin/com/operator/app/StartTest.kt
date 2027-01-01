@@ -70,6 +70,20 @@ class StartTest {
             assertTrue("stopping the answer does not stop listening", container.glassesAudio.session.value)
         }
 
+        // Stop, from the notification, in the middle of an answer: nothing may go on talking, in either voice.
+        fun press(action: String) = app.activity.startService(android.content.Intent(app.activity, com.operator.app.transcription.TranscriptionService::class.java).setAction(action))
+        FakeComputer("Herman Melville wrote it.", seconds = 20).use { computer ->
+            assertTrue(container.useAddress(computer.address))
+            app.waitUntil(15_000) { container.locator.state.value.reach == Reach.CONNECTED }
+            container.transcript.add("Hey Operator, who wrote Moby Dick?")
+            app.waitUntil(20_000) { container.speech.state.value.phase == SpeechPhase.PLAYING }
+            press(com.operator.app.transcription.TranscriptionService.ACTION_STOP)
+            app.waitUntil(15_000) { !container.glassesAudio.session.value }
+            app.waitUntil(2_000) { !container.voice.value.busy && !container.decision.state.value.answering }
+        }
+        tap("orb")
+        app.waitUntil(15_000) { container.glassesAudio.session.value }
+
         tap("settings")
         tap("row-How talkative")
         tap("choice-Talkative")
@@ -104,7 +118,6 @@ class StartTest {
         // The shortcut, the tile and the widget all come through this door.
         app.activity.startActivity(com.operator.app.reach.Ask.intent(app.activity))
         app.waitUntil(20_000) { container.attentive.value }
-        fun press(action: String) = app.activity.startService(android.content.Intent(app.activity, com.operator.app.transcription.TranscriptionService::class.java).setAction(action))
         press(com.operator.app.transcription.TranscriptionService.ACTION_MUTE)
         app.waitUntil(5_000) { container.stateManager.current.muted && !container.attentive.value }
         assertTrue("muting does not end the session", container.glassesAudio.session.value)

@@ -13,6 +13,24 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## Round 14 parts 3 to 5 and round 15 part 1: the blockers first
+
+- **F-270:** you were right, and so was your correction. A question asked on the phone's ear alone is marked `byEar`, continuations included, and goes everywhere as un-named: no camera,
+  timer, reminder, memory, calendar or mute, and "never mind" takes nothing back. The mark goes when the name is written down ("The operator." counts) or the user presses. If it was not
+  for Operator it ends in the falling tone. `ExchangesTest` can now play a misheard name (`[ear]`), in both halves.
+  Cost: when the transcript never shows the name ("Oprah."), a timer asked for next gets "Say my name first".
+- **F-260:** a continuation may replace only what its own first half did; the controller keeps which question that was. The same gap let "never mind" to a half-said timer remove the
+  reminder before it, which is closed too. The level below (`LocalTools.respond(continues = true)`) still trusts its caller, and says so.
+- **F-280:** ending the session, from wherever, ends both voices, the question in flight and a kept "I dropped your question". Muting, a call and the glasses leaving now end the phone's own
+  lines as well. Two recordings no longer share one flag, and a chime that was stopped is not followed by its words. The microphone stays deaf for 300 ms after a cut (HW: long enough?).
+  `StartTest` presses Stop on the notification in the middle of an answer. It covers the paid voice; the phone's own is not installed on the emulator.
+- **F-271:** goes by a list of given names and a few address words, with or without the comma, in any case, and never while a reply is awaited. Your sentences are tests. Left out on purpose:
+  names that are also a word, a month or a town (Will, April, Austin), and "sir", "buddy" and "man", which people say to Operator.
+  "Seriously, what about tomorrow?" also missed the forecast; fixed.
+- **F-241, tick:** it was checked before the question had been asked. It now waits for that. **F-231, Diagnostics:** the warning is shown by the first touch, and the second opens it.
+- **F-210:** the sentence about a dropped question opens no follow-up window and is not kept across Stop.
+- **Next:** F-250 (1) to (6), F-261, F-190's six additions, then the calendar, speech and log leftovers of F-211, F-212 and F-242.
+
 ## Open parts and Phase 10 (before round 15)
 
 - **F-242, `/look`:** the question is now in a header (`X-Operator-Question`, URL-encoded) and no longer in the address. Phone and backend have to be updated together: an old one of

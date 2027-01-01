@@ -1010,8 +1010,9 @@ the model cannot load, everything is sent as before, because a name that does no
 
 - When the phone hears its name and then a pause, it chimes and the question is wanted from that moment. The transcript is a second
   opinion and no longer a veto: a chime that is followed by silence is the worst of both.
-- This means a false hit can have a stranger's next sentence answered. It cannot have a picture taken: the camera still needs the name
-  in the transcript.
+- This means a false hit can have a stranger's next sentence answered, and nothing more. Until the name has been written down, or the
+  user has pressed, a question asked on the phone's ear alone may do only what one without the name may: no picture, timer, reminder,
+  memory, calendar or mute (F-270). What was not for Operator ends in the falling tone.
 
 ## ADR-070: Away from home, a private tunnel to the computer
 
