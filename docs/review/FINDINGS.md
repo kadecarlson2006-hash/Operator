@@ -4,7 +4,16 @@ Reviewed up to: e77b910 for the exchanges; b3f3aab, 510e4a2, 261ee86, 0bcc37e ar
 Verdict: CHANGES NEEDED
 Round: 12
 
-Open: 2 BLOCKER, 23 MAJOR, 13 MINOR. Verified: 72. Plus the build requirements in Part 2.
+Open: 2 BLOCKER, 27 MAJOR, 13 MINOR. Verified: 72. Plus the build requirements in Part 2.
+
+## Round 12 summary, part 3 (b3f3aab, 510e4a2)
+
+- R-43, R-44, the calendar half of R-42 and R-45 are each **partly met**; no blockers found
+  offline. F-210 to F-213 say what is left. The design choices are sound: Operator's own recording
+  is told apart from a call, the un-named gate covers the calendar, the deadline is said in words.
+- The first thing to check with the glasses on is in F-210: whether Operator takes its own
+  microphone for a phone call.
+- The weather re-run at 261ee86 is still being checked.
 
 ## Round 12 summary, part 2 (0bcc37e): memory and reminders
 
@@ -2277,6 +2286,113 @@ drove the real tracker, phone tools, reminders and memory code. "Run" is real ou
   waiting. Nothing was forgotten." Unasked retrieval gets only memories the user marked as fine to
   bring up; the default for anything stored by voice is "only when I ask by name".
 
+
+### U. Round 12, part 3 (b3f3aab, 510e4a2): phone calls, words for the ear, the calendar, waiting times
+
+A sub-review compiled `:core` and the phone tools from e77b910, ran about 210 strings through
+`SpeakableText`, drove the calendar and timing code, and ran 95 one-line changes against the new
+tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
+
+### F-210 [MAJOR] Phone calls (R-43): no sign when it goes quiet or comes back, and START during a call does nothing
+- Status: OPEN
+- Commit: e77b910   File: app/.../audio/CallMonitor.kt; app/.../di/OperatorContainer.kt:265,361-377,493;
+  app/.../audio/GlassesAudioCoordinator.kt:41-46; app/.../transcription/TranscriptionService.kt:91-96
+- What goes wrong (read):
+  - When a call starts the microphone closes, speech is cut, and the question in flight and the
+    conversation are dropped. When it ends the microphone reopens by itself. Neither edge makes a
+    sound, and the dropped question is never mentioned.
+  - START pressed during a call: the service starts, is refused the microphone, and stops itself.
+    No words, no sound, and it does not start when the call ends. (The reply says "refused, as it
+    is while muted"; START while muted unmutes and starts.)
+  - After 2 s of waiting for a talker Operator speaks over them anyway; in a noisy room every
+    answer is 2 s later.
+  - A reminder due during a call is not said afterwards if Operator was stopped.
+  - Nothing outside the pure `onCall()` function has a test. Deleting the line that registers
+    Operator's own recording (`OwnRecordings.add`) leaves every test green, and without it
+    Operator would take its own glasses microphone for a call and silence itself.
+- **HW, first thing on plug-in day:** after START with the glasses on, check the log for "On a
+  call: Operator is out of it". If Android reports Operator's own recording under a different
+  session id, or the Meta AI app holds a call-style recording while the glasses are connected,
+  Operator is deaf from the first second with only a notification to say so.
+- Suggested fix: a short sound on both edges and "I dropped your question when the call came in";
+  START during a call keeps the session and opens the microphone when the call ends; a test that
+  Operator's own recording is not a call.
+
+### F-211 [MAJOR] Words for the ear (R-44): ranges of money and temperature are garbled, and "go on" is ignored
+- Status: OPEN
+- Commit: e77b910   File: core/.../tts/SpeakableText.kt:34-72; core/.../conversation/ConversationTracker.kt:169-175;
+  core/.../decision/AsksForMore.kt
+- What goes wrong (run):
+  - "$3.50-$4.00" becomes "3 dollar and 50 cents4 dollars". "It costs $5-$10." becomes "It costs 5
+    dollar-10 dollars." "Highs of 70°-75°." becomes "Highs of 70°minus 75 degrees." "$1.50" is "1
+    dollars and 50 cents", "$1.00" is "1 dollars", "1°" is "1 degrees", "$5 bills" is "5 dollars
+    bills". "€5", "£10", "50¢", "$.99" are untouched. Weather and prices are the commonest answers.
+  - Times, plain numbers, dates, scores, road numbers and phone numbers are left as written
+    ("2:30 PM", "24-17", "I-70"); nothing reads them wrongly, and nothing writes them for the ear
+    either. That is left to the model's instructions, unmeasured.
+  - In the 8 s after an answer, "Go on.", "Keep going.", "Continue.", "More." without the name
+    are room talk: no chime, no answer. "Tell me more" works.
+  - Six sentences are given to questions that did not ask for more: "how do you spell necessary",
+    "tell me more about the weather in Denver" (a new question), "does the rain continue
+    tomorrow". Not counted as asking for more: "why", "and then?", "give me more", "the long
+    version".
+  - The two-sentence cut still breaks at abbreviations not on its list: "Take Maple Rd. north to
+    Blvd. St. Germain. Turn left." is spoken as "Take Maple Rd. north to Blvd."
+- Suggested fix: ranges before single values; singular only for exactly one; accept what
+  `AsksForMore` matches as a follow-up in the window; anchor `AsksForMore` to the whole utterance;
+  never cut after a capitalised abbreviation of four letters or fewer followed by a capital.
+
+### F-212 [MAJOR] The calendar (R-42): holidays crowd out appointments, titles can reach the model, and a reading cannot be stopped
+- Status: OPEN
+- Commit: e77b910   File: app/.../tools/LocalTools.kt:30,64,100-116; app/.../tools/CalendarReader.kt:41;
+  app/.../decision/DecisionController.kt:263,298-304; app/.../transcription/ListenController.kt:215
+- What goes wrong:
+  - (run) On a day with a holiday, a birthday, "Week 1", "Out of office" and two appointments:
+    "Today: New Year's Day, all day; Dana's birthday, all day; Week 1, all day; Out of office, all
+    day; and 2 more." The appointments are never said.
+  - (run, with the path read) The rule that titles stay off the computer compares the spoken
+    string with one remembered string. Two calendar answers close together, with the phone's voice
+    not ready in 1.5 s, and the first is kept word for word in the transcript and sent with every
+    question for ten minutes. A thumbs-up on a calendar answer stores its titles in the database.
+    When the phone's voice is not ready the titles go to the paid voice (the ADR admits this one).
+  - (read) While the phone's voice reads the calendar the microphone drops every frame, so
+    "Operator, stop" is not heard, and the STOP control only stops the paid voice. Up to four
+    events of private text on open-ear glasses with no way to cut it short but mute.
+  - (read) After two refusals Android stops showing the permission question; Operator still says
+    "Open Operator on your phone and allow it", and the app then shows nothing.
+  - (run) Not understood, so left to a model that is never told a calendar exists: "do I have a
+    meeting at 3", "am I free at 2", "when is my dentist appointment", "what does tomorrow look
+    like". Read as calendar though they are not: "what's the schedule", "what is on the agenda".
+    The un-named gate holds: without the name, "what's on my calendar today" gets "Say my name
+    first".
+- Suggested fix: appointments with a time first, all-day ones counted ("and four all-day"); mark
+  an answer private where it is made, not by comparing text later, and keep it out of the
+  transcript, ratings and the paid voice; STOP and a heard dismissal stop the phone's voice too;
+  a Settings link when the question can no longer be shown.
+
+### F-213 [MAJOR] Waiting times (R-45): not every answer is measured, failures are filed as quick phone answers, and 11 s is under the project's own search time
+- Status: OPEN
+- Commit: e77b910   File: app/.../decision/ResponseTimes.kt:18-22; OperatorContainer.kt:345,349,480-482;
+  ListenController.kt:233; core/.../config/OperatorConfig.kt:78,203; backend/.../decision/ModelDecisionEngine.kt:144,237,325
+- What goes wrong:
+  - (run) A question that ends without speech (failure tone, unreachable, refused) leaves the
+    timer waiting, and the next question within 30 s is not measured: exactly the retry after a
+    failure. The timeout apology is filed under "on the phone": "80 % within 14300 ms". Memory
+    replies and "Which town?" land in the same bucket.
+  - (read) The clock starts when the segment closes, which is the last word plus the 700 ms pause
+    allowance, so every figure is about 0.7 s better than what the user lived. The reply says the
+    12 s are counted from transcription; the worst silence after the last word before "That took
+    too long" is about 36 s (0.7 + 13 upload + 12.5 + 2 waiting for a talker + 8 for the voice).
+  - (read) The backend deadline went from 15 s to 11 s. The reply to F-014 said "15 s, not 12:
+    searched answers measured up to 8.4 s live, and the fallback needs room". A rewrite plus 8.4 s
+    is over 11. When the model asks for a search the first look must now return within 5 s.
+    `OPERATOR_ANSWER_DEADLINE_SECONDS=15` is silently clamped to 11.
+  - (read) A memory command that runs past the phone's 12.5 s is reported as "That took too long.
+    Try me again." while the backend still stores or deletes; trying again does it twice.
+- Suggested fix: close the measurement on every ending and give failures their own bucket; start
+  from the last word; keep 15 s on the searched path until there are live numbers, and say "still
+  looking" at 8 s instead of giving up; a changing command is never retried blind.
+
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
 
@@ -2529,3 +2645,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 11 part 2, 5edf188: F-162, F-164 verified; F-160, F-161 reopened (narrower); F-180 to F-183 opened.
 - Round 12 part 1: R-46 partly met (F-190, with exchanges to paste); first look at the new screens (F-191).
 - Round 12 part 2, 0bcc37e: F-180, F-181 verified; F-200, F-201 opened (blockers); the build agent's question answered.
+- Round 12 part 3: R-43, R-44, calendar, R-45 partly met; F-210 to F-213 opened.
