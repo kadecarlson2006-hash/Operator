@@ -49,6 +49,17 @@ R-43, begun: it waits up to 2 s before speaking if somebody is talking. Phone ca
   counted from when the question has been transcribed, not from the last word, and looking keeps 20 s. The targets cannot
   be judged until there are live runs. The chime under 0.5 s is F-092, Phase 9.
 
+## Round 11 responses, part 1 (reviewed at `eb82016`)
+
+"Here" is the commit that adds this section.
+
+| Finding | Reply | Notes |
+|---|---|---|
+| F-170, the bar | FIXED here | An ordinary word with a capital, where a name would be, is a place and is searched. Your sentences are in `PlacesTest`, from eight homes including Phoenix and Houston |
+| F-170, the rest | MOSTLY FIXED here | Lower-case names after "for" and before "weather"; "up north", "where my mom lives", "my mom's house"; "New York state"; "Denver or here"; first names after "what about"; a second town of a name in the same state (Reno, Texas). Every warning is now said first except those on a short list (red flag, freeze, marine), and any "Emergency" before them all. Event names match in any case |
+| F-170, answers to "Which town?" | OPEN, minor | Two breaths, "what about tomorrow" after it, and a line for an answer that is no town. None of it happens once the home town is set, which the plug-in list does first |
+| F-171 | FIXED in `b3f3aab` | Neither of the two: the lookup finished. The forecast and the warnings are asked for at once and the test kept both in a plain list, which lost one. 6,000 repeats lost some with that list and none with a safe one |
+
 ## R-46
 
 - **R-46 READY FOR REVIEW, live half not done.** 69 exchanges in `docs/eval/exchanges.txt`, each judged by where it goes: through

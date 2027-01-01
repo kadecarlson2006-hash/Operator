@@ -26,8 +26,9 @@ class PlacesTest {
         listOf(
             "weather near me", "will it rain at noon", "will it rain in two hours", "will it snow for Christmas", "will it rain on Monday", "Will it rain on New Year's Eve",
             "what's the weather today", "weather for the weekend", "will it rain in an hour", "is it going to rain on my daughter's game tonight", "I'm cold, will it rain", "is there a Tornado Warning",
-            "will it rain on the Fourth of July", "will it be hot for Independence Day", "weather for Labor Day",
-        ).associateWith { null } + listOf("is it raining here", "is it cold outside", "what's the weather at home", "is it going to rain in my area", "is it too hot for reading outside").associateWith { "here" },
+            "will it rain on the Fourth of July", "will it snow for Christmas this year", "will it rain in spring", "what's the current weather", "severe weather tonight", "Rain this weekend?", "Anything this weekend, rain or snow?",
+            "how's the weather at the moment", "weather for tomorrow", "is the weather good for golf", "Will it rain at Christmas", "what's the weather like for driving", "will it be hot for Independence Day", "weather for Labor Day",
+        ).associateWith { null } + listOf("is it raining here", "is it cold outside", "what's the weather at home", "is it going to rain in my area", "what's the weather at my house", "weather here where I live", "is it raining in my town", "is it too hot for reading outside").associateWith { "here" },
     )
 
     @Test
@@ -57,13 +58,18 @@ class PlacesTest {
         "weather in Portland" to "Portland, OR", "weather in Kansas City" to null, "weather in Juneau" to "Juneau, AK", "weather in Reno" to "Reno, NV", "weather in Savannah" to "Savannah, GA", "weather in Anchorage" to "Anchorage, AK",
         "weather in Washington" to null, "weather in Hollywood" to null, "weather in Birmingham" to "Birmingham, AL", "weather between Denver and Salina" to null, "weather in upstate New York" to null,
         "will it snow driving to denver" to "Denver, CO", "vail weather" to null, "is Chicago getting snow" to "Chicago, IL", "weather in Cordova" to null, "weather in Deer Valley" to null,
+        "weather in Normal" to null, "weather in Surprise" to null, "weather in Hope" to null, "weather in Spring" to null, "weather in Sunrise" to null, "weather in Hurricane" to null, "weather in Christmas" to null,
+        "weather in Home" to null, "what's the weather like in Surprise this weekend" to null, "forecast for Hope" to null, "is it raining in Bay" to null, "weather in OK" to null,
+        "forecast for yellowstone" to null, "tahoe weather" to null, "what's the tahoe weather" to null, "weather up north" to null, "weather at my mom's house" to null, "what's the weather where my mom lives" to null,
+        "is it raining at my parents house" to null, "what's the weather at their place" to null, "Yellowstone this weekend, what's the weather" to null,
+        "weather in New York state" to null, "weather in New York State" to null, "is it raining in Denver or here" to null, "is it raining here or in Denver" to null,
         "weather in Minneapolis" to "Minneapolis, MN", "weather in Austin" to "Austin, TX", "weather in Phoenix" to "Phoenix, AZ", "weather in Miami" to "Miami, FL",
     )
 
     @Test
     fun `no forecast is ever for a town that was not meant, wherever home is`() {
         // The bar set in review (F-150): any of these may be searched, and none may be wrong or taken for home.
-        listOf("Salina, Kansas", "Dallas, TX", "Chicago, IL", "Los Angeles, CA", "Columbus, Ohio", "Portland, OR").forEach { from ->
+        listOf("Salina, Kansas", "Dallas, TX", "Chicago, IL", "Los Angeles, CA", "Columbus, Ohio", "Portland, OR", "Phoenix, AZ", "Houston, TX").forEach { from ->
             meant.forEach { (said, town) ->
                 val given = find(said, home(from))
                 assertTrue(given == "elsewhere" || given != null && given == town, "$said, from $from: $given")
@@ -71,6 +77,7 @@ class PlacesTest {
         }
         // Far larger ones are elsewhere, but both are also towns within an hour of Salina.
         listOf("Abilene", "Minneapolis").forEach { assertEquals("elsewhere", find("weather in $it")) }
+        assertEquals("elsewhere", find("weather in Reno", home("Dallas, TX")), "there is one an hour away")
         listOf("Seattle", "Phoenix", "Miami", "Austin", "Savannah", "Reno", "Anchorage").forEach { assertTrue(find("weather in $it")!!.startsWith(it), "$it should not need a search") }
     }
 
@@ -79,7 +86,7 @@ class PlacesTest {
         mapOf(
             "what about Denver tomorrow" to "Denver, CO", "Denver?" to "Denver, CO", "and Denver?" to "Denver, CO", "and Kansas City?" to "elsewhere", "what about Chase" to "elsewhere",
             "why" to null, "really" to null, "are you sure" to null, "what about tomorrow" to null, "Tomorrow?" to null, "what about early tomorrow" to null,
-            "what about Dave's surgery" to "elsewhere", "what about the Chiefs" to "elsewhere", "Chicago won last night" to "elsewhere",
+            "what about Dave's surgery" to "elsewhere", "what about the Chiefs" to "elsewhere", "what about Austin" to "elsewhere", "what about Charlotte" to "elsewhere", "and in Austin?" to "Austin, TX", "Chicago won last night" to "elsewhere",
         ),
         followUp = true,
     )

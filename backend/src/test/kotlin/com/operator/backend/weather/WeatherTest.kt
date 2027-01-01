@@ -160,11 +160,11 @@ class WeatherTest {
         val text = service(
             alerts = listOf(
                 alert("Air Quality Alert", "Unknown"), alert("Heat Advisory", "Moderate"), alert("Flood Watch", "Severe"), alert("Wind Advisory", "Minor"),
-                alert("Frost Advisory", "Minor"), alert("Red Flag Warning", "Severe"), alert("Tornado Warning", "Unknown"), alert("Tornado Warning", "Extreme"),
+                alert("Frost Advisory", "Minor"), alert("Red Flag Warning", "Severe"), alert("Tornado Warning", "Unknown"), alert("Tornado Warning", "Extreme"), alert("Winter Storm Warning", "Severe"), alert("tornado emergency", "Extreme"),
                 alert("Blizzard Warning", "Severe", ""","messageType":"Cancel""""), alert("Tsunami Warning", "Extreme", ""","status":"Test""""),
             ).joinToString(",", """{"features":[""", "]}"),
         ).text()
-        assertTrue("to be said first: Tornado Warning.\n" in text, text)
+        assertTrue("to be said first: tornado emergency; Tornado Warning; Winter Storm Warning.\n" in text, text)
         assertTrue("only if it bears on what was asked: Red Flag Warning; Flood Watch; Heat Advisory; Wind Advisory; and 2 more." in text, text)
         assertFalse("Blizzard" in text || "Tsunami" in text, text)
     }

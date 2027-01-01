@@ -149,7 +149,7 @@ class WeatherService(
         } + if (size > MAX_ALERTS) "; and ${size - MAX_ALERTS} more." else "."
         if (alerts == null) appendLine("Warnings could not be checked just now. If asked about them, say so.")
         if (alerts?.isEmpty() == true) appendLine("No weather warnings or watches are in force there.")
-        val (urgent, other) = alerts.orEmpty().partition { it.rank < MOST_DANGEROUS.size || it.isWarning && it.severity == "Extreme" }
+        val (urgent, other) = alerts.orEmpty().partition { it.toBeSaidFirst }
         if (urgent.isNotEmpty()) appendLine("In force there now, and to be said first: " + urgent.listed())
         // A watch can last for days. Said with every answer it would stop being heard.
         if (other.isNotEmpty()) appendLine("Also in force, to mention only if it bears on what was asked: " + other.listed())
@@ -212,10 +212,14 @@ class WeatherService(
         val status: String? = null,
         val messageType: String? = null,
     ) {
-        val isWarning: Boolean get() = event.endsWith("Warning")
+        val isWarning: Boolean get() = event.endsWith("Warning", ignoreCase = true)
+        private val isEmergency: Boolean get() = event.endsWith("Emergency", ignoreCase = true)
+
+        /** Every warning but those that are about fields, boats and brush. */
+        val toBeSaidFirst: Boolean get() = isEmergency || rank < MOST_DANGEROUS.size || isWarning && CAN_WAIT.none { event.contains(it, ignoreCase = true) }
 
         /** By what it is, since the severity field is not always filled in. */
-        val rank: Int get() = MOST_DANGEROUS.indexOf(event).let { if (it < 0) MOST_DANGEROUS.size else it }
+        val rank: Int get() = if (isEmergency) -1 else MOST_DANGEROUS.indexOfFirst { it.equals(event, ignoreCase = true) }.let { if (it < 0) MOST_DANGEROUS.size else it }
     }
 
     @Serializable private data class Feature<T>(val properties: T)
@@ -265,6 +269,7 @@ class WeatherService(
         private val MOST_DANGEROUS = listOf(
             "Tornado Warning", "Flash Flood Warning", "Tsunami Warning", "Hurricane Warning", "Extreme Wind Warning", "Severe Thunderstorm Warning", "Tornado Watch", "Blizzard Warning", "Ice Storm Warning",
         )
+        private val CAN_WAIT = listOf("Red Flag", "Freeze", "Frost", "Gale", "Marine", "Surf", "Seas", "Freezing Spray", "Lakeshore")
         private const val KEEP_MILLIS = 10 * 60_000L
         private const val MAX_KEPT = 50
         private const val MAX_PERIODS = 14

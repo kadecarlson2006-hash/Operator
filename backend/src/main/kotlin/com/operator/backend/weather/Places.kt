@@ -86,7 +86,7 @@ object Places {
     /** After a town's name, these make it the name of something else: Jackson Hole, Union Station. */
     private val PART_OF_A_NAME = setOf(
         "park", "field", "station", "stadium", "hole", "county", "day", "game", "arena", "center", "centre", "beach", "lake", "river", "mountain", "mountains",
-        "valley", "springs", "falls", "heights", "canyon", "island", "national", "street", "avenue", "road",
+        "state", "valley", "springs", "falls", "heights", "canyon", "island", "national", "street", "avenue", "road",
     )
 
     /** State codes that are also words, and so need a comma: "is the weather in Miami OK". */
@@ -114,6 +114,38 @@ object Places {
         "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "area", "please",
     )
 
+    /**
+     * Ordinary words that are also towns. Written small they are the word. With a capital, after "in",
+     * they are somewhere: "weather in Surprise" was given home's forecast without a word about it.
+     */
+    private val ORDINARY = (
+        "home work school church town outside general case normal surprise hope real total golf tennis baseball football soccer bay running walking driving hiking camping " +
+            "fishing flying travel rain snow storm wind spring summer fall autumn winter sunrise sunset dawn dusk early late christmas easter thanksgiving halloween " +
+            "hurricane tornado heat blizzard flash flood warning watch advisory severe thunderstorm service national ok okay eve independence labor memorial day please hey"
+        ).split(' ').toSet()
+    /** "For Christmas" and "for Spring" say when. */
+    private val TIMES_OF_YEAR = setOf("spring", "summer", "fall", "autumn", "winter", "sunrise", "sunset", "dawn", "dusk", "christmas", "easter", "thanksgiving", "halloween", "early", "late", "day", "labor", "memorial", "independence", "eve")
+
+    /** What may stand before "weather" without being where it is. */
+    private val KINDS_OF_WEATHER = (
+        "current latest local severe good bad nice great awful hot cold warm cool dry wet rainy sunny snowy stormy weekend hourly daily weekly extended full whole same crazy terrible beautiful lovely outside outdoor " +
+            "check get give tell show and is was will be to of more much better worse winter summer actual official usual typical normal"
+        ).split(' ').toSet()
+    private val SKY = "anything sunny rainy snowy cold hot warm dry windy nice storms showers thunderstorms umbrella jacket sun clouds cloudy humid sir thing things".split(' ').toSet()
+    private val WHEN_NEXT = setOf("this", "today", "tonight", "tomorrow", "next", ",")
+
+    /** Somewhere that is not where the user is, without its name. */
+    private val SOMEWHERE_ELSE = listOf(
+        Regex("""\b(?:up|down|back|out) (?:north|south|east|west)\b""", RegexOption.IGNORE_CASE),
+        Regex("""\b(?:weather|forecast|raining|snowing|rain|snow|cold|hot|warm|like)\b.*\bwhere (?!i am\b|i'm\b|we are\b|we're\b|i live\b|we live\b)\w+""", RegexOption.IGNORE_CASE),
+        Regex("""\b(?:my|our) (?!own\b)[\w'’]+ (?:house|home|place|apartment|town|city|cabin|farm|ranch)\b|\b(?:his|her|their|your) (?:house|home|place|apartment|town|city|cabin|farm|ranch)\b""", RegexOption.IGNORE_CASE),
+    )
+    /** "In Denver or here" is two places. */
+    private val AND_HERE = Regex("""\b(?:or|and) (?:here|at home|home)\b|\bhere (?:or|and)\b""", RegexOption.IGNORE_CASE)
+
+    /** Large cities that are first names too. "What about Austin" may be about his jacket. */
+    private val ALSO_PEOPLE = setOf("austin", "charlotte", "eugene", "norman", "madison", "savannah", "lincoln", "orlando", "aurora", "dallas", "phoenix", "houston", "chandler", "garland", "grant", "jordan", "paris")
+
     private val LEADS = setOf("in", "near", "around", "at", "for", "on", "to", "from", "over")
     private val LEADS_TO_A_PLACE = setOf("in", "near", "around")
     private val OF_A_PLACE = setOf("weather", "forecast", "temperature", "temps")
@@ -129,11 +161,13 @@ object Places {
     private val FILLER_BEFORE = Regex("""^(?:(?:um|uh|oh|yeah|it's|its|i'm|im|i am|we're|we are|i mean|i meant|in|at|near|the one in)\b[\s,]*)+""", RegexOption.IGNORE_CASE)
     private val FILLER_AFTER = Regex("""(?:[\s,]*\b(?:please|i think|i guess|thanks|thank you|area))*[\s.!?]*$""", RegexOption.IGNORE_CASE)
 
-    private class Listing(val towns: Map<String, List<Town>>, val abroad: Map<String, Long>)
+    /** [lesser] are further towns of the same name in the same state, which count only against being sure. */
+    private class Listing(val towns: Map<String, List<Town>>, val abroad: Map<String, Long>, val lesser: Map<String, List<Town>>)
 
     private val listing: Listing by lazy {
         val towns = HashMap<String, MutableList<Town>>()
         val abroad = HashMap<String, Long>()
+        val lesser = HashMap<String, MutableList<Town>>()
         val stream = checkNotNull(Places::class.java.getResourceAsStream("/places.tsv.gz")) { "places.tsv.gz is missing" }
         GZIPInputStream(stream).bufferedReader().useLines { lines ->
             lines.filterNot { it.startsWith("#") }.forEach { line ->
@@ -142,12 +176,13 @@ object Places {
                 if (f[1] == "-") abroad[key] = f[4].toLong()
                 // Largest first, so a second entry for the same town is the lesser one.
                 else towns.getOrPut(key) { ArrayList(1) }.let { all ->
-                    if (all.none { it.state == f[1] }) all += Town(f[0], f[1], f[2].toDouble(), f[3].toDouble(), f[4].toLong())
+                    val town = Town(f[0], f[1], f[2].toDouble(), f[3].toDouble(), f[4].toLong())
+                    if (all.none { it.state == f[1] }) all += town else lesser.getOrPut(key) { ArrayList(1) } += town
                 }
             }
         }
         towns.values.forEach { all -> all.sortByDescending { it.population } }
-        Listing(towns, abroad)
+        Listing(towns, abroad, lesser)
     }
 
     private val MARKS = Regex("""\p{M}""")
@@ -181,16 +216,23 @@ object Places {
             // New Year's Eve, Independence Day.
             val then = words.getOrNull(i + 1)?.let(::plain).orEmpty()
             if (plain(word) == "new" && then.startsWith("year") || then == "day" && plain(word) in HOLIDAYS) { i += 2; continue }
-            if (!word[0].isLetter() || plain(word) in CAPITALS) { i++; continue }
+            if (!word[0].isLetter()) { i++; continue }
+            // An ordinary word written as a name, where a name would be.
+            val asName = word[0].isUpperCase() && !starts && plain(word) in ORDINARY &&
+                (before in LEADS_TO_A_PLACE || (before == "for" && words.getOrNull(i - 2)?.lowercase() in FORECAST_FOR || before == "at") && plain(word) !in TIMES_OF_YEAR)
+            if (plain(word) in CAPITALS && !asName) { i++; continue }
 
             val place = at(words, i, near)
             val end = place?.end ?: (i + 1)
             val beforeWeather = words.getOrNull(end)?.lowercase() in OF_A_PLACE
+            val unknownBefore = place == null && beforeWeather && (starts || before in setOf("what's", "what’s", "whats", "how's", "how’s", "the", "is")) &&
+                couldBeAPlace(word) && plain(word) !in KINDS_OF_WEATHER && plain(word) !in ORDINARY
             val suspect = when {
+                asName || unknownBefore -> true
                 place == null && plain(word) in NOT_A_PLACE -> false
                 // The first word has a capital whatever it is, so there it has to be known.
-                word[0].isUpperCase() -> !starts || place != null || beforeWeather
-                place == null -> before in LEADS_TO_A_PLACE && couldBeAPlace(word)
+                word[0].isUpperCase() -> !starts || place != null || beforeWeather || words.getOrNull(i + 1)?.lowercase() in WHEN_NEXT && plain(word) !in SKY && plain(word) !in ORDINARY
+                place == null -> (before in LEADS_TO_A_PLACE || before == "for" && words.getOrNull(i - 2)?.lowercase() in FORECAST_FOR) && couldBeAPlace(word)
                 plain(word) in ALSO_WORDS -> before in LEADS_TO_A_PLACE
                 else -> before in LEADS || beforeWeather || alone
             }
@@ -200,12 +242,13 @@ object Places {
                 // "A jacket for Jackson" may be for a boy. Searching suits him and the city alike.
                 before == "for" && words.getOrNull(i - 2)?.lowercase() in FORECAST_FOR ||
                 alone && words.drop(end).firstOrNull { it[0].isLetterOrDigit() }.let { it == null || it.lowercase() in TIME }
-            if (!sure) return Whereabouts.Elsewhere
+            if (!sure || followUp && before == "about" && town != near && plain(word) in ALSO_PEOPLE && end == i + 1) return Whereabouts.Elsewhere
             found += town
             i = end
         }
+        if (found.size == 1 && AND_HERE.containsMatchIn(said)) return Whereabouts.Elsewhere
         return when (found.size) {
-            0 -> if (HERE.containsMatchIn(said)) Whereabouts.Here else Whereabouts.Unsaid
+            0 -> if (SOMEWHERE_ELSE.any { it.containsMatchIn(said) }) Whereabouts.Elsewhere else if (HERE.containsMatchIn(said)) Whereabouts.Here else Whereabouts.Unsaid
             1 -> Whereabouts.In(found.single())
             else -> Whereabouts.Elsewhere
         }
@@ -274,7 +317,7 @@ object Places {
             if (near != null && near in towns) return Found(Whereabouts.In(near), end)
             val largest = towns.firstOrNull()
             val sure = largest != null && phrase[0][0].isUpperCase() && largest.population >= LARGE && spoken !in MEANS_SOMETHING_ELSE &&
-                towns.drop(1).all { it.population * TIMES_LARGER <= largest.population && (near == null || kilometres(it, near) > NEARBY_KM) } &&
+                (towns.drop(1) + listing.lesser[key].orEmpty()).all { it.population * TIMES_LARGER <= largest.population && (near == null || kilometres(it, near) > NEARBY_KM) } &&
                 (large ?: 0) * TIMES_LARGER <= largest.population
             return Found(if (sure) Whereabouts.In(largest) else Whereabouts.Elsewhere, end)
         }
