@@ -265,6 +265,7 @@ class DecisionController(
 
     /** "Say my name first" is said once. The room saying more of the same is not told again each time. */
     private fun nudge(decision: DecideResponse, byEar: Boolean): DecideResponse {
+        if (decision.response == LocalTools.WITH_NAME) nudgedAt = clock()
         if (decision.response != LocalTools.NAME_FIRST) return decision
         // They may well have said it, and it was not written down. Then it is said every time, and how to get past it.
         if (byEar) return decision.copy(reasonCode = ON_PHONE, response = LocalTools.TOGETHER)

@@ -428,7 +428,7 @@ class OperatorContainer(app: Application) {
     private suspend fun tell(reminder: Reminder): Boolean {
         val late = System.currentTimeMillis() - reminder.atMillis
         // One that had to wait is not news from now.
-        val line = if (late < LATE_MILLIS) reminder.line else "${reminder.line} That was ${LocalRequests.sayLength(late)} ago.".also { phoneVoice.prepare(listOf(it)) }
+        val line = if (late < LATE_MILLIS) reminder.line else "${reminder.line} That was ${LocalRequests.sayAgo(late)}.".also { phoneVoice.prepare(listOf(it)) }
         // One kept to be said later does not sound, or ring, a second time.
         val before = reminder in alreadyShown
         val shown = before || reminderNotifier.show(reminder)
@@ -447,7 +447,8 @@ class OperatorContainer(app: Application) {
         if (shown && !before) delay(NOTIFICATION_SOUND_MILLIS)
         // The app may have been started for this, and the words are then still being recorded.
         withTimeoutOrNull(RECORDING_WAIT_MILLIS) { while (phoneVoice.line(line) == null) delay(100) }
-        return (cues.announce(line) || shown).also { if (line != reminder.line) phoneVoice.drop(line) }
+        // Better without how late it is than not at all.
+        return (cues.announce(if (phoneVoice.line(line) != null) line else reminder.line) || shown).also { if (line != reminder.line) phoneVoice.drop(line) }
     }
 
     /** What the phone did by itself is confirmed by itself. */
@@ -537,10 +538,9 @@ class OperatorContainer(app: Application) {
                     cues.stop()
                     val done = decision.cancelQuestion()
                     responseTimes.dropped()
-                    val undone = if (done && conversation.tookBack) localTools.undo() else null
-                    // "Operator, stop", while an alarm rings, means the alarm.
-                    if (conversation.byName && stopRinging()) cues.dismissed()
-                    else if (undone != null) appScope.launch { if (!sayOnPhone(undone)) cues.undone() }
+                    val ended = localTools.dismissed(conversation.byName, takesBack = done && conversation.tookBack)
+                    if (ended.alarm) cues.dismissed()
+                    else if (ended.said != null) appScope.launch { if (!sayOnPhone(ended.said)) cues.undone() }
                     else if (conversation.wantedBack && localTools.stillSet()) appScope.launch { sayOnPhone(LocalTools.STILL_SET) }
                     else cues.dismissed()
                 }

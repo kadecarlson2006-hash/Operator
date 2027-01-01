@@ -13,6 +13,22 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## Round 17, part 1
+
+- **F-320 (blocker):** the branch is `LocalTools.dismissed()` now. What is ringing is asked about first, and when something was, nothing else is touched. Only whoever used the name can do either.
+  Tests: a bystander leaves it ringing; "never mind" silences it and the reminder stays; the next one takes the reminder back and says so.
+- **F-261**, by your numbers:
+  - Done: 2 (the time, the date, a list or the time left no longer end an open question); 3 (once per question); 4 ("What time tonight?"); 5 (part of a day in one breath; "the day after tomorrow" is
+    refused and not made today; "tomorrow" / "at nine" is tomorrow); 6 (a correction has to contain a time); 8; 9 in part ("snooze until seven", "turn it off", "I'm up"); 10 (held back on the phone);
+    11 (the reminder is what is cancelled; the clock time is said as well when it is soon; "a quarter to six dollars"); 12 ("yes?" keeps it, "please do" and "go for it" delete it).
+  - 7 in part: "no", "cancel it", "scratch that" and "undo" cancel; a corrected one starts "Changed."
+  - 13 in part: the bystander test.
+  - Left: 7, a named line in between still ends corrections, and with a timer and a reminder set in the same minute "make it six" goes to the later one; 9, snooze with notifications off; 13, the button
+    without private memories.
+- **F-250:** how late a reminder is gets rounded ("2 minutes ago", "about 3 hours ago"), and when that line is not recorded in time the plain one is said and not a chime. Items 3, 5, 6, 7 are next.
+- **F-231:** coming back from the phone's settings clears the locked button, and turning the phone keeps what the rule needs. Compiled and run by CI only. Left: saying that Stop is not in the
+  notifications when those are refused, and a refused Bluetooth permission.
+
 ## F-190: the exchanges compare what was said, set and kept
 
 - The state column now has `says=` (the phone's words), `set=` (each timer, reminder and alarm with day, time and words), `told=` (what the computer said without a model) and `kept=` (every memory

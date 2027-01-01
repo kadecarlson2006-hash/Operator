@@ -95,7 +95,7 @@ class ExchangesTest {
         val decider = AmbientDecider(transcript, this, { decision.request(it) }, { true }, conversation = conversation, ask = { decision.ask(it) }, onAddressed = { turn ->
             when (turn) {
                 Turn.Attention -> cues.attention()
-                Turn.Dismissed -> { did = "STOP"; val done = decision.cancelQuestion(); if (done && conversation.tookBack) says = tools.undo() }
+                Turn.Dismissed -> { did = "STOP"; val done = decision.cancelQuestion(); says = tools.dismissed(conversation.byName, done && conversation.tookBack).said }
                 else -> Unit
             }
         })

@@ -84,7 +84,7 @@ class MemoryVoice(
         justStored = null
         if (waiting != null) {
             // The whole of it has to be a yes: "right now, what's the temperature" is not one.
-            if (YES.matches(q)) return if (waiting.outdated) setAside(waiting.memory) else forget(waiting.memory)
+            if (YES.matches(q) && !question.trim().endsWith("?")) return if (waiting.outdated) setAside(waiting.memory) else forget(waiting.memory)
             if (NO.matches(q)) return MemoryReply("Okay, I'll keep it.")
             left = !waiting.outdated
         } else if (asked != null && YES.matches(q)) {
@@ -201,7 +201,7 @@ class MemoryVoice(
         val ES = Regex("(?:s|x|z|ch|sh)$")
         val POLITE = Regex("""^(?:(?:please|can you|could you|would you|okay|ok|and|now|i want you to),? )+""")
         val AFTERTHOUGHT = Regex(""",? (?:please|okay|ok|will you|would you)$""")
-        val YES = Regex("""(?:okay|ok),? (?:yes|do it|go ahead|please do)|(?:yes|yeah|yep|yup|sure)(?:,? (?:do it|do that|forget it|drop it|delete it|go ahead|go for it|please do|please|that's right|drop the old one))?|do it|go ahead|please do|correct|that's right""")
+        val YES = Regex("""(?:okay|ok),? (?:yes|do it|go ahead|please do)|(?:yes|yeah|yep|yup|sure)(?:,? (?:do it|do that|forget it|drop it|delete it|go ahead|go for it|please do|please|that's right|drop the old one))?|do it|do|go ahead|go for it|correct|that's right""")
         val NO = Regex("""(?:no|nope)(?:,? (?:don't|keep it|keep both|thanks|leave it))?|don't|keep it|keep both|wait|not that(?: one)?|leave it""")
         val DATE = Regex("""\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}\b|\b\d{1,2}(?:st|nd|rd|th)?(?: of)? (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|^(?:next |this )?(?:mon|tues|wednes|thurs|fri|satur|sun)day\b""", RegexOption.IGNORE_CASE)
         val EVERYTHING = Regex("""(?:forget|delete|erase) (?:everything|all of it|it all|all (?:my |the |your )?memor(?:y|ies))(?: .*)?""")

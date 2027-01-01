@@ -70,7 +70,7 @@ object LocalRequests {
     private val ALARM_TIME = Regex("""\b""" + AT.replace("ALARM", "for"))
     private val ONE_PART = Regex("""\b$PART\b""")
     private val JUST_LENGTH = Regex("(?:for )?($LENGTH)")
-    private val OTHER_DAY = Regex("""\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\bnext (?:week|month|year)\b|\bin (?:about )?(?:an?|a few|a couple(?: of)?|\d+|ten|eleven|twelve|$ONES) (?:week|month|year)s?\b""")
+    private val OTHER_DAY = Regex("""\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\bnext (?:week|month|year)\b|\bday after tomorrow\b|\bin (?:about )?(?:an?|a few|a couple(?: of)?|\d+|ten|eleven|twelve|$ONES) (?:week|month|year)s?\b""")
 
     private val POLITE = Regex("""^(?:(?:please|can you|could you|would you|will you|okay|ok|and|now|so|well|hey|i want you to|i need you to),? )+""")
     private const val WHAT_FOR = "(?: (?:for|to) .+)?"
@@ -87,8 +87,9 @@ object LocalRequests {
     private val REMIND = Regex("""(?:remind me\b|(?<set>(?:set|make|create|add)(?: me)? an? reminder\b)|(?:remember|don't forget|don't let me forget)(?= to\b))(?<rest>.*)""")
     private val EVERY = Regex("""\bevery (?:single )?(?:day|morning|afternoon|evening|night|week|weekday|month|hour|other|\w+day)\b|\bdaily\b|\beach (?:day|morning|night|week)\b""")
     private val SECOND_TIME = Regex("""\bat (?:$HOUR)\b.* and at (?:$HOUR|noon|midnight)\b""")
+    private const val DAY = """(?:(?:today|tomorrow|tonight)(?: (?:$PART_OF_DAY))?|(?:this|in the) (?:$PART_OF_DAY))"""
     /** The day, said without a time: first or last, and not "buy milk for tomorrow". */
-    private val DAY_ALONE = Regex("""^ (today|tomorrow|tonight)(?: (?:$PART_OF_DAY))?(?= )|(?<!\bfor|\babout|\bby) (today|tomorrow|tonight)(?: (?:$PART_OF_DAY))?$""")
+    private val DAY_ALONE = Regex("""^ $DAY(?= )|(?<!\bfor|\babout|\bby) $DAY$""")
     private val HAS_DAY = Regex("""\b(?:today|tomorrow|tonight)\b""")
     /** "Remind me what the score was" asks a question. */
     private val REMIND_OF_A_FACT = Regex("""^ (?:what|who|whom|whose|where|when|why|how|which|if|whether|of)\b""")
@@ -179,6 +180,9 @@ object LocalRequests {
             val day = DAY_ALONE.find(rest)
             val text = about(if (day == null) original else original.removeRange(day.range))
             if (text == null && !set && day == null) return null
+            // "That the meeting is tomorrow morning" says when the meeting is.
+            if (day != null && rest.startsWith(" that ") && text?.substringAfterLast(' ') in SAYS_WHEN) return LocalRequest.NeedsTime(about(original))
+            day?.let { vaguely(it.value.trim(), now, null) }?.let { return LocalRequest.Remind(it, text) }
             return LocalRequest.NeedsTime(text, day?.value?.trim())
         }
         val (at, where) = found
@@ -212,11 +216,21 @@ object LocalRequests {
             else -> "$hour:15"
         }
     }
-    private val BY_THE_QUARTER = Regex("""\b(?:a )?(half past|quarter past|quarter after|quarter to|quarter till) ($HOUR)\b(?![:\d])""", RegexOption.IGNORE_CASE)
+    private val BY_THE_QUARTER = Regex("""\b(?:a )?(half past|quarter past|quarter after|quarter to|quarter till) ($HOUR)\b(?![:\d]| (?:dollars|bucks|cents|percent|people|of)\b)""", RegexOption.IGNORE_CASE)
 
     /** A part of a day said in answer to "When?". The hour is a guess, and is said back. */
     private val VAGUE = Regex("""(?:(?<day>today|tomorrow)|this|in the|(?<tonight>tonight))(?: (?<part>morning|afternoon|evening|night))?""")
     private val HOURS = mapOf("morning" to 8, "afternoon" to 15, "evening" to 18, "night" to 20)
+
+    /** A day, or a part of it that has begun, said in answer to "When?". The hour is still to be asked. Null when it is over, or something else was said. */
+    fun dayAlone(said: String, now: ZonedDateTime): String? {
+        val q = plainReply(said)
+        if (q == "today" || q == "tomorrow") return q
+        val m = VAGUE.matchEntire(q)?.takeIf { it.groups["day"]?.value != "tomorrow" } ?: return null
+        val part = if (m.groups["tonight"] != null) "night" else m.groups["part"]?.value ?: return null
+        val over = when (part) { "morning" -> 12; "afternoon" -> 18; else -> 24 }
+        return (if (part == "night") "tonight" else "this $part").takeIf { now.hour < over }
+    }
 
     private fun vaguely(q: String, now: ZonedDateTime, day: String?): Long? {
         val m = VAGUE.matchEntire(q) ?: return null
@@ -293,6 +307,13 @@ object LocalRequests {
 
     private val CLOCK = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
     private val DATE = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US)
+
+    /** How long ago, as people say it. */
+    fun sayAgo(millis: Long): String {
+        val minutes = (millis + 30_000) / 60_000
+        fun of(n: Long, unit: String) = "$n $unit${if (n == 1L) "" else "s"} ago"
+        return if (minutes < 90) of(maxOf(minutes, 1), "minute") else if (minutes < 36 * 60) "about " + of((minutes + 30) / 60, "hour") else "about " + of((minutes + 720) / 1_440, "day")
+    }
 
     fun sayTime(at: ZonedDateTime): String = at.format(CLOCK)
     fun sayDate(at: ZonedDateTime): String = at.format(DATE)

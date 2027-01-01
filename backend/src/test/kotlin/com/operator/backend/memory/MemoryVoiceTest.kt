@@ -55,7 +55,7 @@ class MemoryVoiceTest {
     @Test
     fun `only a whole yes deletes`() = runTest {
         say("remember that the garage code is 4417"); say("remember that Dana prefers email")
-        listOf("right now what's the temperature", "sure thing, but first what's the weather", "yeah, I think so too", "okay", "what's the weather").forEach {
+        listOf("right now what's the temperature", "sure thing, but first what's the weather", "yeah, I think so too", "okay", "yes?", "what's the weather").forEach {
             assertEquals(ask, say("forget the garage code"))
             assertNull(say(it), it)
             assertNull(say("yes"), "after: $it")
@@ -65,7 +65,7 @@ class MemoryVoiceTest {
         say("forget the garage code")
         assertEquals("Okay, I'll keep it.", say("no"))
         assertEquals(2, kept().size)
-        listOf("Yes.", "yes please", "Yeah, do it.", "yeah go ahead", "okay, go ahead", "yes please do").forEach {
+        listOf("Yes.", "yes please", "Yeah, do it.", "yeah go ahead", "okay, go ahead", "yes please do", "please do", "go for it").forEach {
             say("remember that the gate code is 9911")
             assertTrue("about the gate code, saved today?" in say("can you forget what I said about the gate code, okay?")!!)
             assertEquals("Forgotten.", say(it), it)

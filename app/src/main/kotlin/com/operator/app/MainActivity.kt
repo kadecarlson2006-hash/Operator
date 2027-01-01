@@ -137,9 +137,11 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
     LaunchedEffect(calendarWanted) { if (calendarWanted) { calendarAskedAt = SystemClock.elapsedRealtime(); calendarLauncher.launch(CalendarPermission.PERMISSION) } }
 
     var blocked by rememberSaveable { mutableStateOf(false) }
-    var askedAt by remember { mutableStateOf(0L) }
+    // Turning the phone while the question is up makes this screen again.
+    var askedAt by rememberSaveable { mutableStateOf(0L) }
+    var inSettings by rememberSaveable { mutableStateOf(false) }
 
-    var couldExplain by remember { mutableStateOf(false) }
+    var couldExplain by rememberSaveable { mutableStateOf(false) }
     var unanswered by rememberSaveable { mutableStateOf(0) }
     var thenStart by rememberSaveable { mutableStateOf(false) }
 
@@ -175,6 +177,12 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
     // Re-check permissions and routes whenever the screen comes back (e.g. from system settings).
     LifecycleResumeEffect(Unit) {
         viewModel.refreshPermissions()
+        // Back from the phone's settings, where it may have been put right.
+        if (inSettings || ContextCompat.checkSelfPermission(activity, MicrophonePermission.PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+            inSettings = false
+            blocked = false
+            unanswered = 0
+        }
         // Milestone 11: listening deliberately survives leaving the screen — that is the point of
         // the foreground service, and it is not "behind the user's back" because the ongoing
         // notification says Operator is listening and stops it in one tap.
@@ -233,7 +241,7 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
     Front(
         viewModel, state, actions, microphoneBlocked = blocked,
         onAllow = { allow(start = false) },
-        onPhoneSettings = { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null))) },
+        onPhoneSettings = { inSettings = true; activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null))) },
         onBluetoothSettings = { activity.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
     )
 }
