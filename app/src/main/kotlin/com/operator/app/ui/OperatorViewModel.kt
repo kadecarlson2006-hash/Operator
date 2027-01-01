@@ -178,6 +178,13 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
 
     fun askNow() = container.askNow()
 
+    /** From a shortcut, the tile or the widget: start if need be, then ask. Without permission the screen says what is missing. */
+    fun ask(context: Context) {
+        if (!container.settings.setUp || !container.microphonePermission.granted.value) return
+        if (!container.glassesAudio.session.value) start(context)
+        container.askWhenReady()
+    }
+
     fun hearVoice() { container.glassesAudio.speak("This is how I sound.") }
 
     private val _memories = MutableStateFlow(MemoryList())

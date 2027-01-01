@@ -69,6 +69,8 @@ import com.operator.core.state.OperatorStateManager
 import com.operator.core.transcription.RollingTranscript
 import com.operator.core.tools.LocalRequest
 import com.operator.core.transcription.Speaker
+import com.operator.app.reach.HeadsetButton
+import com.operator.core.tools.LocalRequests
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -232,10 +234,35 @@ class OperatorContainer(app: Application) {
     /** "I'm asking now": a tap in place of the name. */
     fun askNow() {
         if (silenced() || !glassesAudio.session.value) return
+        if (speech.state.value.busy) glassesAudio.stopSpeaking()
         conversation.invite(System.currentTimeMillis())
         attend(true)
         cues.attention()
     }
+
+    /** The same, for something that has only just started listening. */
+    fun askWhenReady() {
+        appScope.launch {
+            withTimeoutOrNull(READY_MILLIS) {
+                glassesAudio.session.first { it }
+                listen.state.first { it.listening && it.status != ListenStatus.CALIBRATING }
+                askNow()
+            }
+        }
+    }
+
+    /** One press from outside the app: quiet, unmute or ask, as the orb does. False when there is nothing running to press. */
+    fun press(): Boolean {
+        when {
+            !glassesAudio.session.value -> return false
+            stateManager.current.muted -> stateManager.unmute()
+            speech.state.value.busy -> glassesAudio.stopSpeaking()
+            else -> askNow()
+        }
+        return true
+    }
+
+    private fun isMute(turn: Turn.Question) = !turn.unnamed && LocalRequests.isMute(turn.text)
 
     @Volatile private var acknowledgedAt = -ACKNOWLEDGED_MILLIS
 
@@ -386,7 +413,7 @@ class OperatorContainer(app: Application) {
         decide = { trigger -> decision.request(trigger = trigger) },
         audioAllowed = { !silenced() && stateManager.current.isProcessing },
         conversation = conversation,
-        ask = { question -> decision.ask(question) },
+        ask = { question -> if (isMute(question)) { stateManager.emergencyMute(); true } else decision.ask(question) },
         onAddressed = { turn ->
             if (turn is Turn.Question) transcript.entries().lastOrNull { it.speaker != Speaker.OPERATOR }?.let { responseTimes.heard(it.atMillis, turn.continues) }
             attend(turn == Turn.Attention)
@@ -394,12 +421,13 @@ class OperatorContainer(app: Application) {
                 // Already answered, if the phone heard the name as it was said.
                 Turn.Attention -> if (SystemClock.elapsedRealtime() - acknowledgedAt > ACKNOWLEDGED_MILLIS) cues.attention()
                 // A remark that turns out to answer nothing is met with silence, so no chime promises otherwise.
-                is Turn.Question -> if (!turn.continues && !(turn.reply && turn.unnamed)) cues.working()
+                is Turn.Question -> if (!isMute(turn) && !turn.continues && !(turn.reply && turn.unnamed)) cues.working()
                 Turn.Dismissed -> {
                     decision.cancelQuestion()
                     responseTimes.dropped()
                     if (conversation.tookBack && localTools.undo()) cues.undone()
                     else if (conversation.wantedBack && localTools.stillSet()) appScope.launch { sayOnPhone(LocalTools.STILL_SET) }
+                    else cues.dismissed()
                 }
                 Turn.Ambient -> Unit
             }
@@ -446,12 +474,8 @@ class OperatorContainer(app: Application) {
         speaking = { speech.state.value.busy },
         onAction = { action ->
             when (action) {
-                // Asks Operator to answer as though addressed, using the rolling window. A true
-                // hold-to-capture, where the button gates the microphone, would need the listen
-                // path driven by the button rather than the panel; this is the useful half that
-                // works with what is already running.
-                RemoteAction.PUSH_TO_TALK -> decision.request(trigger = "DIRECT_ADDRESS")
-                RemoteAction.COMMENT_NOW -> decision.request(trigger = "COMMENT_NOW")
+                // Both are "I'm asking now", in place of the name (R-30).
+                RemoteAction.PUSH_TO_TALK, RemoteAction.COMMENT_NOW -> askNow()
                 // Through the coordinator, not the speech controller, so the microphone resumes
                 // afterwards exactly as it does for the on-screen stop (ADR-037).
                 RemoteAction.STOP_SPEAKING -> glassesAudio.stopSpeaking()
@@ -463,6 +487,9 @@ class OperatorContainer(app: Application) {
             }
         },
     )
+
+    /** The same button with the screen off. Held only while there is something for it to do. */
+    private val headsetButton = HeadsetButton(app, speaking = { speech.state.value.busy }, onDown = { remote.onKeyDown(it) }, onUp = { remote.onKeyUp(it) })
 
     private val glassesSubsystemReporter = GlassesSubsystemReporter(stateManager, glasses)
 
@@ -495,6 +522,9 @@ class OperatorContainer(app: Application) {
             .launchIn(appScope)
         lookAgain()
         stateManager.state.map { it.mode }.distinctUntilChanged().drop(1).onEach { settings.mode = it }.launchIn(appScope)
+        combine(glassesAudio.session, calls.active) { on, onCall -> on && !onCall }.distinctUntilChanged().onEach(headsetButton::hold).launchIn(appScope)
+        stateManager.state.map { it.muted }.distinctUntilChanged().drop(1)
+            .onEach { if (glassesAudio.session.value && !calls.active.value) { if (it) cues.muted() else cues.unmuted() } }.launchIn(appScope)
         // Muted counts as stopped: opening the app again must not undo a mute.
         combine(glassesAudio.session, stateManager.state.map { it.muted }) { on, muted -> on && !muted }
             .distinctUntilChanged().drop(1).onEach { settings.listening = it }.launchIn(appScope)
@@ -568,6 +598,7 @@ class OperatorContainer(app: Application) {
         /** Longer than any reply Operator gives; past it, something is stuck and the answer goes anyway. */
         /** Longer than writing down two words ever takes. */
         const val ACKNOWLEDGED_MILLIS = 15_000L
+        const val READY_MILLIS = 10_000L
         const val ATTENTION_MILLIS = 8_000L
         const val SPEECH_WAIT_MILLIS = 30_000L
         const val CONFIRMATION_WAIT_MILLIS = 1_500L

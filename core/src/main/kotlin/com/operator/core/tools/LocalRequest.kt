@@ -99,6 +99,11 @@ object LocalRequests {
     private val TIME_NOW = Regex("""(?:what time is it|what(?:'s| is) the (?:current )?time|tell me the time|do you (?:have|know) the time|what time do you have)(?: (?:now|right now|here|please))*""")
     private val DATE_NOW = Regex("""(?:what(?:'s| is) (?:the |today's )date|what day (?:of the week )?is (?:it|today)|what(?:'s| is) today|tell me the date)(?: (?:now|today|please))*""")
     private val CAN_YOU_HEAR = Regex("""(?:(?:can|do) you )?hear me(?: (?:now|okay|ok))?|are you (?:there|listening)""")
+    private val MUTE = Regex("""(?:please )?(?:mute(?: yourself| the (?:mic|microphone))?|stop listening|go to sleep)(?: now)?(?: please)?""")
+
+    /** "Operator, mute." Kept apart from the rest because nothing may be said in reply. */
+    fun isMute(question: String): Boolean = MUTE.matches(question.lowercase().trim { !it.isLetterOrDigit() })
+
     private val YEAR_NOW = Regex("""what year is (?:it|this)""")
     private val QUIET = Regex("""(?:be quiet|stay quiet|keep quiet|quiet|don't talk|don't say anything|stop talking|hush|shush|no comments?)(?: please)? for (?:the next )?(?<length>$LENGTH|an hour)""")
 

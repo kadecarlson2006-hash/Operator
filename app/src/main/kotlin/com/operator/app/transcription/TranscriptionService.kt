@@ -56,6 +56,14 @@ class TranscriptionService : Service() {
                 stopListening()
                 return START_NOT_STICKY
             }
+            ACTION_ASK -> {
+                (application as? OperatorApplication)?.container?.askNow()
+                return START_STICKY
+            }
+            ACTION_MUTE -> {
+                (application as? OperatorApplication)?.container?.stateManager?.emergencyMute()
+                return START_STICKY
+            }
             ACTION_UNMUTE -> {
                 (application as? OperatorApplication)?.container?.stateManager?.unmute()
                 return START_STICKY
@@ -185,7 +193,7 @@ class TranscriptionService : Service() {
     )
 
     private enum class Shown(val title: String, val text: String) {
-        LISTENING("Operator is listening", "Speech is transcribed and kept in memory only."),
+        LISTENING("Operator is listening", "Say “Hey Operator”, or press Ask."),
         MUTED("Operator is muted", "The microphone is closed."),
         ON_CALL("Operator is waiting", "The microphone is closed while you are on a call."),
         OFF("Operator is off", "The microphone is closed."),
@@ -203,8 +211,12 @@ class TranscriptionService : Service() {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openApp())
-            .apply { if (shown == Shown.MUTED) addAction(0, "UNMUTE", command(2, ACTION_UNMUTE)) }
-            .addAction(0, "STOP", command(1, ACTION_STOP))
+            .apply {
+                if (shown == Shown.LISTENING) addAction(0, "Ask", command(3, ACTION_ASK))
+                if (shown == Shown.LISTENING || shown == Shown.NO_MICROPHONE) addAction(0, "Mute", command(4, ACTION_MUTE))
+                if (shown == Shown.MUTED) addAction(0, "Unmute", command(2, ACTION_UNMUTE))
+            }
+            .addAction(0, "Stop", command(1, ACTION_STOP))
             .build()
     }
 
@@ -214,6 +226,8 @@ class TranscriptionService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val RESUME_NOTIFICATION_ID = 2
         const val ACTION_START = "com.operator.app.action.START_LISTENING"
+        const val ACTION_ASK = "com.operator.app.action.ASK"
+        const val ACTION_MUTE = "com.operator.app.action.MUTE"
         const val ACTION_UNMUTE = "com.operator.app.action.UNMUTE"
         const val ACTION_STOP = "com.operator.app.action.STOP_LISTENING"
 

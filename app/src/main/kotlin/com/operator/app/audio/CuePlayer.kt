@@ -34,6 +34,13 @@ interface Cues {
     /** A photograph was just taken. Nothing else sounds like it. */
     fun looked() = working()
 
+    /** "Never mind", or "thanks": it has stopped waiting. */
+    fun dismissed() = Unit
+
+    fun muted() = Unit
+
+    fun unmuted() = Unit
+
     /** It could not be answered. */
     fun failed()
 
@@ -87,6 +94,9 @@ class CuePlayer(
 
     override fun working() = play(Tone(660.0, 60))
     override fun looked() = play(Tone(1_320.0, 30), Tone(880.0, 30), Tone(1_320.0, 30))
+    override fun dismissed() = play(Tone(660.0, 60), Tone(495.0, 70))
+    override fun muted() = play(Tone(495.0, 70), Tone(330.0, 110))
+    override fun unmuted() = play(Tone(330.0, 70), Tone(495.0, 70), Tone(660.0, 70))
     override fun failed() = play(Tone(440.0, 80), Tone(330.0, 80))
     override fun unreachable() = say(UNREACHABLE)
     override fun spent() = say(SPENT)

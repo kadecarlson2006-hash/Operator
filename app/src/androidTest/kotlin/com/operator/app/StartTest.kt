@@ -66,6 +66,20 @@ class StartTest {
 
         app.waitUntil(5_000) { !container.settings.listening }
 
+        // The shortcut, the tile and the widget all come through this door.
+        app.activity.startActivity(com.operator.app.reach.Ask.intent(app.activity))
+        app.waitUntil(20_000) { container.attentive.value }
+        fun press(action: String) = app.activity.startService(android.content.Intent(app.activity, com.operator.app.transcription.TranscriptionService::class.java).setAction(action))
+        press(com.operator.app.transcription.TranscriptionService.ACTION_MUTE)
+        app.waitUntil(5_000) { container.stateManager.current.muted && !container.attentive.value }
+        assertTrue("muting does not end the session", container.glassesAudio.session.value)
+        press(com.operator.app.transcription.TranscriptionService.ACTION_UNMUTE)
+        app.waitUntil(5_000) { container.listen.state.value.listening }
+        press(com.operator.app.transcription.TranscriptionService.ACTION_ASK)
+        app.waitUntil(5_000) { container.attentive.value }
+        press(com.operator.app.transcription.TranscriptionService.ACTION_STOP)
+        app.waitUntil(15_000) { !container.glassesAudio.session.value }
+
         // What a new process would read.
         val saved = com.operator.app.config.SavedOperatorSettings(app.activity)
         assertEquals("http://10.0.2.2:8080", saved.backendAddress)

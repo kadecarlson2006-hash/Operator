@@ -6,7 +6,9 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class LocalRequestTest {
     private val now = ZonedDateTime.of(LocalDateTime.parse("2026-09-24T14:10:00"), ZoneId.of("America/Chicago"))
@@ -47,6 +49,12 @@ class LocalRequestTest {
         listOf("remind me on Friday at three to call", "remind me next week to call Dana", "remind me in 12 days to pay", "remind me in a week to pay rent", "remind me to pay rent in two weeks", "set an alarm for Monday at 6").forEach { assertEquals(LocalRequest.TooFar, parse(it), it) }
         assertEquals(LocalRequest.Passed("call"), parse("remind me today at 9 am to call"), "already past")
         listOf("remind me this afternoon at 2 to go", "remind me at 2 this afternoon to go").forEach { assertEquals(LocalRequest.Passed("go"), parse(it, now.withHour(16)), it) }
+    }
+
+    @Test
+    fun `mute is the whole of what was said, or it is something else`() {
+        listOf("mute", "Mute yourself.", "stop listening please", "Go to sleep").forEach { assertTrue(LocalRequests.isMute(it), it) }
+        listOf("how do I mute my TV", "what time should I go to sleep", "stop", "mute the TV").forEach { assertFalse(LocalRequests.isMute(it), it) }
     }
 
     @Test

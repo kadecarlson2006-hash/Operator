@@ -28,20 +28,33 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.operator.app.permissions.BluetoothPermission
 import com.operator.app.permissions.CalendarPermission
 import com.operator.app.permissions.MicrophonePermission
+import com.operator.app.reach.Ask
+import com.operator.app.reach.REMOTE_KEYS
 import com.operator.app.ui.OperatorActions
 import com.operator.app.ui.Front
 import com.operator.app.ui.OperatorViewModel
 import com.operator.app.ui.theme.OperatorTheme
 
 class MainActivity : ComponentActivity() {
+    /** Opened by something that means "I'm asking now". */
+    private var asked by mutableStateOf(false)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (Ask.isAsked(intent)) asked = true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Not when the same screen is being made again.
+        if (savedInstanceState == null && Ask.isAsked(intent)) asked = true
         val container = (application as OperatorApplication).container
         setContent {
             OperatorTheme {
                 val viewModel: OperatorViewModel = viewModel(factory = OperatorViewModel.factory(container))
                 OperatorRoot(viewModel, this)
+                LaunchedEffect(asked) { if (asked) { asked = false; viewModel.ask(this@MainActivity) } }
             }
         }
     }
@@ -53,8 +66,7 @@ class MainActivity : ComponentActivity() {
      * the rest - is handed straight to `super`, because an app that swallows the volume keys is a
      * worse neighbour than one without a remote.
      *
-     * Foreground only. Media buttons pressed while Operator is in the background need a
-     * MediaSession, which is not built (risk 54).
+     * Foreground only. With the screen off, [com.operator.app.reach.HeadsetButton] has them.
      */
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         val container = (application as OperatorApplication).container
@@ -76,25 +88,6 @@ class MainActivity : ComponentActivity() {
         super.onPause()
         // Drop any half-finished gesture rather than letting a tap fire when the screen returns.
         (application as OperatorApplication).container.remote.reset()
-    }
-
-    private companion object {
-        /**
-         * What a Bluetooth remote, ring or headset button sends. HEADSETHOOK and PLAY_PAUSE are
-         * what a single-button device emits; the rest arrive from remotes with more buttons.
-         *
-         * Whether the Ray-Ban glasses' own capacitive surface reaches an app this way is unknown
-         * and worth checking first, since it would make Milestone 15 testable with no extra
-         * hardware at all (risk 54).
-         */
-        val REMOTE_KEYS = setOf(
-            KeyEvent.KEYCODE_HEADSETHOOK,
-            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-            KeyEvent.KEYCODE_MEDIA_PLAY,
-            KeyEvent.KEYCODE_MEDIA_PAUSE,
-            KeyEvent.KEYCODE_MEDIA_NEXT,
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS,
-        )
     }
 }
 
