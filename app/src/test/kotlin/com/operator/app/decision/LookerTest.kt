@@ -171,4 +171,24 @@ class LookerTest {
         assertEquals(1, photos)
         assertTrue("Say my name" in said.last())
     }
+
+    @Test
+    fun `after a look that failed the next need not wait`() = runTest {
+        val l = looker(policy = CameraContextPolicy(minIntervalSeconds = 60))
+        lookFails = com.operator.app.backend.BackendException("Looking failed (502)")
+        l.answer("what is this", OperatorMode.ACTIVE, false)
+        lookFails = null
+        assertEquals("A red barn.", l.answer("what is this", OperatorMode.ACTIVE, false)!!.response)
+        assertEquals(CameraRefusal.TOO_SOON, l.answer("what is this", OperatorMode.ACTIVE, false)!!.reasonCode)
+    }
+
+    @Test
+    fun `a picture answers only the question it was taken for`() = runTest {
+        val l = looker()
+        val first = l.answer("what is this", OperatorMode.ACTIVE, false)
+        assertEquals(first, l.answer("what is this on the table", OperatorMode.ACTIVE, false, continues = true))
+        assertEquals(1, looks)
+        l.answer("what does this sign say", OperatorMode.ACTIVE, false, continues = true)
+        assertEquals(listOf(2, 2), listOf(photos, looks))
+    }
 }

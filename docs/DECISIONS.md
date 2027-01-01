@@ -936,3 +936,17 @@ the model cannot load, everything is sent as before, because a name that does no
   Sent only with a question, never with an unasked remark. Cleared by mute and by forgetting something.
   What a picture showed is not kept. They go as labelled lines in the context and not as separate chat
   turns, so that everything in them stays marked as talk and not as instructions.
+
+## ADR-062: Out of calls, and made for the ear
+
+- **Calls.** While the phone rings or is on a call, Operator closes its microphone, says nothing, forgets what it
+  had heard, and comes back by itself. It asks for no phone permission: a network call shows in the audio mode, and
+  a call in an app shows as another app recording in the way calls are recorded. Operator records that way too
+  through the glasses, so its own recordings are told apart by their session. Whether every app's calls show like
+  this on the user's phone is UNKNOWN TO VERIFY. Dictating to another assistant is not detected. A reminder due during
+  a call is shown at once and said after it.
+- **Two sentences.** An answer is cut after two, or six when more was asked for ("tell me more", "explain",
+  "how do I"). The model is told the same number, so that what it puts last is not what mattered.
+- **No marks.** `SpeakableText` takes out italics, code marks, headings, bullets, note numbers and pictures, reads a list
+  as a sentence, and says degrees, percent and dollars in words. The prompt asks for this too; this is for when
+  it is not done.

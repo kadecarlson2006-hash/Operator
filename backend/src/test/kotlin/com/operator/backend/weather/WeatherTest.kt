@@ -39,7 +39,7 @@ class WeatherTest {
         ).forEach { assertFalse(WeatherQuestion.judge(it), it) }
     }
 
-    private val asked = mutableListOf<String>()
+    private val asked: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
     private val agents = mutableSetOf<String?>()
 
     private fun period(start: String, end: String, day: Boolean, temperature: String, words: String, detail: String = "") =

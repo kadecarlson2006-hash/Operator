@@ -12,6 +12,7 @@ import com.operator.app.audio.AndroidAudioPlayer
 import com.operator.app.audio.AndroidAudioRecorder
 import com.operator.app.audio.AndroidStreamingSpeechPlayer
 import com.operator.app.audio.AudioRouteMonitor
+import com.operator.app.audio.CallMonitor
 import com.operator.app.audio.AudioSubsystemReporter
 import com.operator.app.audio.CommunicationLink
 import com.operator.app.audio.PhoneVoice
@@ -115,6 +116,11 @@ class OperatorContainer(app: Application) {
     val bluetoothPermission = BluetoothPermission(app)
 
     val audioRouteMonitor = AudioRouteMonitor(app, routeEventLog)
+
+    /** Operator neither hears nor speaks during a call, and comes back by itself after it. */
+    val calls = CallMonitor(app, audioRouteMonitor::log)
+
+    private fun silenced(): Boolean = stateManager.current.muted || calls.active.value
     val bluetoothStatus = BluetoothStatusMonitor(app, bluetoothPermission, routeEventLog)
 
     private val communicationLink = CommunicationLink(app, audioRouteMonitor)
@@ -225,7 +231,7 @@ class OperatorContainer(app: Application) {
         speech,
         appScope,
         selectionSupplier = ::audioSelection,
-        audioAllowed = { stateManager.current.let { !it.muted && it.isProcessing } },
+        audioAllowed = { !silenced() && stateManager.current.isProcessing },
     )
 
     /** Meta Wearables toolkit when compiled in, otherwise an honest no-op (ADR-004 / ADR-013). */
@@ -249,7 +255,9 @@ class OperatorContainer(app: Application) {
     private suspend fun announce(reminder: Reminder): Boolean {
         val line = reminder.line
         val worn = audioSelection().output?.usesCommunicationLink == true
-        val shown = reminderNotifier.show(reminder, aloud = worn && !stateManager.current.muted)
+        val shown = reminderNotifier.show(reminder, aloud = worn && !silenced())
+        // Shown now, and said when the call is over.
+        if (calls.active.value) return false
         if (stateManager.current.muted) {
             // Not a word while muted, but a timer that says nothing at all is a broken one. It is said at unmute.
             cues.attention()
@@ -265,7 +273,7 @@ class OperatorContainer(app: Application) {
 
     /** What the phone did by itself is confirmed by itself. */
     private suspend fun sayOnPhone(text: String): Boolean {
-        if (stateManager.current.muted) return false
+        if (silenced()) return false
         phoneVoice.prepare(listOf(text))
         withTimeoutOrNull(CONFIRMATION_WAIT_MILLIS) { while (phoneVoice.line(text) == null) delay(50) }
         if (phoneVoice.line(text) == null) return false
@@ -291,7 +299,7 @@ class OperatorContainer(app: Application) {
         transcript = transcript,
         scope = appScope,
         speak = { text -> glassesAudio.speak(text).also { if (it) conversation.onAnswering() } },
-        stateSupplier = { stateManager.current.let { Triple(it.mode, it.wit, it.muted) } },
+        stateSupplier = { stateManager.current.let { Triple(it.mode, it.wit, silenced()) } },
         awaitSpeechFree = ::speechFree,
         audible = speech::audible,
         onAsked = conversation::expectReply,
@@ -312,7 +320,7 @@ class OperatorContainer(app: Application) {
         transcript = transcript,
         scope = appScope,
         decide = { trigger -> decision.request(trigger = trigger) },
-        audioAllowed = { stateManager.current.let { !it.muted && it.isProcessing } },
+        audioAllowed = { !silenced() && stateManager.current.isProcessing },
         conversation = conversation,
         ask = { question -> decision.ask(question) },
         onAddressed = { turn ->
@@ -397,6 +405,7 @@ class OperatorContainer(app: Application) {
 
     init {
         audioRouteMonitor.start()
+        calls.start()
         bluetoothStatus.start()
         audioSubsystemReporter.start(appScope)
         glassesSubsystemReporter.start(appScope)
@@ -458,8 +467,7 @@ class OperatorContainer(app: Application) {
             bluetoothPermission.granted.first { it }
             glasses.initialize()
         }
-        stateManager.state
-            .map { !it.muted && it.isProcessing }
+        combine(stateManager.state, calls.active) { state, onCall -> !state.muted && state.isProcessing && !onCall }
             .distinctUntilChanged()
             .drop(1)
             .onEach(::onAudioAllowed)

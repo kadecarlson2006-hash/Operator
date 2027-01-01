@@ -94,7 +94,12 @@ Phases 1-3 are not negotiable.
 7. Take the glasses off and put them back on; ask again without touching the phone.
 8. In the glasses panel tap REGISTER WITH META AI, come back, tap ALLOW CAMERA, then ask "what am I
    looking at?" Time it, and check the next question is still heard through the glasses.
-9. One hour of normal use: battery, cost, missed questions, unwanted comments.
+9. Say "Operator, remind me in two minutes to stretch", once with the glasses on and once with them off.
+   On: a chime and the words in your ear. Off: a notification only. Locked: it says "Reminder" and no more.
+   Then "Operator, set an alarm for" a few minutes ahead, screen off: is it loud enough?
+10. Take a phone call, then a call in an app such as WhatsApp, with Operator listening. Its notification should say
+   "Operator is waiting" and nothing should be heard from it. After hanging up, ask it something.
+11. One hour of normal use: battery, cost, missed questions, unwanted comments.
 
 ## What only the phone and glasses can answer
 

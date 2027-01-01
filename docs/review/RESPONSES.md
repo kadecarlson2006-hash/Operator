@@ -7,7 +7,7 @@
 | 3 One START button | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
 | 4 Speed, right day at night | READY FOR RE-REVIEW, except what needs live runs | the commit that adds "Round 9 responses, part 2" |
 | 5 Glasses camera | DONE off the hardware, accepted in round 9 | `4543a6c` |
-| 7 Conversation engine | IN PROGRESS: R-40, R-41 and R-42 (but the calendar) READY FOR RE-REVIEW; R-43 begun; R-44 to R-46 not started | the commit that adds "Round 10 responses" |
+| 7 Conversation engine | IN PROGRESS: R-40, R-41 and R-42 (but the calendar) READY FOR RE-REVIEW; R-43 and R-44 READY FOR REVIEW; calendar, R-45 and R-46 not started | the commit that adds "Round 10 responses" |
 | 8 One-screen app | not started | |
 | 9 Activation and tools | not started | |
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
@@ -37,7 +37,22 @@ Round 9 part 2 (weather) was answered in `eb82016`, pushed before your round 10.
 | F-164 | FIXED here | Too little to keep gets "Tell me the whole thing". "Remember to ..." is a reminder and asks when. "Forget everything" drops the conversation |
 | F-165 | MOSTLY here | Each listed mutation has a test aimed at it. NOT tested: the container's `announce`, the notification, the alarm receiver, the manifest. Those compile here or in CI and need the phone |
 
-R-43, begun: it waits up to 2 s before speaking if somebody is talking. Phone calls are not done.
+R-43, begun: it waits up to 2 s before speaking if somebody is talking. Phone calls: see the next section.
+
+## After round 10: R-43, R-44 and F-141
+
+"Here" is the commit that adds this section.
+
+- CI was red on `5edf188`. A test kept a plain list that two requests filled at once, and lost one (6,000 repeats fail
+  before, pass after). Only the test was wrong.
+- **R-43 READY FOR REVIEW, HW.** Operator is out of phone calls, ringing included, and of calls in apps (ADR-062). Not
+  done: noticing dictation to another assistant. Whether app calls are always visible is UNKNOWN TO VERIFY.
+  START pressed during a call is refused, as it is while muted.
+- **R-44 READY FOR REVIEW.** Two sentences, six when more is asked for; marks and symbols never reach the voice; "tell me
+  more" continues what came before. The persona is in the prompt that writes the words since v2. Not heard from a live model.
+- **F-141 PARTLY FIXED here.** Your sentences are in the tables and pass or are refused as you asked. A picture belongs to
+  its question and is let go once answered. After a failed look the next need not wait. OPEN: "repeat that" after a
+  look, a button pressed during a decision, and the list of untested parts.
 
 ## Round 9 responses, part 2 (weather, reviewed at `8bb67d7`)
 

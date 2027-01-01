@@ -33,7 +33,8 @@ class LookingUpTest {
 
     private val json = headersOf("Content-Type", "application/json")
     private val sent = mutableListOf<String>()
-    private val weatherCalls = mutableListOf<String>()
+    /** Filled from two requests at once. */
+    private val weatherCalls: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
 
     private fun reply(content: String) = """{"model":"m","choices":[{"message":{"role":"assistant","content":${JsonPrimitive(content)}}}]}"""
 

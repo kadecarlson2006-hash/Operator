@@ -103,10 +103,11 @@ class TranscriptionService : Service() {
         if (watching?.isActive == true) return
         watching = scope.launch {
             launch {
-                combine(container.stateManager.state, container.listen.state) { operator, listen ->
+                combine(container.stateManager.state, container.listen.state, container.calls.active) { operator, listen, onCall ->
                     when {
                         !operator.isProcessing -> Shown.OFF
                         operator.muted -> Shown.MUTED
+                        onCall -> Shown.ON_CALL
                         listen.status == ListenStatus.RECONNECTING || listen.status == ListenStatus.ERROR -> Shown.NO_MICROPHONE
                         else -> Shown.LISTENING
                     }
@@ -186,6 +187,7 @@ class TranscriptionService : Service() {
     private enum class Shown(val title: String, val text: String) {
         LISTENING("Operator is listening", "Speech is transcribed and kept in memory only."),
         MUTED("Operator is muted", "The microphone is closed."),
+        ON_CALL("Operator is waiting", "The microphone is closed while you are on a call."),
         OFF("Operator is off", "The microphone is closed."),
         NO_MICROPHONE("Operator can't hear", "The microphone is not available. Trying again."),
     }

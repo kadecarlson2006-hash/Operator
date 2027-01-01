@@ -7,7 +7,7 @@ import kotlin.test.assertTrue
 class FollowUpTest {
     @Test
     fun `questions that need what came before`() {
-        listOf("what about tomorrow", "And Kansas City?", "did they win", "when does it start", "why").forEach {
+        listOf("what about tomorrow", "And Kansas City?", "did they win", "when does it start", "why", "tell me more").forEach {
             assertTrue(FollowUp.leansOnContext(it), it)
         }
     }

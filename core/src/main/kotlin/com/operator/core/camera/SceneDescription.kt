@@ -76,6 +76,7 @@ object VisionConstraints {
             "market store shop shops company co inc corp bank post office statue monument memorial liberty north south east west new san santa los las fort national american united great golden grand old big main " +
             "daniel's coke cola pepsi pepper tea water juice milk beer wine soup cheese chocolate cereal sauce bread chips cream ice whole free organic diet light zero " +
             "open closed exit entrance stop sale hours parking speed limit school zone menu special specials daily private no do not danger warning caution " +
+            "extra strength regular original classic flavor flavour tablets capsules caplets relief formula salad sandwich special soup pasta rice chicken beef fish burrito taco tacos combo platter " +
             "pro max plus mini ultra galaxy iphone ford chevrolet chevy toyota honda dodge harley model series edition " +
             "monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december",
     )
@@ -96,7 +97,9 @@ object VisionConstraints {
         Regex("""(?<!\d)(?:\+?\d[ .-]?)?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}(?!\d)"""),
         Regex("""\b(?:\d[ -]?){12,}"""),
         Regex("""\blicen[sc]e plate\b[^!?]*\d""", RegexOption.IGNORE_CASE),
-        Regex("""\b(number )?plate (is|reads|says|number)\b[^!?]*\d""", RegexOption.IGNORE_CASE),
+        // "The plate is ABC 1234", "a Kansas plate, 123 ABC", and not "the plate is topped with 2 eggs".
+        Regex("""\b[Pp]lates?\b[^.!?]*\b(?:[A-Z]{1,4}[ -]?\d{2,5}|\d{1,4}[ -]?[A-Z]{2,4}|\d{1,3}[A-Z]+\d+)\b"""),
+        Regex("""\bplate (?:number|reads|says|is)\b:? ?\d{3,}""", RegexOption.IGNORE_CASE),
     )
 
     private const val HOW_MANY = "a|one|two|three|four|five|six|several|some|a few|a couple of|many|no|a group of|a crowd of|lots of"
@@ -113,7 +116,7 @@ object VisionConstraints {
 
     private val WORD = Regex("""[\p{L}\p{M}][\p{L}\p{M}'’-]*""")
     private val CAPITALS = Regex("""\p{Lu}[\p{L}\p{M}'’.-]*(?: (?:de |la |van |von |bin |al-)?\p{Lu}[\p{L}\p{M}'’.-]*)+""")
-    private val ENGLISH = words("the is are it of says and to this that with in on at you there i not for from an open menu dollar dollars red blue green black white small large")
+    private val ENGLISH = words("the is are it it's that's there's of says and to this that with in on at you there i not for from an open menu dollar dollars red blue green black white small large")
     private const val LONG_ENOUGH_TO_TELL = 6
 
     private fun words(list: String): Set<String> = list.split(' ').toSet()
@@ -124,7 +127,23 @@ object VisionConstraints {
     fun asksWho(question: String): Boolean =
         ASKS_WHO.containsMatchIn(question) || lower(question).any { it in PERSON } || WORD.findAll(question).any { it.value in FIRST_NAMES }
 
-    private fun couldBeAboutSomeone(sentence: String): Boolean {
+    /** Names of things that are also somebody's name. Only ones that nobody in the street could be called. */
+    private val BRANDS = Regex("""\b(?:Ben (?:&|and) Jerry['’]s|Jack Daniel['’]?s|Newman['’]?s Own|Trader Joe['’]?s|Papa John['’]?s|Jimmy John['’]?s|Uncle Ben['’]?s|Aunt Jemima|Mrs\.? Meyer['’]?s|Dr\.? Pepper|Mr\.? Clean|Mr\.? Coffee|Johnnie Walker|Captain Morgan|John Deere|Betty Crocker|Little Debbie|(?i:family (?:size|dollar|pack|dentistry|medicine|practice|restaurant)))(?!\w)""")
+    /** "Moby Dick by Herman Melville" on a cover, not "held by". */
+    private val TITLE_BY = Regex("""\b(?=\p{Lu})[\p{L}'’]+(?: (?:\p{Lu}[\p{L}'’]*|of|the|and|a|in|to))* by \p{Lu}[\p{L}.'’-]*(?: \p{Lu}[\p{L}.'’-]*){1,2}""")
+    private val A_WORK = Regex("""\b(?:book|novel|cover|album|record|painting|poem|magazine)\b""", RegexOption.IGNORE_CASE)
+    private val DOCTOR = Regex("""\bDr\.? \p{Lu}[\p{L}'’-]*(?: \p{Lu}[\p{L}'’-]*)?""")
+    private val A_PRACTICE = Regex("""\bsign\b.*\b(?:dentist|dentistry|dental|orthodontics|optometry|eye care|veterinary|chiropractic|clinic|family medicine|family practice)\b""", RegexOption.IGNORE_CASE)
+
+    private fun withoutEverydayNames(sentence: String): String {
+        var left = sentence
+        if (A_PRACTICE.containsMatchIn(left)) left = left.replace(DOCTOR, "it")
+        if (A_WORK.containsMatchIn(left)) left = left.replace(TITLE_BY, "it")
+        return left.replace(BRANDS, "it")
+    }
+
+    private fun couldBeAboutSomeone(original: String): Boolean {
+        val sentence = withoutEverydayNames(original)
         if (lower(sentence).any { it in PERSON || it.removeSuffix("'s") in PERSON }) return true
         if (WORD.findAll(sentence.replace('’', '\'')).any { it.value.removeSuffix("'s") in FIRST_NAMES && !partOfAPlace(sentence, it.value) }) return true
         return CAPITALS.findAll(sentence).any { run ->
@@ -152,7 +171,7 @@ object VisionConstraints {
         if (text in OWN_LINES) return text
         if (PRIVATE_PAPERS.containsMatchIn(text)) return PRIVATE
         val said = lower(text).toList()
-        if (said.size >= LONG_ENOUGH_TO_TELL && said.none { it in ENGLISH }) return NOT_UNDERSTOOD
+        if (said.size >= LONG_ENOUGH_TO_TELL && said.none { it in ENGLISH } && !isPriceList(text)) return NOT_UNDERSTOOD
 
         val kept = ArrayList<String>()
         var someone = false
@@ -172,6 +191,11 @@ object VisionConstraints {
         if (number) kept += NUMBER_LEFT_OUT
         return kept.distinct().joinToString(" ")
     }
+
+    /** "Caesar salad 9, Margherita pizza 14": a menu has no small words in any language. */
+    private fun isPriceList(text: String) = PRICE.findAll(text).count() >= 2 && lower(text).none { it in FOREIGN }
+    private val PRICE = Regex("""(?<=\p{L} |\$)\d{1,3}(?:\.\d\d)?(?=[,.;]|\s|$)""")
+    private val FOREIGN = words("el los las una un unos del que y con por para está es der die das und mit ein eine ist le les une et est des avec dans il che è sono gli uno di jest się na w z i o do um uma os as é")
 
     private val THEY = words("they they're their them theirs")
     private val SENTENCE_END = Regex("""(?<=[.!?\n])(?<!\b(?:Mr|Ms|Dr|St|Jr|Mrs)\.)\s+""")

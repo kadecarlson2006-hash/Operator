@@ -12,6 +12,7 @@ object FollowUp {
     private val OPENINGS = listOf(
         "what about", "how about", "and ", "but ", "or ", "why", "since when", "are you sure", "who else",
         "what else", "when was that", "where was that", "how come", "really",
+        "tell me more", "say more", "more about", "more detail", "go on", "keep going", "continue", "elaborate", "explain",
     )
 
     /** Words standing in for a subject named earlier. */

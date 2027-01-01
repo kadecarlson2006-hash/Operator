@@ -24,6 +24,7 @@ import com.operator.core.ai.AIProvider
 import com.operator.core.ai.AIRequest
 import com.operator.core.ai.AIResponse
 import com.operator.core.config.OperatorConfig
+import com.operator.core.decision.AsksForMore
 import com.operator.core.decision.ConversationPolicy
 import com.operator.core.decision.DecisionRequest
 import com.operator.core.decision.DecisionTrigger
@@ -569,6 +570,13 @@ class ModelDecisionEngine(
             appendLine("Search results are newer than anything you remember: never contradict them, or what was said, from memory, and when they disagree the newest report wins.")
         }
         if (mayAsk) appendLine("If the answer depends on something current that you were not given, or live data you were given is not about what was asked, do not guess: set shouldSpeak false and reasonCode $NEEDS_SEARCH, and it will be looked up.")
+        // The same rule the reply is cut by, so that what is cut is not what mattered.
+        if (request.trigger != DecisionTrigger.AMBIENT) {
+            appendLine(
+                if (question(request)?.let(AsksForMore::judge) == true) "They want the longer answer: up to ${AsksForMore.SENTENCES_WHEN_ASKED} spoken sentences, adding to what you already said and not repeating it."
+                else "At most ${AsksForMore.SENTENCES} sentences. Anything after that is cut off.",
+            )
+        }
         appendLine("Decide now. Reply with the JSON object only.")
     }
 

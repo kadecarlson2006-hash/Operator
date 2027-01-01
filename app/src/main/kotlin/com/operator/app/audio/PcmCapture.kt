@@ -50,6 +50,7 @@ internal fun openPcmRecord(audioSource: Int): AudioRecord {
         record.release()
         throw AudioException("AudioRecord failed to initialize (state=${record.state})")
     }
+    OwnRecordings.add(record)
     return record
 }
 

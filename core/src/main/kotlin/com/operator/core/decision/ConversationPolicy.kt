@@ -156,7 +156,7 @@ class ConversationPolicy(
         // a good answer into silence: a long one is shortened, and "what did you say?" is allowed
         // the same answer twice. COMMENT NOW asks for a remark, not an answer, so it still may not
         // repeat itself.
-        val shortened = decision.copy(response = firstSentences(response, maxSentences))
+        val shortened = decision.copy(response = firstSentences(response, sentencesFor(request)))
         if (request.trigger == DecisionTrigger.DIRECT_ADDRESS) return shortened
         if (request.trigger == DecisionTrigger.COMMENT_NOW) {
             return if (request.recentComments.any { similar(it, response) }) decision.suppressed("ALREADY_SAID") else shortened
@@ -167,6 +167,9 @@ class ConversationPolicy(
 
         return decision
     }
+
+    private fun sentencesFor(request: DecisionRequest) =
+        if (request.question?.let(AsksForMore::judge) == true) AsksForMore.SENTENCES_WHEN_ASKED else minOf(AsksForMore.SENTENCES, maxSentences)
 
     /**
      * Records that the model was consulted. Invited decisions are recorded too — they cost the

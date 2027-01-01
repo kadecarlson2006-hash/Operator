@@ -57,6 +57,7 @@ class CameraContextPolicy(
     }
 
     private val lookedAt = ArrayDeque<Long>()
+    private var mayRetry = false
 
     /** Returns a refusal reason, or null when a look is allowed. */
     fun gate(request: LookRequest): String? {
@@ -71,16 +72,20 @@ class CameraContextPolicy(
         val now = clock()
         prune(now)
         lookedAt.lastOrNull()?.let { last ->
-            if (now - last < minIntervalSeconds * 1_000L) return CameraRefusal.TOO_SOON
+            if (!mayRetry && now - last < minIntervalSeconds * 1_000L) return CameraRefusal.TOO_SOON
         }
         if (lookedAt.size >= maxLooksPer5Minutes) return CameraRefusal.BUDGET
         return null
     }
 
     fun recordLook(atMillis: Long = clock()) {
+        mayRetry = false
         lookedAt.addLast(atMillis)
         prune(atMillis)
     }
+
+    /** The last look came to nothing, so the next need not wait. It still counts towards the five minutes. */
+    fun lastLookFailed() { mayRetry = true }
 
     fun recentLookCount(): Int {
         prune(clock())

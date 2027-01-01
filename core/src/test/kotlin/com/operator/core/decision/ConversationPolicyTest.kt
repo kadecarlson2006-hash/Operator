@@ -327,7 +327,7 @@ class ConversationPolicyTest {
         val asked = DecisionRequest(DecisionTrigger.DIRECT_ADDRESS, "tell me about it")
         val reviewed = p.review(speaking("It rose 0.5% today. Two things. Three things. Four things."), asked)
         assertTrue(reviewed.shouldSpeak)
-        assertEquals("It rose 0.5% today. Two things. Three things.", reviewed.response)
+        assertEquals("It rose 0.5% today. Two things.", reviewed.response)
     }
 
     @Test
@@ -341,5 +341,14 @@ class ConversationPolicyTest {
     fun `abbreviations are not sentence ends`() {
         val (p, _) = policy()
         assertTrue(p.review(speaking("Dr. Smith is at 5 p.m. on St. Patrick's Day. Bring I.D. with you."), ambient()).shouldSpeak)
+    }
+
+    @Test
+    fun `an answer is two sentences unless more was asked for`() {
+        val (p, _) = policy()
+        val long = speaking("Dr. Lee is in at 5 p.m. today. Two things. Three things. Four things.")
+        fun answer(question: String) = p.review(long, DecisionRequest(DecisionTrigger.DIRECT_ADDRESS, "", question = question)).response
+        assertEquals("Dr. Lee is in at 5 p.m. today. Two things.", answer("when is Dr Lee in"))
+        listOf("tell me more", "explain how that works", "how do I change a tire", "go on").forEach { assertEquals(long.response, answer(it), it) }
     }
 }

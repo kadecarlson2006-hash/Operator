@@ -13,7 +13,7 @@ class SpeakableTextTest {
             "([forecast.weather.gov](https://forecast.weather.gov/zipcity.php?inputstring=Salina%2CKS))"
         assertEquals(
             "In Salina, Kansas, today—Friday, September 25—expect showers, then a chance of " +
-                "thunderstorms, with a high near 79°F.",
+                "thunderstorms, with a high near 79 degrees.",
             SpeakableText.clean(live),
         )
     }
@@ -59,5 +59,22 @@ class SpeakableTextTest {
     @Test
     fun `an answer that was only a link is kept rather than silenced`() {
         assertEquals("([a.com](https://a.com))", SpeakableText.clean("([a.com](https://a.com))"))
+    }
+
+    @Test
+    fun `marks made for a screen are not read aloud`() = mapOf(
+        "It was *really* close." to "It was really close.", "The _Times_ says so [1]." to "The Times says so.", "He is out [2, 3], they say【4†source】." to "He is out, they say.",
+        "Run `git pull` first." to "Run git pull first.", "4 * 5 is 20" to "4 * 5 is 20", "snake_case_name" to "snake_case_name", "Nice one \uD83D\uDE00." to "Nice one.",
+        "You need:\n- eggs\n- milk\n- flour" to "You need: eggs, milk, flour.", "1. Open it.\n2. Close it." to "Open it. Close it.", "## Weather\nDry all day." to "Weather. Dry all day.",
+    ).forEach { (written, spoken) -> assertEquals(spoken, SpeakableText.clean(written)) }
+
+    @Test
+    fun `symbols become words, once`() = mapOf(
+        "High of 79°F, low of -5°." to "High of 79 degrees, low of minus 5 degrees.", "About 20°C." to "About 20 degrees Celsius.", "From 3.75%-4.00%." to "From 3.75 percent to 4.00 percent.",
+        "It costs \$12.50." to "It costs 12 dollars and 50 cents.", "Only \$1." to "Only 1 dollar.", "\$3.5 million" to "3.5 million dollars", "\$2B" to "2 billion dollars", "\$0.99" to "99 cents",
+        "a \$5 bill" to "a 5 dollar bill", "\$1,200.00 a month" to "1,200 dollars a month", "They won 27-7." to "They won 27-7.",
+    ).forEach { (written, spoken) ->
+        assertEquals(spoken, SpeakableText.clean(written))
+        assertEquals(spoken, SpeakableText.clean(spoken))
     }
 }
