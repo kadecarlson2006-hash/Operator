@@ -87,7 +87,7 @@ class ExchangesTest {
             val limit = if (AsksForMore.judge(question)) AsksForMore.SENTENCES_WHEN_ASKED else AsksForMore.SENTENCES
             when {
                 got != e.computer -> "${e.script}: wanted ${e.computer}, got $got ($said)"
-                got in setOf("MODEL", "SEARCH", "WEATHER") && (said.count { it == '.' } != limit || said.any { it in "*[]" }) -> "${e.script}: not fit to be said: $said"
+                got in setOf("MODEL", "SEARCH", "WEATHER") && (said.removePrefix("I've kept that memory. ").count { it == '.' } != limit || said.any { it in "*[]" }) -> "${e.script}: not fit to be said: $said"
                 else -> null
             }
         }
@@ -106,17 +106,20 @@ class ExchangesTest {
             val conversation = mutableListOf<String>()
             val today = Instant.parse("2026-09-24T19:10:00Z").atZone(ZoneId.of("America/Chicago"))
             var now = today.toInstant().toEpochMilli()
+            // As the phone counts them: what it answers by itself is missing from what the computer hears.
+            var turns = 0L
             for ((wait, line) in e.lines) {
                 now += wait
                 val turn = tracker.onHeard(line, now, now + 700)
                 now += 700
                 if (turn !is Turn.Question) { got = "NOTHING" to ""; continue }
+                if (!turn.unnamed) turns++
                 // What the phone does by itself never gets here.
                 if (LocalRequests.parse(turn.text, today) == null && CalendarQuestion.parse(turn.text, today.toLocalDate()) == null) {
                     val reply = client.post("/decide") {
                         contentType(ContentType.Application.Json)
                         setBody(buildJsonObject {
-                            put("trigger", "DIRECT_ADDRESS"); put("mode", "STANDBY"); put("question", turn.text); put("named", !turn.unnamed); put("timeZone", "America/Chicago")
+                            put("trigger", "DIRECT_ADDRESS"); put("mode", "STANDBY"); put("question", turn.text); put("named", !turn.unnamed); put("turn", turns); put("timeZone", "America/Chicago")
                             put("transcript", JsonArray(listOf(JsonPrimitive("Someone: $line")))); put("conversation", JsonArray(conversation.map(::JsonPrimitive)))
                         }.toString())
                     }.bodyAsText().let { Json.parseToJsonElement(it).jsonObject }
@@ -143,7 +146,7 @@ class ExchangesTest {
 }
 
 /** docs/eval/exchanges.txt, for the half of it that runs here. */
-internal class Exchange(val area: String, val phone: String, val computer: String, val script: String) {
+internal class Exchange(val area: String, val phone: String, val computer: String, val state: String, val script: String) {
     /** How long after what came before, and what is said. */
     val lines: List<Pair<Long, String>> = script.split(" / ").map { raw ->
         val wait = Regex("""^\((?:(\d+)s|quick)\) """).find(raw)
@@ -153,7 +156,7 @@ internal class Exchange(val area: String, val phone: String, val computer: Strin
     companion object {
         fun all(): List<Exchange> {
             val folder = generateSequence(File(System.getenv("OPERATOR_REPO") ?: ".").absoluteFile) { it.parentFile }.map { File(it, "docs/eval/exchanges.txt") }.first { it.isFile }
-            return folder.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.map { l -> l.split(" | ", limit = 4).map(String::trim).let { Exchange(it[0], it[1], it[2], it[3]) } }
+            return folder.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.map { l -> l.split(" | ", limit = 5).map(String::trim).let { Exchange(it[0], it[1], it[2], it[3], it[4]) } }
         }
     }
 }

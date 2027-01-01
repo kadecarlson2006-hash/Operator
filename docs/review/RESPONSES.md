@@ -13,6 +13,18 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## F-190: what happened, and not only which door
+
+- 102 exchanges: yours are all in, the four that failed included, and one of mine. Each has a fifth column with everything the phone did, compared as a whole:
+  the question as sent, whether it was sent as un-named, how many earlier lines went with it, the timers and reminders left, and the photos taken.
+- NAME is a label of its own on the phone, and CAMERA needs a photo. Two labels were wrong by that rule and are corrected: "and tomorrow?" after the
+  calendar asks for the name, and "who is that?" is a refusal without a picture.
+- The fake computer takes 1.5 s, and the backend half now counts turns as the phone does.
+- Decided as you proposed: in the 8 s after an answer, a line that opens with somebody's name or ends with one is not for Operator.
+  "And in Denver, Colorado?" still is.
+- Open: a clock in the route, markers for down, spent, muted and a tap, the sentence limit being read from the code it checks, a table written by the
+  run itself, and the sheet for the live run. Your 61 breakages have not been run again.
+
 ## Round 13, part 2: F-241, F-213, F-210, and the rest of F-240 and F-231
 
 For re-review. Tested without a phone; every sound is HW.
@@ -33,7 +45,7 @@ For re-review. Tested without a phone; every sound is HW.
 - **F-231** The caption keeps its minute by the clock, and is not wiped by a later silent decision, so it can still be rated. A tap while it is thinking or
   waiting means "never mind". Diagnostics warns first in a build that is not for testing. Open: a tap while the phone's own voice is speaking asks instead of stopping.
 
-Next: **F-190**, **F-212**, **F-233**, **F-242**, and the open parts above.
+Next: **F-212**, **F-233**, **F-242**, and the open parts above.
 
 ## Round 13: F-230, and most of F-231, F-232 and F-240
 

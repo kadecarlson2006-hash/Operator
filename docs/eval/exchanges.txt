@@ -1,82 +1,118 @@
 # Scripted exchanges (R-46). What should happen, not what should be said.
 #
-# area | phone | computer | lines
+# area | phone | computer | state | lines
 #
 # Lines are separated by " / " and said two seconds after the one before, or after the answer to it.
 # "(20s)" before a line waits that long instead, and "(quick)" half a second. Only the last line is judged.
 #
+# state:    everything the phone did, and it must be exactly this: sent=the question as sent, "no name" when it was sent as said by
+#           anybody, context=how many earlier lines went with it, timers= and reminders= there are afterwards, photos= taken. "-" is nothing.
+#
 # phone:    SILENT nothing happens; CHIME it is listening; PHONE the phone answers by itself;
-#           CAMERA it looks; STOP it drops the matter; ASK the computer is asked.
+#           NAME it asks for its name first; CAMERA it takes a picture; STOP it drops the matter; ASK the computer is asked.
 # computer: what the computer does when asked. MODEL answers from what it knows; SEARCH searches the web;
 #           WEATHER uses the official forecast; TOWN asks which town; MEMORY stores, reads or deletes;
 #           NAME asks for Operator's name first; SILENT it was not for Operator.
 #           "-" when it is never asked. Home is Salina, Kansas.
-question | ASK | MODEL | Operator, what's the capital of Australia?
-question | ASK | MODEL | Hey Operator, how many feet are in a mile
-question | ASK | MODEL | Hey Operator. / How far away is the moon?
-question | CHIME | - | Hey Operator.
-question | ASK | MODEL | Hey Operator. / (6s) what's twelve times nine
-question | SILENT | - | Hey Operator. / (20s) we should get going
-question | ASK | MODEL | How do you spell necessary, Operator?
-question | ASK | MODEL | Okay Operator, who wrote Moby Dick?
-question | ASK | MODEL | Operator, translate good morning into Spanish
-question | ASK | MODEL | Operator, explain how a jet engine works
-follow-up | ASK | MODEL | Operator, who wrote Moby Dick? / when was he born?
-follow-up | ASK | WEATHER | Operator, what's the weather in Salina today? / what about tomorrow?
-follow-up | ASK | WEATHER | Operator, what's the weather in Salina today? / and in Denver?
-follow-up | ASK | WEATHER | Operator, what's the weather in Salina today? / (60s) Operator, and tomorrow?
-follow-up | ASK | MODEL | Operator, explain how a jet engine works / tell me more
-follow-up | SILENT | - | Operator, who wrote Moby Dick? / (20s) when was he born?
-follow-up | SILENT | - | Operator, who wrote Moby Dick? / pass the salt please
-follow-up | ASK | SEARCH | Operator, who won the Chiefs game last night? / what was the score?
-follow-up | ASK | MODEL | Operator, what is / (quick) the tallest mountain in Africa?
-follow-up | STOP | - | Operator, who wrote Moby Dick? / never mind
-follow-up | STOP | - | Operator, who wrote Moby Dick? / thank you
-current | ASK | SEARCH | Operator, did you see the rams aaron donald isn't traveling to AUS with the rest of the team
-current | ASK | SEARCH | Operator, who do the Chiefs play next?
-current | ASK | SEARCH | Operator, what's the price of gas right now?
-current | ASK | SEARCH | Operator, what's in the news today?
-current | ASK | SEARCH | Operator, is Costco open today?
-current | ASK | SEARCH | Operator, how is Apple stock doing today?
-weather | ASK | WEATHER | Operator, what's the weather in Salina today?
-weather | ASK | WEATHER | Operator, will it rain tonight?
-weather | ASK | WEATHER | Operator, do I need a jacket tomorrow?
-weather | ASK | WEATHER | Operator, is there a tornado warning?
-weather | ASK | SEARCH | Operator, what's the weather in Paris?
-memory | ASK | MEMORY | Operator, remember that the garage code is 4417
-memory | ASK | MEMORY | Operator, remember that the garage code is 4417 / Operator, what do you know about me?
-memory | ASK | MEMORY | Operator, remember that Dana prefers email / Operator, forget that
-memory | ASK | MEMORY | Operator, remember that Dana prefers email / Operator, what's twelve times nine / Operator, forget about Dana / Operator, yes
-memory | ASK | NAME | Operator, who wrote Moby Dick? / remember that Dave owes me fifty bucks
-memory | ASK | NAME | Operator, who wrote Moby Dick? / what do you know about me?
-memory | SILENT | - | Remember that time we got lost?
-memory | ASK | MODEL | Operator, do you remember the Alamo?
-phone | PHONE | - | Operator, what time is it?
-phone | PHONE | - | Operator, what's the date today?
-phone | PHONE | - | Operator, set a timer for ten minutes
-phone | PHONE | - | Operator, remind me at five to call Dana
-phone | PHONE | - | Operator, remind me to call Dana / Operator, at five
-phone | PHONE | - | Operator, set a timer for ten minutes / how long is left?
-phone | STOP | - | Operator, set a timer for ten minutes / never mind
-phone | PHONE | - | Operator, what's next on my calendar?
-phone | PHONE | - | Operator, what's on my calendar today? / and tomorrow?
-phone | PHONE | - | Operator, be quiet for an hour
-phone | ASK | MODEL | Operator, what time is it in Tokyo?
-camera | CAMERA | - | Operator, what am I looking at?
-camera | CAMERA | - | Operator, what does this sign say?
-camera | CAMERA | - | Operator, who is that?
-room | SILENT | - | So I told him the deadline is Thursday.
-room | SILENT | - | What time is it?
-room | SILENT | - | What's the weather tomorrow?
-room | SILENT | - | Did you see the game last night?
-room | SILENT | - | The operator at the plant called again.
-room | SILENT | - | He's a heavy equipment operator.
-room | SILENT | - | I don't know, what do you think?
-room | SILENT | - | Take a look at this.
-room | SILENT | - | Operator, who wrote Moby Dick? / oh that's interesting
-room | SILENT | - | Operator, who wrote Moby Dick? / I read that in school.
-room | SILENT | - | Operator, remind me to call Dana / lovely day
-misheard | ASK | MODEL | operator whats the capital of australia
-misheard | ASK | MODEL | Uh, operator, um, how many ounces in a pound
-misheard | ASK | MODEL | Hey, operator! What's a good name for a dog?
-misheard | ASK | WEATHER | operator whats the whether in salina today
+question | ASK | MODEL | sent=what's the capital of Australia? | Operator, what's the capital of Australia?
+question | ASK | MODEL | sent=how many feet are in a mile | Hey Operator, how many feet are in a mile
+question | ASK | MODEL | sent=How far away is the moon? | Hey Operator. / How far away is the moon?
+question | CHIME | - | - | Hey Operator.
+question | ASK | MODEL | sent=what's twelve times nine | Hey Operator. / (6s) what's twelve times nine
+question | SILENT | - | - | Hey Operator. / (20s) we should get going
+question | ASK | MODEL | sent=How do you spell necessary? | How do you spell necessary, Operator?
+question | ASK | MODEL | sent=who wrote Moby Dick? | Okay Operator, who wrote Moby Dick?
+question | ASK | MODEL | sent=translate good morning into Spanish | Operator, translate good morning into Spanish
+question | ASK | MODEL | sent=explain how a jet engine works | Operator, explain how a jet engine works
+follow-up | ASK | MODEL | sent=when was he born?; no name; context=2 | Operator, who wrote Moby Dick? / when was he born?
+follow-up | ASK | WEATHER | sent=what about tomorrow?; no name; context=2 | Operator, what's the weather in Salina today? / what about tomorrow?
+follow-up | ASK | WEATHER | sent=and in Denver?; no name; context=2 | Operator, what's the weather in Salina today? / and in Denver?
+follow-up | ASK | WEATHER | sent=and tomorrow?; context=2 | Operator, what's the weather in Salina today? / (60s) Operator, and tomorrow?
+follow-up | ASK | MODEL | sent=tell me more; no name; context=2 | Operator, explain how a jet engine works / tell me more
+follow-up | SILENT | - | - | Operator, who wrote Moby Dick? / (20s) when was he born?
+follow-up | SILENT | - | - | Operator, who wrote Moby Dick? / pass the salt please
+follow-up | ASK | SEARCH | sent=what was the score?; no name; context=2 | Operator, who won the Chiefs game last night? / what was the score?
+follow-up | ASK | MODEL | sent=what is the tallest mountain in Africa? | Operator, what is / (quick) the tallest mountain in Africa?
+follow-up | STOP | - | - | Operator, who wrote Moby Dick? / never mind
+follow-up | STOP | - | - | Operator, who wrote Moby Dick? / thank you
+current | ASK | SEARCH | sent=did you see the rams aaron donald isn't traveling to AUS with the rest of the team | Operator, did you see the rams aaron donald isn't traveling to AUS with the rest of the team
+current | ASK | SEARCH | sent=who do the Chiefs play next? | Operator, who do the Chiefs play next?
+current | ASK | SEARCH | sent=what's the price of gas right now? | Operator, what's the price of gas right now?
+current | ASK | SEARCH | sent=what's in the news today? | Operator, what's in the news today?
+current | ASK | SEARCH | sent=is Costco open today? | Operator, is Costco open today?
+current | ASK | SEARCH | sent=how is Apple stock doing today? | Operator, how is Apple stock doing today?
+weather | ASK | WEATHER | sent=what's the weather in Salina today? | Operator, what's the weather in Salina today?
+weather | ASK | WEATHER | sent=will it rain tonight? | Operator, will it rain tonight?
+weather | ASK | WEATHER | sent=do I need a jacket tomorrow? | Operator, do I need a jacket tomorrow?
+weather | ASK | WEATHER | sent=is there a tornado warning? | Operator, is there a tornado warning?
+weather | ASK | SEARCH | sent=what's the weather in Paris? | Operator, what's the weather in Paris?
+memory | ASK | MEMORY | sent=remember that the garage code is 4417 | Operator, remember that the garage code is 4417
+memory | ASK | MEMORY | sent=what do you know about me?; context=2 | Operator, remember that the garage code is 4417 / Operator, what do you know about me?
+memory | ASK | MEMORY | sent=forget that; context=2 | Operator, remember that Dana prefers email / Operator, forget that
+memory | ASK | MEMORY | sent=yes; context=6 | Operator, remember that Dana prefers email / Operator, what's twelve times nine / Operator, forget about Dana / Operator, yes
+memory | ASK | NAME | sent=remember that Dave owes me fifty bucks; no name; context=2 | Operator, who wrote Moby Dick? / remember that Dave owes me fifty bucks
+memory | ASK | NAME | sent=what do you know about me?; no name; context=2 | Operator, who wrote Moby Dick? / what do you know about me?
+memory | SILENT | - | - | Remember that time we got lost?
+memory | ASK | MODEL | sent=do you remember the Alamo? | Operator, do you remember the Alamo?
+phone | PHONE | - | - | Operator, what time is it?
+phone | PHONE | - | - | Operator, what's the date today?
+phone | PHONE | - | timers=1 | Operator, set a timer for ten minutes
+phone | PHONE | - | reminders=1 | Operator, remind me at five to call Dana
+phone | PHONE | - | reminders=1 | Operator, remind me to call Dana / Operator, at five
+phone | PHONE | - | timers=1 | Operator, set a timer for ten minutes / how long is left?
+phone | STOP | - | timers=1 | Operator, set a timer for ten minutes / never mind
+phone | PHONE | - | - | Operator, what's next on my calendar?
+phone | NAME | - | - | Operator, what's on my calendar today? / and tomorrow?
+phone | PHONE | - | - | Operator, be quiet for an hour
+phone | ASK | MODEL | sent=what time is it in Tokyo? | Operator, what time is it in Tokyo?
+camera | CAMERA | - | photos=1 | Operator, what am I looking at?
+camera | CAMERA | - | photos=1 | Operator, what does this sign say?
+camera | PHONE | - | - | Operator, who is that?
+room | SILENT | - | - | So I told him the deadline is Thursday.
+room | SILENT | - | - | What time is it?
+room | SILENT | - | - | What's the weather tomorrow?
+room | SILENT | - | - | Did you see the game last night?
+room | SILENT | - | - | The operator at the plant called again.
+room | SILENT | - | - | He's a heavy equipment operator.
+room | SILENT | - | - | I don't know, what do you think?
+room | SILENT | - | - | Take a look at this.
+room | SILENT | - | - | Operator, who wrote Moby Dick? / oh that's interesting
+room | SILENT | - | - | Operator, who wrote Moby Dick? / I read that in school.
+room | SILENT | - | - | Operator, remind me to call Dana / lovely day
+misheard | ASK | MODEL | sent=whats the capital of australia | operator whats the capital of australia
+misheard | ASK | MODEL | sent=um, how many ounces in a pound | Uh, operator, um, how many ounces in a pound
+misheard | ASK | MODEL | sent=What's a good name for a dog? | Hey, operator! What's a good name for a dog?
+misheard | ASK | WEATHER | sent=whats the whether in salina today | operator whats the whether in salina today
+room | SILENT | - | - | Operator said to hold.
+room | SILENT | - | - | Operators are standing by.
+room | SILENT | - | - | Operator, who wrote Moby Dick? / Thanks, Operator.
+question | ASK | MODEL | sent=what's the capital of Australia? | Hey there Operator, what's the capital of Australia?
+question | ASK | MODEL | sent=how many feet are in a mile? | Excuse me, Operator, how many feet are in a mile?
+question | ASK | MODEL | sent=note: buy milk | Operator, note: buy milk
+question | STOP | - | - | Hey Operator, never mind
+question | STOP | - | - | Operator, cancel
+question | STOP | - | - | Operator, stop.
+question | ASK | SEARCH | sent=who do the Chiefs play next? | Hey Operator. / (3s) who do the Chiefs play next?
+follow-up | ASK | MODEL | sent=say that again; context=2 | Operator, who wrote Moby Dick? / Operator, say that again
+follow-up | ASK | MODEL | sent=when was he born?; no name; context=2 | Operator, who wrote Moby Dick? / (7s) when was he born?
+follow-up | SILENT | - | - | Operator, who wrote Moby Dick? / (9s) when was he born?
+misheard | ASK | MODEL | sent=what's the capital of Australia? | Operater, what's the capital of Australia?
+misheard | ASK | MODEL | sent=how many feet are in a mile | Hey opperator how many feet are in a mile
+phone | PHONE | - | - | Operator, who wrote Moby Dick? / what time is it?
+memory | SILENT | - | - | Operator, remember that Dana prefers email / Operator, forget about Dana / yes
+memory | ASK | WEATHER | sent=yes or no, will it rain tonight?; context=4 | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes or no, will it rain tonight?
+memory | ASK | MODEL | sent=yes; context=8 | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes / Operator, forget about Dana / Operator, yes
+memory | ASK | MODEL | sent=yes; context=6 | Operator, remember that Dana prefers email / Operator, forget that / Operator, forget about Dana / Operator, yes
+memory | ASK | NAME | sent=forget that; no name; context=2 | Operator, remember that Dana prefers email / forget that
+memory | ASK | NAME | sent=forget about Dana; no name; context=2 | Operator, remember that Dana prefers email / forget about Dana
+memory | ASK | MODEL | sent=what's the garage code?; context=2 | Operator, remember that the garage code is 4417 / Operator, what's the garage code?
+camera | ASK | MODEL | sent=what am I looking at?; no name; context=2 | Operator, who wrote Moby Dick? / what am I looking at?
+weather | ASK | WEATHER | sent=what does the weather say? | Operator, what does the weather say?
+weather | ASK | SEARCH | sent=what's the weather in Zorbville tomorrow? | Operator, what's the weather in Zorbville tomorrow?
+weather | ASK | SEARCH | sent=what's the weather in Springfield? | Operator, what's the weather in Springfield?
+weather | ASK | SEARCH | sent=what was the weather yesterday? | Operator, what was the weather yesterday?
+memory | ASK | MODEL | sent=yes; context=4 | Operator, remember that my carpenter is Bob / Operator, forget the car / Operator, yes
+memory | ASK | MEMORY | sent=yes; context=8 | Operator, remember that Dana prefers email / Operator, what time is it? / Operator, forget that / Operator, forget about Dana / Operator, yes
+room | SILENT | - | - | Operator, who wrote Moby Dick? / Dana, can you pass the salt?
+room | SILENT | - | - | Operator, who wrote Moby Dick? / what do you think, Dana?
+follow-up | ASK | WEATHER | sent=and in Denver, Colorado?; no name; context=2 | Operator, what's the weather in Salina today? / and in Denver, Colorado?

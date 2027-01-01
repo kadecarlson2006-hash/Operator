@@ -119,6 +119,7 @@ class ConversationTracker(
         // it is meant for Operator. Being wrong costs an answer nobody asked for.
         if (startedAtMillis <= followUpUntil) {
             if (isDismissal(text)) return dismiss(text, named = false)
+            if (isForSomebodyElse(text)) return Turn.Ambient
             if (soundsLikeARequest(text) || AsksForMore.goesOn(text) || isFragment(text) || awaitingReply && words(text).size <= REPLY_WORDS) return question(text, endedAtMillis, unnamed = true)
         } else if (startedAtMillis > attentionUntil && followUpUntil != Long.MIN_VALUE) {
             awaitingReply = false
@@ -263,6 +264,22 @@ class ConversationTracker(
 
         /** "And tomorrow", "in Kansas City": a follow-up too short to carry a verb. */
         private fun isFragment(text: String): Boolean = startsMidSentence(text) && words(text).size in 2..FRAGMENT_WORDS
+
+        private val NOT_NAMES = CONNECTIVES + REQUEST_OPENERS + GREETINGS + setOf(
+            "yes", "no", "nope", "yep", "please", "sorry", "wait", "actually", "thanks", "great", "cool", "sure", "right", "alright", "hmm", "now", "today", "tomorrow", "tonight",
+            "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "sir", "buddy", "man",
+        )
+
+        /** "Dana, can you pass the salt?" and "what do you think, Dana?", but not "and in Salina, Kansas?" */
+        private fun isForSomebodyElse(text: String): Boolean {
+            fun name(word: String) = word.first().isUpperCase() && word.lowercase() !in NOT_NAMES
+            OPENS_WITH.find(text)?.let { if (name(it.groupValues[1])) return true }
+            return ENDS_WITH.find(text)?.let { (before, last) -> before.first().isLowerCase() && name(last) } ?: false
+        }
+        private val OPENS_WITH = Regex("""^\W*(\p{L}{2,}),\s""")
+        private val ENDS_WITH = Regex("""(\p{L}[\p{L}']*),\s(\p{Lu}\p{L}+)\W*$""")
+        private operator fun MatchResult.component1() = groupValues[1]
+        private operator fun MatchResult.component2() = groupValues[2]
 
         fun isDismissal(text: String): Boolean =
             text.lowercase().replace('’', '\'').trim { !it.isLetterOrDigit() } in DISMISSALS
