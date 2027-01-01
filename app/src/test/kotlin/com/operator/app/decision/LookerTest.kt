@@ -27,6 +27,8 @@ class LookerTest {
     private var photos = 0
     private var looks = 0
     private var decisions = 0
+    private var visionReady = true
+    private var seen = "A red barn."
 
     private fun glasses(result: PhotoResult = PhotoResult.Taken(byteArrayOf(1))) = object : GlassesProvider by NoGlassesProvider() {
         override suspend fun takePhoto(): PhotoResult { photos++; return result }
@@ -40,7 +42,8 @@ class LookerTest {
             decisions++
             return DecideResponse(shouldSpeak = true, response = "From the model.")
         }
-        override suspend fun look(question: String, image: ByteArray, mimeType: String): LookResponse { looks++; return LookResponse("A red barn.") }
+        override suspend fun canLook() = visionReady
+        override suspend fun look(question: String, image: ByteArray, mimeType: String): LookResponse { looks++; return LookResponse(seen) }
     }
 
     private fun looker(glasses: GlassesProvider = glasses(), policy: CameraContextPolicy = CameraContextPolicy(minIntervalSeconds = 0)) = Looker(glasses, backend, policy)
@@ -53,11 +56,46 @@ class LookerTest {
             backend, RollingTranscript(), this, speak = { said += it; true },
             stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) }, look = looker::answer,
         )
-        c.ask("what am I looking at"); advanceUntilIdle()
+        c.ask("what am I looking at", mayLook = true); advanceUntilIdle()
         assertEquals("glasses camera", c.state.value.liveSource)
-        c.ask("what's the capital of France"); advanceUntilIdle()
+        c.ask("what's the capital of France", mayLook = true); advanceUntilIdle()
         assertEquals(listOf("A red barn.", "From the model."), said)
         assertEquals(listOf(1, 1, 1), listOf(photos, looks, decisions))
+    }
+
+    @Test
+    fun `only a question that used the name reaches the camera`() = runTest {
+        val c = DecisionController(backend, RollingTranscript(), this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) }, look = looker()::answer)
+        c.ask("what's that?"); advanceUntilIdle()
+        listOf("AMBIENT", "DIRECT_ADDRESS", "COMMENT_NOW").forEach { c.request(it); advanceUntilIdle() }
+        assertEquals(listOf(0, 4), listOf(photos, decisions))
+    }
+
+    @Test
+    fun `what the camera saw is not kept, and is checked again here`() = runTest {
+        seen = "A red barn. A tall man is waving."
+        val transcript = RollingTranscript()
+        val said = mutableListOf<String>()
+        val c = DecisionController(backend, transcript, this, speak = { said += it; true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) }, look = looker()::answer)
+        c.ask("what is this", mayLook = true); advanceUntilIdle()
+        assertTrue(said.single().startsWith("A red barn.") && "man" !in said.single())
+        assertEquals(listOf(Looker.PLACEHOLDER), transcript.entries().map { it.text })
+    }
+
+    @Test
+    fun `nothing is photographed that nothing can look at, and a failed photo does not use up the next`() = runTest {
+        visionReady = false
+        assertEquals("NO_VISION_MODEL", looker().answer("what is this", OperatorMode.ACTIVE, false)!!.reasonCode)
+        assertEquals(0, photos)
+        visionReady = true
+        val once = looker(glasses(PhotoResult.Refused(CameraRefusal.CAPTURE_FAILED)), CameraContextPolicy(minIntervalSeconds = 60))
+        repeat(2) { assertEquals(CameraRefusal.CAPTURE_FAILED, once.answer("what is this", OperatorMode.ACTIVE, false)!!.reasonCode) }
+    }
+
+    @Test
+    fun `a camera that hangs is given up on aloud`() = runTest {
+        val stuck = object : GlassesProvider by NoGlassesProvider() { override suspend fun takePhoto(): PhotoResult = kotlinx.coroutines.awaitCancellation() }
+        assertEquals("TOOK_TOO_LONG", looker(stuck).answer("what is this", OperatorMode.ACTIVE, false)!!.reasonCode)
     }
 
     @Test

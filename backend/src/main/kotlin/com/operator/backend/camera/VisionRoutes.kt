@@ -4,12 +4,14 @@ import com.operator.backend.usage.SpendLimitException
 import com.operator.backend.ai.AIProviderException
 import com.operator.core.tts.SpeakableText
 import com.operator.backend.transcription.readBounded
+import com.operator.backend.usage.SpendMeter
 import com.operator.backend.usage.UsageTracker
 import com.operator.core.camera.VisionConstraints
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import kotlinx.serialization.Serializable
 import org.slf4j.LoggerFactory
@@ -42,8 +44,18 @@ fun Route.visionRoutes(
     provider: VisionProvider,
     usage: UsageTracker,
     maxBodyBytes: Int = DEFAULT_MAX_IMAGE_BYTES,
+    spend: SpendMeter? = null,
 ) {
     val log = LoggerFactory.getLogger("operator-vision")
+
+    // Asked first, so that no photograph is taken that nothing can look at.
+    get("/look") {
+        when {
+            !provider.configured -> call.respond(HttpStatusCode.NotFound, mapOf("error" to "No vision model configured"))
+            spend?.spent() == true -> call.respond(HttpStatusCode.PaymentRequired, mapOf("error" to SpendMeter.REACHED))
+            else -> call.respond(mapOf("available" to true))
+        }
+    }
 
     post("/look") {
         val question = call.request.queryParameters["question"]?.trim()?.takeIf { it.isNotEmpty() }

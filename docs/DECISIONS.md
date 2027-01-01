@@ -836,14 +836,25 @@ the model cannot load, everything is sent as before, because a name that does no
 
 **Status:** Accepted (2027-01-01). Never run on real glasses or against a live vision model.
 
-- **Only a question put to Operator by name reaches the camera**, and only one of a short list of
-  shapes: "what am I looking at", "what is this", "read this". Volunteering never can. A question the
-  list misses is answered without a picture, which is the cheaper mistake.
-- **Who somebody is, is refused three times:** on the phone before a picture is taken, on the backend
-  before one is sent to a model, and in the reply, where sentences that name, size up or describe a
-  person are dropped. The last works by wording, so it catches plain cases and will miss some.
-- **The picture** is held in memory, sent to the backend and on to the vision model, and dropped. It
-  is never written to a file or a log, and re-encoding removes what the original carried with it.
+- **Only a question that used Operator's name reaches the camera**, and only when the whole sentence is
+  one of a short list of shapes: "what am I looking at", "what is this", "read this sign". A follow-up
+  without the name cannot, because anyone in the room could have said it. Volunteering never can. The
+  first version looked for the words anywhere, and "remind me to read this later" took a photograph.
+- **Any question about a person is refused** on the phone before a picture is taken, and on the backend
+  before one goes to a model.
+- **The reply is checked twice**, on the backend and on the phone. A sentence that could be about a
+  person is dropped unless it says no more than that someone is there, how many, and where; a run of
+  capitalised words counts as a name unless something in it marks a place or product. So some brands
+  and shop names are lost. It still goes by wording: a lone uncommon name can get through.
+- **Private papers are not read out**: mail, prescriptions, badges, ID, bank papers, messages. That
+  includes the user's own, since a picture does not say whose they are. This is a choice the owner
+  may want to change.
+- **A gap is admitted.** "It is safe to cross" means something else once the cyclist after it is dropped.
+- **What leaves, and what stays.** The picture goes to the backend and one vision provider, always with
+  data collection denied, and is dropped. The description is spoken and shown, and not kept: the
+  conversation holds a placeholder, and it cannot be rated, because a rating is stored with its words.
+- **One look has 20 seconds**, makes its own sound when the photograph is taken, and is not started
+  when no vision model is set up or the day's money is gone.
 - **The camera is on for one photo.** The glasses only take one while their video runs, so the
   smallest stream is started and stopped around it. That costs seconds, and how many is unmeasured.
 - **Whether taking a photo disturbs the Bluetooth microphone is UNKNOWN TO VERIFY.**

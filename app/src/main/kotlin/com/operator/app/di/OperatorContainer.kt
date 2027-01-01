@@ -226,7 +226,7 @@ class OperatorContainer(app: Application) {
 
     /** Meta Wearables toolkit when compiled in, otherwise an honest no-op (ADR-004 / ADR-013). */
     val glasses: GlassesProvider = GlassesProviderLoader.load(app, appScope)
-    private val looker = Looker(glasses, backendClient)
+    private val looker = Looker(glasses, backendClient, onPhoto = { cues.looked() })
 
     /**
      * Milestone 12: whether Operator says anything at all. Speech goes through the coordinator so
@@ -253,7 +253,7 @@ class OperatorContainer(app: Application) {
         decide = { trigger -> decision.request(trigger = trigger) },
         audioAllowed = { stateManager.current.let { !it.muted && it.isProcessing } },
         conversation = conversation,
-        ask = { question -> decision.ask(question.text, replaces = question.continues) },
+        ask = { question -> decision.ask(question.text, replaces = question.continues, mayLook = !question.unnamed) },
         onAddressed = { turn ->
             when (turn) {
                 Turn.Attention -> cues.attention()

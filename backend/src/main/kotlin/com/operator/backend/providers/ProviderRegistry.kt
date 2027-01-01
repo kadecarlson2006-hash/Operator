@@ -107,6 +107,10 @@ fun routingPreferences(config: OperatorConfig): ProviderPreferences? = ProviderP
     sort = config.providerSort,
 ).takeIf { it.zdr != null || it.sort != null }
 
+/** A photograph never goes to a provider that keeps what it is sent for training, whatever the settings say. */
+fun pictureRouting(config: OperatorConfig): ProviderPreferences =
+    (routingPreferences(config) ?: ProviderPreferences()).copy(dataCollection = "deny")
+
 @Serializable
 data class SlotStatus(val provider: String, val configured: Boolean, val detail: String)
 

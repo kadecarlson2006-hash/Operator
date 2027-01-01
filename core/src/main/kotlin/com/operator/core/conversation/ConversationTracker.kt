@@ -9,6 +9,8 @@ sealed interface Turn {
         val text: String,
         /** True when this completes a question already sent, and replaces it. */
         val continues: Boolean = false,
+        /** Taken as a question only because Operator had just spoken. Anyone in the room could have said it. */
+        val unnamed: Boolean = false,
     ) : Turn
 
     /** The name was said and nothing asked yet. The next line is the question. */
@@ -45,6 +47,7 @@ class ConversationTracker(
     private var attentionUntil = Long.MIN_VALUE
     private var followUpUntil = Long.MIN_VALUE
     private var openQuestion: String? = null
+    private var openUnnamed = false
     private var openQuestionEndedAt = Long.MIN_VALUE
 
     /** True while a line without the name could still be meant for Operator. */
@@ -85,7 +88,7 @@ class ConversationTracker(
             // let a table of people keep adding to a question, so the answer never started.
             if (isUnfinished(open) || startsMidSentence(text)) {
                 openQuestion = null
-                return Turn.Question("$open $text", continues = true)
+                return Turn.Question("$open $text", continues = true, unnamed = openUnnamed)
             }
         }
 
@@ -93,7 +96,7 @@ class ConversationTracker(
         // it is meant for Operator. Being wrong costs an answer nobody asked for.
         if (startedAtMillis <= followUpUntil) {
             if (isDismissal(text)) return dismiss()
-            if (soundsLikeARequest(text) || isFragment(text)) return question(text, endedAtMillis)
+            if (soundsLikeARequest(text) || isFragment(text)) return question(text, endedAtMillis, unnamed = true)
         }
         return Turn.Ambient
     }
@@ -117,13 +120,14 @@ class ConversationTracker(
         openQuestion = null
     }
 
-    private fun question(text: String, endedAtMillis: Long): Turn {
+    private fun question(text: String, endedAtMillis: Long, unnamed: Boolean = false): Turn {
         if (isDismissal(text)) return dismiss()
         attentionUntil = Long.MIN_VALUE
         followUpUntil = Long.MIN_VALUE
         openQuestion = text
+        openUnnamed = unnamed
         openQuestionEndedAt = endedAtMillis
-        return Turn.Question(text)
+        return Turn.Question(text, unnamed = unnamed)
     }
 
     private fun dismiss(): Turn {
@@ -150,7 +154,7 @@ class ConversationTracker(
 
         /** Words that leave a sentence hanging when it ends on one, and join it to the last when it starts with one. */
         private val JOINING = setOf("in", "on", "at", "for", "of", "to", "from", "with", "about", "near", "by", "or", "and")
-        private val HANGING = JOINING + setOf("the", "a", "an", "my", "is", "are", "between", "than", "if", "that")
+        private val HANGING = JOINING + setOf("the", "a", "an", "my", "is", "are", "between", "than", "if")
         private const val FRAGMENT_WORDS = 3
 
         private val GREETINGS = setOf("hey", "hi", "hello", "ok", "okay", "yo")

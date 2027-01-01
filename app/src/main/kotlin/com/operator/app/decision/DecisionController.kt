@@ -82,12 +82,14 @@ class DecisionController(
     private var answeringQuestion = false
 
     /** Asked while another question was being answered. One, the newest: older ones have gone stale. */
-    private var pending: String? = null
+    private var pending: Asked? = null
+
+    private class Asked(val question: String, val mayLook: Boolean)
 
     /** Returns false when a decision is already in flight or the backend is not configured. */
     fun request(trigger: String): Boolean {
         if (job?.isActive == true) return false
-        return start(trigger, question = null)
+        return start(trigger, asked = null)
     }
 
     /**
@@ -95,18 +97,20 @@ class DecisionController(
      *
      * Never dropped for bad timing. It takes over from an ambient decision, which nobody is waiting
      * for, and waits its turn behind another question. [replaces] is for a question that turned
-     * out not to be finished: the half already sent is abandoned.
+     * out not to be finished: the half already sent is abandoned. [mayLook] is for one that used
+     * Operator's name: without it nothing said, by anyone, can reach the camera.
      */
-    fun ask(question: String, replaces: Boolean = false): Boolean {
+    fun ask(question: String, replaces: Boolean = false, mayLook: Boolean = false): Boolean {
+        val asked = Asked(question, mayLook)
         if (job?.isActive == true) {
             // What it completes is the newest question, which may be the one still waiting.
             if (answeringQuestion && (!replaces || pending != null)) {
-                pending = question
+                pending = asked
                 return true
             }
             job?.cancel()
         }
-        return start(DecisionTrigger.DIRECT_ADDRESS.name, question)
+        return start(DecisionTrigger.DIRECT_ADDRESS.name, asked)
     }
 
     /** "Never mind." Drops the question in flight and anything queued behind it. */
@@ -121,7 +125,8 @@ class DecisionController(
         job?.cancel()
     }
 
-    private fun start(trigger: String, question: String?): Boolean {
+    private fun start(trigger: String, asked: Asked?): Boolean {
+        val question = asked?.question
         if (!backend.configured) {
             _state.update { it.copy(error = "No backend URL configured. Set OPERATOR_BACKEND_URL in local.properties.") }
             if (question != null) cues.failed()
@@ -135,7 +140,7 @@ class DecisionController(
         lateinit var started: Job
         started = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                val decision = question?.let { look(it, mode, muted) } ?: backend.decide(
+                val decision = asked?.takeIf { it.mayLook }?.let { look(it.question, mode, muted) } ?: backend.decide(
                     trigger = trigger,
                     transcript = window.map { "${it.speaker.label}: ${it.text}" },
                     mode = mode.name,
@@ -200,7 +205,8 @@ class DecisionController(
     fun sendFeedback(verdict: String) {
         val current = _state.value
         val comment = current.spoken?.takeIf { it.isNotBlank() } ?: return
-        if (current.feedbackSent != null) return
+        // A verdict is stored with the words it is about, and these are not to be stored.
+        if (current.feedbackSent != null || current.reasonCode == Looker.LOOKED) return
 
         // Optimistic: the tap is acknowledged immediately, because the point of the buttons is
         // that reacting to Operator is cheap.
@@ -231,7 +237,9 @@ class DecisionController(
         // Speech can still be refused downstream — muted, already speaking, no TTS configured — so
         // a decision to speak is not the same as having spoken.
         val actuallySpoke = text != null && speak(text)
-        if (actuallySpoke) transcript.add(text, Speaker.OPERATOR)
+        // What the camera saw is said once. Kept here it would go out again with every later question.
+        val looked = decision.reasonCode == Looker.LOOKED
+        if (actuallySpoke) transcript.add(if (looked) Looker.PLACEHOLDER else text, Speaker.OPERATOR)
 
         _state.update {
             it.copy(

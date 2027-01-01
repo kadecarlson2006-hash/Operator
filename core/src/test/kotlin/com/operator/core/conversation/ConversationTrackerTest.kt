@@ -43,9 +43,9 @@ class ConversationTrackerTest {
     fun `a follow-up needs no name`() {
         tracker.onHeard("Operator, what's the weather in Salina", 0, 2_000)
         tracker.onOperatorFinished(9_000)
-        assertEquals(Turn.Question("what about tomorrow"), tracker.onHeard("what about tomorrow", 11_000, 12_000))
+        assertEquals(Turn.Question("what about tomorrow", unnamed = true), tracker.onHeard("what about tomorrow", 11_000, 12_000))
         tracker.onOperatorFinished(18_000)
-        assertEquals(Turn.Question("And Kansas City?"), tracker.onHeard("And Kansas City?", 20_000))
+        assertEquals(Turn.Question("And Kansas City?", unnamed = true), tracker.onHeard("And Kansas City?", 20_000))
     }
 
     @Test
@@ -125,7 +125,7 @@ class ConversationTrackerTest {
         assertEquals(Turn.Ambient, u.onHeard("so anyway I told Dana the price", 2_000, 4_000))
         for (line in listOf("and tomorrow", "in Kansas City")) {
             val v = ConversationTracker().apply { onOperatorFinished(0) }
-            assertEquals(Turn.Question(line), v.onHeard(line, 1_000, 2_000))
+            assertEquals(Turn.Question(line, unnamed = true), v.onHeard(line, 1_000, 2_000))
         }
         val w = ConversationTracker()
         assertEquals(Turn.Dismissed, w.onHeard("Hey Operator, stop talking", 0, 1_000))
@@ -141,5 +141,25 @@ class ConversationTrackerTest {
         // What the phone is known to mistake for the name.
         listOf("We went to the opera tonight.", "He is a proper actor, honestly.", "The operation went fine, thanks.",
             "Operation was fine.", "Cooperate with her and it will be over sooner.").forEach { assertEquals(Turn.Ambient, heard(it), it) }
+    }
+
+    @Test
+    fun `only a question that used the name says so`() {
+        fun unnamed(t: Turn) = (t as Turn.Question).unnamed
+        val t = ConversationTracker()
+        assertFalse(unnamed(t.onHeard("Operator, what is that?", 0, 1_000)))
+        t.onOperatorFinished(5_000)
+        assertTrue(unnamed(t.onHeard("What's that?", 6_000, 7_000)), "a bystander or a television, for all anyone knows")
+        assertTrue(unnamed(t.onHeard("In the corner.", 7_500, 8_000)), "and adding to it does not change that")
+        t.onHeard("Hey Operator.", 30_000, 30_500)
+        assertFalse(unnamed(t.onHeard("what am I looking at", 32_000, 33_000)))
+        assertFalse(unnamed(ConversationTracker().onHeard("Hey operate her, what is this?", 0, 1_000, named = true)))
+    }
+
+    @Test
+    fun `a question ending in that is finished`() {
+        val t = ConversationTracker()
+        t.onHeard("Operator, what is that?", 0, 1_000)
+        assertEquals(Turn.Ambient, t.onHeard("Lovely day.", 2_000, 2_500))
     }
 }

@@ -202,6 +202,9 @@ interface OperatorBackend {
         question: String? = null,
     ): DecideResponse
 
+    /** Whether a photograph would be looked at. Asked before one is taken. */
+    suspend fun canLook(): Boolean = false
+
     /** Describes one photograph. */
     suspend fun look(question: String, image: ByteArray, mimeType: String): LookResponse =
         throw BackendException("This backend cannot look at pictures")
@@ -334,6 +337,19 @@ class OperatorBackendClient(
             contentType(ContentType.Application.OctetStream)
             setBody(pcm)
         }
+
+    override suspend fun canLook(): Boolean {
+        val base = base()
+        val (status, text) = try {
+            client.get("$base/look") { authorize() }.let { it.status.value to it.bodyAsText() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw unreachable()
+        }
+        if (status == PAYMENT_REQUIRED) throw BackendException(refusal("Looking", status, text), spent = true)
+        return status in 200..299
+    }
 
     override suspend fun look(question: String, image: ByteArray, mimeType: String): LookResponse =
         post("/look", "Looking") {

@@ -30,6 +30,9 @@ interface Cues {
     /** The question was heard and is being worked on. */
     fun working()
 
+    /** A photograph was just taken. Nothing else sounds like it. */
+    fun looked() = working()
+
     /** It could not be answered. */
     fun failed()
 
@@ -66,6 +69,7 @@ class CuePlayer(
     // then discarded as a click instead of being transcribed.
     override fun attention() = play(Tone(660.0, 60), Tone(990.0, 70))
     override fun working() = play(Tone(660.0, 60))
+    override fun looked() = play(Tone(1_320.0, 30), Tone(880.0, 30), Tone(1_320.0, 30))
     override fun failed() = play(Tone(440.0, 80), Tone(330.0, 80))
     override fun unreachable() = say(UNREACHABLE)
     override fun spent() = say(SPENT)

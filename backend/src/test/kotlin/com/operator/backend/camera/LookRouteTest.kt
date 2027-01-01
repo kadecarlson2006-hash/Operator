@@ -1,5 +1,11 @@
 package com.operator.backend.camera
 
+import io.ktor.http.HttpStatusCode
+import io.ktor.client.request.get
+import com.operator.core.config.OperatorConfig
+import com.operator.backend.usage.SpendMeter
+import com.operator.backend.usage.Paid
+import com.operator.backend.providers.pictureRouting
 import com.operator.backend.usage.UsageTracker
 import com.operator.core.camera.SceneDescription
 import io.ktor.client.request.post
@@ -47,5 +53,35 @@ class LookRouteTest {
         assertTrue("A bakery." in it, it)
         assertFalse("woman" in it, it)
         assertEquals(listOf("what is this place"), asked)
+    }
+
+    @Test
+    fun `no question about a person reaches the model, whoever sent it`() {
+        listOf("is that Dave", "tell me about the man in front of me", "which actor is this").forEach { q -> look(q) { assertTrue("I don't identify people." in it, it) } }
+        assertEquals(emptyList(), asked)
+    }
+
+    @Test
+    fun `the phone can find out first whether anything would look`() {
+        fun status(provider: VisionProvider, spend: SpendMeter = SpendMeter()): HttpStatusCode {
+            lateinit var status: HttpStatusCode
+            testApplication {
+                application {
+                    install(ContentNegotiation) { json() }
+                    routing { visionRoutes(provider, UsageTracker(), spend = spend) }
+                }
+                status = client.get("/look").status
+            }
+            return status
+        }
+        assertEquals(HttpStatusCode.OK, status(eyes))
+        assertEquals(HttpStatusCode.NotFound, status(NoVisionProvider))
+        assertEquals(HttpStatusCode.PaymentRequired, status(eyes, SpendMeter(1.0).apply { add(Paid.VISION, 1.0, 0.0) }))
+    }
+
+    @Test
+    fun `a photograph never goes where it may be kept for training`() {
+        assertEquals("deny", pictureRouting(OperatorConfig(zeroDataRetention = false)).dataCollection)
+        assertEquals(true, pictureRouting(OperatorConfig(zeroDataRetention = true)).zdr)
     }
 }

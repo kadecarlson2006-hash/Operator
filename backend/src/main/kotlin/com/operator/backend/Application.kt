@@ -42,6 +42,7 @@ import io.ktor.server.plugins.BadRequestException
 import com.operator.backend.decision.ModelDecisionEngine
 import com.operator.backend.decision.decisionRoutes
 import com.operator.backend.providers.ProviderRegistry
+import com.operator.backend.providers.pictureRouting
 import com.operator.backend.providers.routingPreferences
 import com.operator.backend.security.AccessPolicy
 import com.operator.backend.security.accessGate
@@ -228,7 +229,7 @@ class BackendDependencies(
             val spend = SpendMeter(config.operator.dailySpendLimitUsd, file = File(BackendConfig.homeDirectory(), SpendMeter.FILE_NAME))
             val vision: VisionProvider = config.openRouterApiKey
                 ?.takeIf { it.isNotBlank() && !config.operator.visionModelId.isNullOrBlank() }
-                ?.let { OpenRouterVisionProvider(it, config.operator.visionModelId!!, routing = routingPreferences(config.operator), spend = spend) }
+                ?.let { OpenRouterVisionProvider(it, config.operator.visionModelId!!, routing = pictureRouting(config.operator), spend = spend) }
                 ?: NoVisionProvider
             val embeddings: EmbeddingProvider = if (config.openRouterConfigured && !config.operator.embeddingModelId.isNullOrBlank()) {
                 OpenRouterEmbeddingProvider(
@@ -290,7 +291,7 @@ fun Application.operatorModule(deps: BackendDependencies, access: AccessPolicy =
         aiRoutes(deps.ai, deps.modelRouter, deps.prompts, deps.usage, deps.config.promptVersion, deps.retrieval, deps.writeEngine, deps.webSearch, deps.spend)
         decisionRoutes(deps.decisionEngine, deps.usage, deps.writeEngine, deps.spend)
         feedbackRoutes(deps.feedback, deps.conversationPolicy, deps::noteFeedback)
-        visionRoutes(deps.vision, deps.usage)
+        visionRoutes(deps.vision, deps.usage, spend = deps.spend)
         transcriptionRoutes(deps.transcription, deps.usage)
         ttsRoutes(
             deps.tts,

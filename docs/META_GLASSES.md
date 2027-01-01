@@ -85,7 +85,7 @@ audio path because it exposes no microphone or speaker API.
 
 ## Device test plan (needs the glasses + Meta AI app with Developer Mode)
 
-1. Build with a `github_token` in `local.properties`; Glasses panel shows "SDK present · v0.9.0".
+1. Build with a `github_token` in `local.properties`; Glasses panel shows "SDK present · v1.2.0".
 2. Initialised = yes at launch; Registration = AVAILABLE (Meta AI installed) or UNAVAILABLE.
 3. REGISTER WITH META AI → Meta AI opens → return → Registration = REGISTERED.
 4. Linked devices lists the glasses with type, CONNECTED, and compatibility.

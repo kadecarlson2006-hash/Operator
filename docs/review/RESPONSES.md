@@ -6,7 +6,7 @@
 | 2 Hearing | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
 | 3 One START button | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
 | 4 Speed, right day at night | READY FOR RE-REVIEW, except what needs live runs | the commit that adds `Places.kt` |
-| 5 Glasses camera | READY FOR REVIEW, off the hardware | `77e1539`, `a4fe47e` (CI green, three jobs) |
+| 5 Glasses camera | READY FOR RE-REVIEW, off the hardware | the commit that answers round 7 |
 | 7 Conversation engine | not started | |
 | 8 One-screen app | not started | |
 | 9 Activation and tools | not started | |
@@ -40,6 +40,22 @@ that adds `Places.kt`. Nothing in it has met a live model or the weather service
 | F-010 | FIXED here | Memories from the first look are kept for the searched one |
 
 New: weather warnings in force (tornado, flood and so on) are fetched with every answer and said first.
+
+## Round 7 responses, part 1: the camera (reviewed at `9a25a8e`)
+
+Both blockers were real. The rules listed what to stop, so they now list what to allow.
+
+| Finding | Reply | Notes |
+|---|---|---|
+| F-110 | FIXED here | The whole sentence must be a known request, and the question must have used the name (`Turn.Question.unnamed`, `mayLook`). Your sentences are tests, and one proves no other trigger reaches the camera. "What does the X say" takes only things with writing on them. The photograph has its own sound. No reordering of routes: none of those sentences reaches `Looker` now |
+| F-111 | FIXED here, one limit | Built as you suggested, with your sentences as tests. Mail, ID, prescriptions and messages are refused whole. `review` runs on the phone too. LIMIT: a lone uncommon name ("That's Beyonce") still looks like a brand and passes |
+| F-044 | See F-110 and F-111 | |
+| F-112 | FIXED here | A placeholder in the transcript, no rating, and training-data collection denied for every picture whatever the settings |
+| F-113 | FIXED here, one part DECLINED | Gaps are admitted in the same words every time, since "there is a person there" would be false of a statue. Separate line for numbers. 20 s in all, as the glasses' own time is unmeasured. Charged after the photo. Asks the backend first whether looking can work. "What is that?" no longer counts as unfinished. DECLINED: sending a look question to the text model when there are no glasses; it cannot see either, and saying so is more use |
+| F-114 | PARTLY here | Missed questions added. OPEN: mock device in every build (F-052), the rest of META_GLASSES.md, the Content-Type header, test reports |
+| F-115 | FIXED here for what it names | OPEN: `LookRouteTest` still runs without the access gate |
+
+Part 2 (F-120 to F-123, weather) is NOT STARTED and is next.
 
 ## F-046 and R-53 (spending)
 
