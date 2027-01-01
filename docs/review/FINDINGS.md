@@ -4,7 +4,15 @@ Reviewed up to: ede8a4b; 8f6de1a for weather; f6555a3 to 6160378 are being check
 Verdict: CHANGES NEEDED
 Round: 14
 
-Open: 2 BLOCKER, 35 MAJOR, 13 MINOR. Verified: 77. Plus the build requirements in Part 2.
+Open: 3 BLOCKER, 35 MAJOR, 13 MINOR. Verified: 77. Plus the build requirements in Part 2.
+
+## Round 14, part 5 (3eb6427, d159e22, dd43267): calendar, logs, emulator
+
+- Calendar titles did not leave the phone on any path run or read. The log redaction held for
+  every failure mode tried. The emulator gets a first answer.
+- **New blocker, F-280:** Stop listening closes the microphone and leaves Operator talking, with
+  no control left to end it.
+- Three log sites and three calendar answer kinds are safe today and unguarded by any test.
 
 ## Round 14, part 4 (85a78b6, 6160378): the chime and the exchange suite
 
@@ -2429,6 +2437,7 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-212 [MAJOR] The calendar (R-42): holidays crowd out appointments, titles can reach the model, and a reading cannot be stopped
 - Status: OPEN
+- Round 14 (dd43267): the privacy half is fixed and run: a calendar answer is marked private where it is made and reached neither the paid voice, the transcript, the next question's context nor a rating on any path tried; the earlier race is gone; appointments come before all-day entries ("Today: Dentist at 2:30 PM; Review at 4:10 PM; and 4 all-day."); the un-named gate covers the new handlers. Left: (1) F-280; (2) only the day reading's privacy is tested: removing `private = true` from the "at three", "found appointment" or "next" answers passes every test and would send titles to the paid voice, the transcript and the database; (3) still to the model, which knows nothing of the calendar and may invent: "do I have an appointment today" (the pattern lacks "an"), "do I have a call tomorrow", "what time is my meeting", "when is my flight", "do I have anything after 5", "am I free", "how does my week look", and "cancel my 3 o'clock" / "add a meeting at 3" / "move my dentist appointment": a named question about my appointment, meeting, calendar or schedule that does not parse should get the phone's "I can only read your calendar, one day at a time"; (4) wrong readings: an event that spans midnight is read under the next day with yesterday's time; at 3 PM "am I free at 9" answers for 9 AM today; find says nothing of a second match and searches "job" for "my job interview"; (5) the phone's voice is whatever text-to-speech engine the phone has, and if that voice needs the network the titles go to its vendor: choose one that does not, or do not read aloud (HW); (6) 53 of 89 one-line changes pass, including "12 p.m." becoming hour 24 and minute 99, which would crash.
 - Commit: e77b910   File: app/.../tools/LocalTools.kt:30,64,100-116; app/.../tools/CalendarReader.kt:41;
   app/.../decision/DecisionController.kt:263,298-304; app/.../transcription/ListenController.kt:215
 - What goes wrong:
@@ -2670,6 +2679,7 @@ pictures. Nothing was built or run; on-device behaviour is inference and marked 
 
 ### F-233 [MAJOR] The screen tests pass with the wiring removed, and pictures are missing
 - Status: OPEN
+- Round 14 (dd43267): the emulator now gets a first answer from a pretend computer: the question with the name stripped, the answer on screen, speech state playing, stopped from the orb, session still on, no fixed sleeps. It asserts state, not sound. Still missing: the permission-refused path on a device, the wiring in `Front.kt`, mute and unmute through the screen's button, state after the process is killed. Ten more pictures are in (4ede81d).
 - Commit: ede8a4b   File: app/src/test/.../ui/ScreensTest.kt; app/src/test/.../front/FrontTest.kt;
   app/src/androidTest/.../StartTest.kt
 - What goes wrong (read): every picture is drawn from hand-made state with animations off, so the
@@ -2770,6 +2780,7 @@ exported, and the tile is bound by the system only.
 
 ### F-242 [MAJOR] The log test (R-52) covers one class
 - Status: OPEN
+- Round 14 (dd43267): much better. A real server over HTTP, 23 requests, providers that answer and providers that quote the request; provider messages are reduced to an allow-list of words before logging; five more failure modes I added (5xx page, timeout, garbage, bare string, oversized body) logged no marker; the wrong token is not logged; the `/look` address is logged as a path only. Left: restoring the raw message is caught at 7 of 11 sites; not caught, and each would leak: the "asking the fallback" line (`ModelDecisionEngine.kt:415`), the error page logging `cause.message` (`Application.kt:286`; a database "Failing row contains" carries memory text), and `MemoryVoice.kt:67`. The phone test drives the controller and the tools only. Anything shaped like a model name passes the filter ("dana/biopsy2"), and useful codes are lost (`quota_exceeded`, request ids). `/decide` accepts a 2.8 MB question.
 - Commit: ede8a4b   File: backend/src/test/.../decision/NothingSaidIsLoggedTest.kt; backend/.../ai/ProviderError.kt:18-26;
   app/.../decision/DecisionController.kt:310
 - What goes wrong (read): the test attaches to the root logger at TRACE and can fail, which is
@@ -2956,6 +2967,29 @@ transcription calls cost money: get the owner's yes first.
   addressed" from a list of given names and address words (mom, dad, honey, sir, guys, Siri,
   Alexa, Google) in the first two or last two words, with or without the comma, in any case;
   everything else is left to the existing rules. I proposed this rule; it needs the list.
+
+
+### AC. Round 14, part 5 (3eb6427, d159e22, dd43267): the calendar, the logs, the emulator
+
+### F-280 [BLOCKER] Stop listening does not stop Operator talking, and afterwards nothing can
+- Status: OPEN
+- Commit: dd43267   File: app/.../transcription/TranscriptionService.kt:56-58,155-157;
+  app/.../audio/GlassesAudioCoordinator.kt:51-55; app/.../di/OperatorContainer.kt:324,606; app/.../front/Front.kt:39,83
+- What goes wrong (read; to hear it is HW): "Operator, what's on my calendar today"; the reading
+  starts; the user presses Stop on the notification, or "Stop listening" on the screen. Ending
+  the session closes the microphone only: nothing stops the phone's voice, the paid voice, or
+  the question in flight. The orb is then asleep ("Tap to start"), a press does nothing, the
+  headset button has been released, the notification is gone. The reading, or the answer, runs
+  to its end with no control left that can end it. A user who presses Stop because the wrong
+  person walked in hears their calendar finish aloud. The paid voice had this gap before these
+  commits; four appointments read by the phone make it matter.
+  Smaller, same family: mute, a call and the glasses leaving do not stop a reminder being
+  announced or the phone's short lines; a stop mid-sentence opens the microphone at once, while
+  the tail is still sounding over Bluetooth (HW); two spoken clips share one "speaking" flag, so
+  the first to end cuts the other.
+- Suggested fix: when the session ends, stop both voices and abandon the question, in the one
+  place the session flag goes false; `cues.stop()` whenever audio is disallowed; stay deaf 300 ms
+  after a cut; a test through the service's Stop action that nothing is speaking afterwards.
 
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
@@ -3217,3 +3251,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 14 part 2, 4ce4247: F-230 verified; F-250 opened; F-231, F-232, F-240, F-211 narrowed.
 - Round 14 part 3, f6555a3: F-200 and F-201 verified; F-260 (blocker) and F-261 opened.
 - Round 14 part 4, 6160378: F-270 (blocker) and F-271 opened; F-190, F-241, F-213, F-210, F-240, F-231 narrowed.
+- Round 14 part 5, dd43267: F-280 (blocker) opened; F-212, F-242, F-233 narrowed.
