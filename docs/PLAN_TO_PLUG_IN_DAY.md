@@ -99,7 +99,9 @@ Phases 1-3 are not negotiable.
    Then "Operator, set an alarm for" a few minutes ahead, screen off: is it loud enough?
 10. Take a phone call, then a call in an app such as WhatsApp, with Operator listening. Its notification should say
    "Operator is waiting" and nothing should be heard from it. After hanging up, ask it something.
-11. One hour of normal use: battery, cost, missed questions, unwanted comments.
+11. "Operator, what's on my calendar?" It says it is not allowed yet. Open the app, allow it, ask again, and compare with
+   your calendar. Then read YOU WAITED in the decision panel after a few questions.
+12. One hour of normal use: battery, cost, missed questions, unwanted comments.
 
 ## What only the phone and glasses can answer
 

@@ -185,6 +185,9 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
     fun setWit(wit: WitLevel) = container.stateManager.setWit(wit)
 
     // --- Permissions / refresh ---
+    val calendarWanted: StateFlow<Boolean> = container.calendarPermission.wanted
+    fun calendarAsked() = container.calendarPermission.asked()
+
     fun refreshPermissions() {
         container.microphonePermission.refresh()
         container.bluetoothPermission.refresh()

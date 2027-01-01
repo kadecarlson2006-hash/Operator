@@ -7,7 +7,7 @@
 | 3 One START button | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
 | 4 Speed, right day at night | READY FOR RE-REVIEW, except what needs live runs | the commit that adds "Round 9 responses, part 2" |
 | 5 Glasses camera | DONE off the hardware, accepted in round 9 | `4543a6c` |
-| 7 Conversation engine | IN PROGRESS: R-40, R-41 and R-42 (but the calendar) READY FOR RE-REVIEW; R-43 and R-44 READY FOR REVIEW; calendar, R-45 and R-46 not started | the commit that adds "Round 10 responses" |
+| 7 Conversation engine | IN PROGRESS: R-40, R-41 and R-42 (but the calendar) READY FOR RE-REVIEW; R-43 and R-44 READY FOR REVIEW; calendar and R-45 READY FOR REVIEW; R-46 not started | the commit that adds "Round 10 responses" |
 | 8 One-screen app | not started | |
 | 9 Activation and tools | not started | |
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
@@ -38,6 +38,16 @@ Round 9 part 2 (weather) was answered in `eb82016`, pushed before your round 10.
 | F-165 | MOSTLY here | Each listed mutation has a test aimed at it. NOT tested: the container's `announce`, the notification, the alarm receiver, the manifest. Those compile here or in CI and need the phone |
 
 R-43, begun: it waits up to 2 s before speaking if somebody is talking. Phone calls: see the next section.
+
+## R-42 calendar and R-45
+
+"Here" is the commit that adds this section.
+
+- **R-42 READY FOR REVIEW, HW.** The calendar was what was missing (ADR-063). Event titles stay out of what goes to
+  the model. Not tested off the phone: the query itself and the permission prompt.
+- **R-45 READY FOR REVIEW, numbers HW.** Waits are measured and shown, each kind apart (ADR-064). DIFFERS: the 12 s are
+  counted from when the question has been transcribed, not from the last word, and looking keeps 20 s. The targets cannot
+  be judged until there are live runs. The chime under 0.5 s is F-092, Phase 9.
 
 ## After round 10: R-43, R-44 and F-141
 

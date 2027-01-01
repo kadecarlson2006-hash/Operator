@@ -31,14 +31,17 @@ import com.operator.app.backend.SpeechPhase
 import com.operator.app.bluetooth.BluetoothStatusMonitor
 import com.operator.app.config.BuildConfigLoader
 import com.operator.app.decision.Looker
+import com.operator.app.decision.ResponseTimes
 import com.operator.app.decision.AmbientDecider
 import com.operator.app.decision.DecisionController
 import com.operator.app.glasses.GlassesProviderLoader
 import com.operator.app.glasses.GlassesSubsystemReporter
 import com.operator.app.permissions.BluetoothPermission
+import com.operator.app.permissions.CalendarPermission
 import com.operator.app.permissions.MicrophonePermission
 import com.operator.app.remote.RemoteControlCoordinator
 import com.operator.app.tools.LocalTools
+import com.operator.app.tools.PhoneCalendar
 import com.operator.app.tools.ReminderAlarm
 import com.operator.app.tools.Reminders
 import com.operator.app.transcription.ListenController
@@ -64,6 +67,7 @@ import com.operator.core.model.SubsystemStatus
 import com.operator.core.remote.RemoteAction
 import com.operator.core.state.OperatorStateManager
 import com.operator.core.transcription.RollingTranscript
+import com.operator.core.transcription.Speaker
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -114,6 +118,7 @@ class OperatorContainer(app: Application) {
 
     val microphonePermission = MicrophonePermission(app)
     val bluetoothPermission = BluetoothPermission(app)
+    val calendarPermission = CalendarPermission(app)
 
     val audioRouteMonitor = AudioRouteMonitor(app, routeEventLog)
 
@@ -278,6 +283,7 @@ class OperatorContainer(app: Application) {
         withTimeoutOrNull(CONFIRMATION_WAIT_MILLIS) { while (phoneVoice.line(text) == null) delay(50) }
         if (phoneVoice.line(text) == null) return false
         conversation.onAnswering()
+        firstWord(ResponseTimes.Kind.PHONE)
         return cues.sayNow(text).also { phoneVoice.drop(text); if (it) conversation.onOperatorFinished(System.currentTimeMillis()) }
     }
 
@@ -288,7 +294,18 @@ class OperatorContainer(app: Application) {
 
     private suspend fun speechFree() { withTimeoutOrNull(SPEECH_WAIT_MILLIS) { speech.state.first { !it.busy } } }
 
-    private val localTools: LocalTools = LocalTools(reminders, quietFor = { ambient.hushFor(it) })
+    private val localTools: LocalTools = LocalTools(
+        reminders,
+        quietFor = { ambient.hushFor(it) },
+        calendar = PhoneCalendar(app, { calendarPermission.granted }),
+        onCalendarWanted = { calendarPermission.want() },
+    )
+
+    private val responseTimes = ResponseTimes()
+
+    private fun firstWord(kind: ResponseTimes.Kind) {
+        responseTimes.spoke(kind)?.let { Log.i("Operator", "Answered: $it"); decision.waited(it) }
+    }
 
     /**
      * Milestone 12: whether Operator says anything at all. Speech goes through the coordinator so
@@ -305,6 +322,7 @@ class OperatorContainer(app: Application) {
         onAsked = conversation::expectReply,
         cues = cues,
         onPhone = localTools::answer,
+        toKeep = localTools::toKeep,
         sayOnPhone = ::sayOnPhone,
         changes = localTools::changes,
         awaitQuiet = ::quiet,
@@ -324,12 +342,14 @@ class OperatorContainer(app: Application) {
         conversation = conversation,
         ask = { question -> decision.ask(question) },
         onAddressed = { turn ->
+            if (turn is Turn.Question) transcript.entries().lastOrNull { it.speaker != Speaker.OPERATOR }?.let { responseTimes.heard(it.atMillis, turn.continues) }
             when (turn) {
                 Turn.Attention -> cues.attention()
                 // A remark that turns out to answer nothing is met with silence, so no chime promises otherwise.
                 is Turn.Question -> if (!turn.continues && !(turn.reply && turn.unnamed)) cues.working()
                 Turn.Dismissed -> {
                     decision.cancelQuestion()
+                    responseTimes.dropped()
                     if (conversation.tookBack && localTools.undo()) cues.undone()
                 }
                 Turn.Ambient -> Unit
@@ -456,6 +476,9 @@ class OperatorContainer(app: Application) {
                 if (wasBusy && !now.busy) {
                     conversation.onOperatorFinished(System.currentTimeMillis())
                     if (now.phase == SpeechPhase.ERROR) now.failure?.let(cues::failed) ?: cues.failed()
+                }
+                if (now.phase == SpeechPhase.PLAYING) decision.state.value.let {
+                    firstWord(if (it.reasonCode == Looker.LOOKED) ResponseTimes.Kind.LOOKED else if (it.searched) ResponseTimes.Kind.SEARCHED else if (it.modelCalled || it.liveSource != null) ResponseTimes.Kind.PLAIN else ResponseTimes.Kind.PHONE)
                 }
                 wasBusy = now.busy
             }

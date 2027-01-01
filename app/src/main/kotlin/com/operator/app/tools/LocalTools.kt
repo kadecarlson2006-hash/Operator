@@ -1,8 +1,10 @@
 package com.operator.app.tools
 
+import com.operator.core.tools.CalendarQuestion
 import com.operator.core.tools.LocalRequest
 import com.operator.core.tools.LocalRequest.Kind
 import com.operator.core.tools.LocalRequests
+import com.operator.core.tts.SpeakableText
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -14,7 +16,19 @@ class LocalTools(
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     /** Stops volunteering for this long. False when Operator was not volunteering. */
     private val quietFor: (Long) -> Boolean = { false },
+    private val calendar: CalendarReader? = null,
+    /** The calendar was asked about and may not be read yet. */
+    private val onCalendarWanted: () -> Unit = {},
 ) {
+    private var calendarUntil = 0L
+    private var fromCalendar: String? = null
+
+    /**
+     * What to remember of something said. What is on the calendar was written by other people too and
+     * is nobody else's business, so it does not go out again with the next question.
+     */
+    fun toKeep(said: String): String = if (said == fromCalendar) CALENDAR_PLACEHOLDER else said
+
     /** What was asked and is half answered. */
     private sealed interface Open {
         data object Length : Open
@@ -38,7 +52,17 @@ class LocalTools(
      * Without the name ([named]) it may have been anyone, so nothing is set, cancelled or read out,
      * except that a question Operator asked may be answered.
      */
-    fun answer(question: String, continues: Boolean = false, named: Boolean = true): String? {
+    suspend fun answer(question: String, continues: Boolean = false, named: Boolean = true): String? {
+        val today = now().toLocalDate()
+        val about = CalendarQuestion.parse(question, today) ?: if (clock() <= calendarUntil) CalendarQuestion.another(question, today) else null
+        calendarUntil = 0
+        if (about != null && calendar != null) {
+            open = null
+            latest = null
+            if (!named) return NAME_FIRST
+            calendarUntil = clock() + OPEN_MILLIS
+            return read(about, calendar).also { fromCalendar = it }
+        }
         // "Remind me in ten minutes" ... "to call Dana" is one reminder.
         val asked = open?.takeIf { clock() <= openUntil }
         open = null
@@ -70,6 +94,33 @@ class LocalTools(
             is LocalRequest.Remind -> set(request.atMillis, request.text, request.timerMillis, request.alarm)
         }
     }
+
+    private suspend fun read(about: CalendarQuestion, calendar: CalendarReader): String {
+        if (about == CalendarQuestion.TooWide) return "I read one day at a time. Say, for example: Operator, what about Friday."
+        if (!calendar.allowed) {
+            onCalendarWanted()
+            return "I'm not allowed to see your calendar yet. Open Operator on your phone and allow it, then ask me again."
+        }
+        val now = clock()
+        if (about is CalendarQuestion.Day) {
+            val start = about.date.atTime(if (about.evening) EVENING_HOUR else 0, 0).atZone(zone()).toInstant().toEpochMilli()
+            val end = about.date.plusDays(1).atStartOfDay(zone()).toInstant().toEpochMilli()
+            val events = calendar.between(maxOf(start, now), end) ?: return UNREADABLE
+            val day = when (about.date) {
+                now().toLocalDate() -> if (about.evening) "tonight" else "today"
+                now().toLocalDate().plusDays(1) -> "tomorrow"
+                else -> "on " + LocalRequests.sayDate(about.date.atStartOfDay(zone())).substringBefore(',')
+            }
+            if (events.isEmpty()) return if (start < now) "There's nothing more on your calendar $day." else "There's nothing on your calendar $day."
+            val said = events.take(MOST_SAID).joinToString("; ") { title(it) + if (it.allDay) ", all day" else if (it.beginMillis < now) ", on now" else " at ${LocalRequests.sayTime(Instant.ofEpochMilli(it.beginMillis).atZone(zone()))}" }
+            return "${day.replaceFirstChar(Char::titlecase)}: $said${if (events.size > MOST_SAID) "; and ${events.size - MOST_SAID} more" else ""}."
+        }
+        val next = (calendar.between(now, now + NEXT_MILLIS) ?: return UNREADABLE).firstOrNull { !it.allDay && it.beginMillis > now }
+            ?: return "There's nothing with a time on your calendar for the next week."
+        return "Next is ${title(next)}, ${whenIs(next.beginMillis)}."
+    }
+
+    private fun title(event: CalendarEvent) = SpeakableText.clean(event.title.replace(Regex("""\s+"""), " ").trim()).take(MOST_OF_A_TITLE).trimEnd('.', ' ').ifBlank { "something without a name" }
 
     /** "Never mind", straight after. True when something was taken back. */
     fun undo(): Boolean {
@@ -168,6 +219,11 @@ class LocalTools(
     }
 
     companion object {
+        const val CALENDAR_PLACEHOLDER = "(Read from the calendar.)"
+        private const val UNREADABLE = "I couldn't read your calendar."
+        private const val EVENING_HOUR = 17
+        private const val NEXT_MILLIS = 7 * 86_400_000L
+        private const val MOST_OF_A_TITLE = 80
         const val NAME_FIRST = "Say my name first, and I'll do that."
         private const val WHEN = "When should I remind you?"
         private const val PREFIX = "Reminder: "

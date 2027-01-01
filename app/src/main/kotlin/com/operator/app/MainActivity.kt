@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.core.content.ContextCompat
@@ -19,6 +20,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.operator.app.permissions.BluetoothPermission
+import com.operator.app.permissions.CalendarPermission
 import com.operator.app.permissions.MicrophonePermission
 import com.operator.app.ui.OperatorActions
 import com.operator.app.ui.OperatorScreen
@@ -106,6 +108,11 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         viewModel.startListening(activity)
     }
+
+    // Asked for when the user first asks about their calendar, and no sooner.
+    val calendarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.calendarAsked() }
+    val calendarWanted by viewModel.calendarWanted.collectAsStateWithLifecycle()
+    LaunchedEffect(calendarWanted) { if (calendarWanted) calendarLauncher.launch(CalendarPermission.PERMISSION) }
 
     // START asks for everything it needs at once. Only the microphone is essential.
     val startLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {

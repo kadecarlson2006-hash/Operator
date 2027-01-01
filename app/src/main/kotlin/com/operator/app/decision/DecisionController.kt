@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The last thing the decision stage decided, for the panel. */
 data class DecisionState(
@@ -50,6 +51,8 @@ data class DecisionState(
     val decisions: Int = 0,
     val spokenCount: Int = 0,
     val error: String? = null,
+    /** What the user waited for the last answer, and usually waits. */
+    val waited: String? = null,
     /** Milestone 14: the trigger that produced [spoken], so a verdict can be attributed. */
     val trigger: String? = null,
     /** Set once a verdict has been sent about the current comment, so it cannot be sent twice. */
@@ -80,7 +83,9 @@ class DecisionController(
     private val onAsked: () -> Unit = {},
     private val cues: Cues = SilentCues,
     /** Does what the phone can do by itself. Null means it is not one of those. */
-    private val onPhone: (question: String, continues: Boolean, named: Boolean) -> String? = { _, _, _ -> null },
+    private val onPhone: suspend (question: String, continues: Boolean, named: Boolean) -> String? = { _, _, _ -> null },
+    /** What to remember of what the phone said. */
+    private val toKeep: (String) -> String = { it },
     /** Says it in the phone's own voice, with no computer and nothing to pay. False when it could not. */
     private val sayOnPhone: suspend (String) -> Boolean = { false },
     /** Whether doing this changes something, so that the whole of it should be heard first. */
@@ -172,7 +177,7 @@ class DecisionController(
             try {
                 // What is being said now may be the rest of it, and then this is cancelled and asked again whole.
                 if (question != null && changes(question)) awaitQuiet()
-                val decision = asked?.let { onPhone(it.question, it.continues, it.named)?.let(::done) ?: notMeant(it) } ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window) } ?: backend.decide(
+                val decision = asked?.let { onPhone(it.question, it.continues, it.named)?.let(::done) ?: notMeant(it) } ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window) } ?: withTimeoutOrNull(ANSWER_MILLIS) { backend.decide(
                     trigger = trigger,
                     transcript = window.map { "${it.speaker.label}: ${it.text}" },
                     mode = mode.name,
@@ -186,7 +191,7 @@ class DecisionController(
                     conversation = if (wanted) transcript.conversation() else emptyList(),
                     replyTo = asked?.replyTo,
                     named = asked?.named ?: true,
-                )
+                ) } ?: DecideResponse(reasonCode = TOO_SLOW).also { if (wanted && question == null) cues.failed() }
                 if (question != null) awaitSpeechFree()
                 // Nobody is talked over.
                 if (decision.shouldSpeak || question != null) awaitQuiet()
@@ -227,11 +232,14 @@ class DecisionController(
         val said = when (reasonCode) {
             // The user silenced Operator; an apology would be exactly what they silenced.
             "MUTED", "MODE_OFF", NOT_A_REPLY -> return this
+            TOO_SLOW -> "That took too long. Try me again."
             "MODEL_UNAVAILABLE", "UNREADABLE_DECISION" -> "Sorry, I couldn't get an answer. Try me again."
             else -> "I don't have an answer for that one."
         }
         return copy(shouldSpeak = true, response = said)
     }
+
+    fun waited(summary: String) = _state.update { it.copy(waited = summary) }
 
     fun clear() {
         pending = null
@@ -290,7 +298,7 @@ class DecisionController(
         if (actuallySpoke) scope.launch {
             // Nothing that was not heard is remembered as said.
             if (!saidHere && !audible()) return@launch _state.update { if (it.spoken == text) it.copy(spoken = null, error = "The voice failed.") else it }
-            val kept = if (looked) Looker.PLACEHOLDER else text!!
+            val kept = if (looked) Looker.PLACEHOLDER else if (decision.reasonCode == ON_PHONE) toKeep(text!!) else text!!
             if (decision.expectsReply) { wantsAnswer = decision.reasonCode; onAsked() }
             transcript.add(kept, Speaker.OPERATOR)
             if (question != null && decision.reasonCode != "MEMORY_FORGOTTEN") transcript.keepExchange(question, kept)
@@ -330,6 +338,9 @@ class DecisionController(
 
     private companion object {
         const val ON_PHONE = "ON_PHONE"
+        const val TOO_SLOW = "TOO_SLOW"
+        /** A little more than the backend allows itself, which has better words for it. */
+        const val ANSWER_MILLIS = 12_500L
         const val NOT_A_REPLY = "NOT_A_REPLY"
         const val TAG = "DecisionController"
     }

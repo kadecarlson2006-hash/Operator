@@ -17,6 +17,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- "What's on my calendar?" Read only, and asked for the first time that is asked (ADR-063). -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
 
     <!-- Timers and reminders, on time even while the phone sleeps. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />

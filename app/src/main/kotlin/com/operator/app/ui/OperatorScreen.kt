@@ -583,6 +583,7 @@ private fun DecisionPanel(state: OperatorUiState, actions: OperatorActions) {
                     )
                 }
             }
+            d.waited?.let { KeyValueRow("YOU WAITED", it) }
             KeyValueRow("SPOKEN / DECIDED", "${d.spokenCount} / ${d.decisions}")
             d.spoken?.let {
                 Spacer(Modifier.height(10.dp))

@@ -950,3 +950,21 @@ the model cannot load, everything is sent as before, because a name that does no
 - **No marks.** `SpeakableText` takes out italics, code marks, headings, bullets, note numbers and pictures, reads a list
   as a sentence, and says degrees, percent and dollars in words. The prompt asks for this too; this is for when
   it is not done.
+
+## ADR-063: The calendar is read, and only read
+
+- "What's next on my calendar", a day by name, "am I free on Friday", and "and tomorrow?" straight after. Done on the phone
+  from the phone's own calendars, with no model. Nothing can add, move or delete.
+- Needs the name, like anything that reads out what is private. Permission is asked for the first time it is needed: a
+  spoken answer says so, and the question is there when the app is next open.
+- **Not kept.** Titles are often written by other people, and can say anything. The conversation that goes to
+  the model with the next question holds "(Read from the calendar.)" instead. So "who is that with?" cannot be answered.
+  The words are spoken by the phone's own voice; only if that fails do they go to the paid voice, like any answer.
+- Declined, cancelled and hidden events are left out, and one meeting on two calendars is read once.
+
+## ADR-064: How long the user waits
+
+- Counted on the phone, from the last word said to the chime and to the first word of the answer, for each kind of answer
+  apart. The last one and the 80th percentile are in the decision panel and the log, with no words of either.
+- The backend gives up at 11 seconds and the phone at 12.5, and it says so. Looking has 20 of its own, because
+  how long the glasses take to hand over a picture is UNKNOWN TO VERIFY.

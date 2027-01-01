@@ -167,4 +167,47 @@ class LocalToolsTest {
         assertEquals(listOf("Reminder: eat."), released)
         assertNull(saved)
     }
+
+    private class FakeCalendar(var events: List<CalendarEvent>? = emptyList(), override var allowed: Boolean = true) : CalendarReader {
+        override suspend fun between(fromMillis: Long, toMillis: Long) = events?.filter { it.endMillis > fromMillis && it.beginMillis < toMillis }
+    }
+
+    @Test
+    fun `the calendar is read out, to the one who used the name, and not kept`() = runTest {
+        val hour = 3_600_000L
+        val midnight = Instant.parse("2026-09-24T05:00:00Z").toEpochMilli()
+        val c = FakeCalendar(listOf(
+            CalendarEvent("Mom's birthday", midnight, midnight + 24 * hour, allDay = true), CalendarEvent("Standup", start - 5 * hour, start - 4 * hour), CalendarEvent("Long lunch", start - hour, start + hour),
+            CalendarEvent("Dentist ", start + 20 * 60_000, start + hour), CalendarEvent("", start + 2 * hour + 20 * 60_000, start + 3 * hour), CalendarEvent("*Review*", start + 24 * hour, start + 25 * hour),
+        ))
+        val t = LocalTools(reminders(), clock = { start + currentTime }, zone = { ZoneId.of("America/Chicago") }, calendar = c)
+        assertEquals("Next is Dentist, in 20 minutes.", t.answer("what's next on my calendar"))
+        val today = "Today: Mom's birthday, all day; Long lunch, on now; Dentist at 2:30 PM; something without a name at 4:30 PM."
+        assertEquals(today, t.answer("what's on my calendar today"))
+        assertEquals(LocalTools.CALENDAR_PLACEHOLDER, t.toKeep(today))
+        assertEquals("It's noon.", t.toKeep("It's noon."))
+        assertEquals("Tomorrow: Review at 2:10 PM.", t.answer("and tomorrow?"))
+        assertEquals("There's nothing on your calendar on Saturday.", t.answer("what about Saturday"))
+        assertEquals(LocalTools.NAME_FIRST, t.answer("what about tomorrow", named = false))
+        assertEquals(LocalTools.NAME_FIRST, t.answer("what's on my calendar", named = false))
+        t.answer("what time is it")
+        assertNull("the weather, perhaps", t.answer("what about tomorrow"))
+        c.events = null
+        assertEquals("I couldn't read your calendar.", t.answer("what's next on my calendar"))
+    }
+
+    @Test
+    fun `permission is asked for when it is first needed`() = runTest {
+        var wanted = 0
+        val t = LocalTools(reminders(), calendar = FakeCalendar(allowed = false), onCalendarWanted = { wanted++ })
+        t.answer("what time is it")
+        assertEquals(0, wanted)
+        assertTrue("not allowed" in t.answer("what's on my calendar")!!)
+        assertEquals(1, wanted)
+    }
+
+    @Test
+    fun `an all-day event is on its own day here`() = assertEquals(
+        Instant.parse("2026-09-24T05:00:00Z").toEpochMilli(), PhoneCalendar.startOfDayHere(Instant.parse("2026-09-24T00:00:00Z").toEpochMilli(), ZoneId.of("America/Chicago")),
+    )
 }

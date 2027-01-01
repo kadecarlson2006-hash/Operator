@@ -538,4 +538,24 @@ class DecisionControllerTest {
         c.ask("remind me in ten minutes to call Dana", replaces = true); advanceUntilIdle()
         assertEquals(listOf("remind me in ten minutes to call Dana"), done)
     }
+
+    @Test
+    fun `an answer that takes too long is given up on in words`() = runTest {
+        val spoken = mutableListOf<String>()
+        val c = asker(SlowBackend(60_000) { speaks }, this, spoken)
+        c.ask("who won"); advanceTimeBy(13_000)
+        assertEquals(listOf("That took too long. Try me again."), spoken)
+        advanceUntilIdle()
+        assertEquals(1, spoken.size)
+    }
+
+    @Test
+    fun `what the phone read out can be kept as something else`() = runTest {
+        val transcript = RollingTranscript()
+        val c = DecisionController(answering(), transcript, this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },
+            onPhone = { _, _, _ -> "Next is Dentist." }, toKeep = { "(Read from the calendar.)" })
+        c.ask("what's next on my calendar"); advanceUntilIdle()
+        assertEquals(listOf("(Read from the calendar.)"), transcript.entries().map { it.text })
+        assertTrue(transcript.conversation().none { "Dentist" in it })
+    }
 }
