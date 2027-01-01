@@ -66,6 +66,12 @@ class NothingSaidIsLoggedByTheServerTest {
         respond("""{"error":{"message":${JsonPrimitive("Rate limit exceeded: $asked $answered $key $sent")}}}""", HttpStatusCode.BadRequest, json)
     }
 
+    /** All is well, it says, and then sends something that cannot be read. */
+    private val garbled = MockEngine { request ->
+        check("weather" !in request.url.host) { "$asked $answered" }
+        respond("<p>$asked $answered $key</p>", HttpStatusCode.OK, json)
+    }
+
     /** A database that quotes the row it would not take. */
     private val refusing: MemoryStore = object : MemoryStore by InMemoryMemoryStore() {
         private fun refuse(): Nothing = throw IllegalStateException("ERROR: new row violates check constraint. Detail: Failing row contains ($asked likes tea, $answered).")
@@ -92,7 +98,7 @@ class NothingSaidIsLoggedByTheServerTest {
         fun post(path: String, body: String, type: String = "application/json") = path to to(path).header("Content-Type", type).POST(HttpRequest.BodyPublishers.ofString(body)).build()
         fun get(path: String) = path to to(path).GET().build()
         return listOf(
-            post("/decide", decide("tell me about $asked")), post("/decide", decide("did you see the news about $asked")), post("/decide", decide("what's the weather in $asked today")),
+            post("/decide", decide("tell me about $asked")), post("/decide", decide("did you see the news about $asked")), post("/decide", decide("what's the weather in $asked today")), post("/decide", decide("what's the weather today")),
             post("/decide", decide("remember that $asked likes tea")), post("/decide", decide("what do you know about $asked")), post("/decide", decide("forget about $asked")),
             post("/decide", """{"trigger":"AMBIENT","mode":"ACTIVE","transcript":["Someone: $asked"]}"""), post("/decide", """{"trigger":"$asked","mode":{"$answered":"""),
             post("/ai/respond", """{"prompt":"tell me about $asked","transcript":["Someone: $asked"]}"""), post("/ai/respond", """{"prompt":"remember that $asked likes tea"}"""),
@@ -131,7 +137,7 @@ class NothingSaidIsLoggedByTheServerTest {
             for ((what, request) in requests(at)) statuses += "$what ${http.send(request, HttpResponse.BodyHandlers.ofString()).statusCode()}"
         }
         assertTrue(statuses.count { it.endsWith(" 200") || it.endsWith(" 201") } >= atLeast, "too little of it was reached: $statuses")
-        assertTrue("/decide" in log && "Decided in" in log || engine === quoting, "the test has to see the log")
+        assertTrue("/decide" in log && "Decided in" in log || engine !== good, "the test has to see the log")
         for (secret in listOf(asked, answered, key, token)) assertEquals(emptyList(), log.lines().filter { it.contains(secret, ignoreCase = true) }, "\"$secret\" was logged")
         return log
     }
@@ -144,6 +150,12 @@ class NothingSaidIsLoggedByTheServerTest {
         val log = check(quoting, atLeast = 5)
         assertTrue("Rate limit exceeded" in log, "the reason itself is still there to be read:\n$log")
         assertTrue("asking v/second" in log, "the second model has to be reached")
+    }
+
+    @Test
+    fun `nor when the answer cannot be read`() {
+        val log = check(garbled, atLeast = 5)
+        listOf("Unparseable OpenRouter response", "Unparseable vision response", "fficial forecast").forEach { assertTrue(it in log, "$it has to be reached") }
     }
 
     @Test

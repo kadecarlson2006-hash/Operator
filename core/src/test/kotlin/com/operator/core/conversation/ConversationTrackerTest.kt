@@ -312,4 +312,14 @@ class ConversationTrackerTest {
         assertEquals(Turn.Dismissed, t.onHeard("Operator, thank you", 1_000, 2_000))
         assertTrue(!t.tookBack)
     }
+
+    @Test
+    fun `a reminder being said, and the room, do not change whose turn it is`() {
+        val t = ConversationTracker().apply { onKept(0); onOperatorFinished(0); onAnnounced() }
+        assertEquals(Turn.Dismissed, t.onHeard("Operator, forget it.", 1_000, 2_000), "about the reminder, not the memory")
+        val asked = ConversationTracker().apply { expectReply(); onOperatorFinished(0) }
+        assertEquals(Turn.Question("make it snappy", unnamed = true, reply = true), asked.onHeard("make it snappy", 1_000, 2_000))
+        asked.wasNotForUs()
+        assertEquals(Turn.Question("the second one", unnamed = true, reply = true), asked.onHeard("the second one", 3_000, 4_000))
+    }
 }

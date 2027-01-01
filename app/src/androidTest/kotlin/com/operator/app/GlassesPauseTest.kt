@@ -55,6 +55,30 @@ class GlassesPauseTest {
     }
 
     @Test
+    fun neverMindAboutAnAnswerDoesNotCancelAReminder() = FakeComputer("Herman Melville wrote it.", seconds = 1).use { computer ->
+        fun idle() = !container.voice.value.busy && !container.decision.state.value.answering
+        try {
+            wear(true)
+            app.runOnUiThread { container.useAddress(computer.address); container.prepareToStart(); assertTrue(container.glassesAudio.startListening()) }
+            wait { container.locator.state.value.reach == Reach.CONNECTED }
+            app.runOnUiThread { container.transcript.add("Hey Operator, remind me in an hour to call Dana.") }
+            wait(15_000) { container.reminders.all().size == 1 && idle() }
+            app.runOnUiThread { container.transcript.add("Hey Operator, who wrote Moby Dick?") }
+            wait(20_000) { container.decision.state.value.spoken == "Herman Melville wrote it." && idle() }
+            app.runOnUiThread { container.transcript.add("Operator, never mind.") }
+            Thread.sleep(3_000)
+            assertEquals("it asks first", 1, container.reminders.all().size)
+        } finally {
+            app.runOnUiThread {
+                container.reminders.all().forEach { container.reminders.remove(it) }
+                container.glassesAudio.stopListening()
+                container.transcript.clear()
+                container.audioRouteMonitor.pretend(null)
+            }
+        }
+    }
+
+    @Test
     fun nothingUnaskedOnThePhoneAndNothingAtAllWhileTheGlassesAreAway() = FakeComputer("It starts at seven.", seconds = 1).use { computer ->
         fun decisions() = computer.asked.count { it.first == "/decide" }
         try {

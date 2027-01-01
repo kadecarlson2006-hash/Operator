@@ -2,7 +2,7 @@
 #
 # area | phone | computer | state | lines
 #
-# count: 181
+# count: 184
 #
 # Lines are separated by " / " and said two seconds after the one before, or after the answer to it.
 # "(20s)" before a line waits that long instead, and "(quick)" half a second. Only the last line is judged.
@@ -202,3 +202,6 @@ phone | STOP | - | says=Cancelled the reminder for 5:00 PM: call Dana. | Operato
 phone | STOP | - | says=Cancelled the reminder for 5:00 PM: call Dana. | Operator, remind me at five to call Dana / Operator, never mind, thanks
 phone | PHONE | - | says=I'll remind you at 5:00 PM: call Dana.; set=timer Thu 2:20 PM Your timer for 10 minutes is done.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me to call Dana / Operator, set a timer for ten minutes / Operator, at five
 ear | NAME | - | says=I didn't catch my name. Say it again with the request, or tap and then ask. | [ear] The opera tonight. / weather tomorrow
+phone | STOP | - | set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, never mind
+phone | PHONE | - | says=Cancelled the alarm for 3:00 PM. | Operator, set an alarm for three / Operator, cancel my 3 o'clock / Operator, yes
+phone | STOP | - | says=Cancel the reminder for 5:00 PM: call Dana? Say: Operator, yes.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel that

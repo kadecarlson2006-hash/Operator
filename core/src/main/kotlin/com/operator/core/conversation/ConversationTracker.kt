@@ -69,6 +69,11 @@ class ConversationTracker(
     var tookBack = false
         private set
 
+    /** Whether it said to cancel something, where "never mind" may only be the end of a conversation. */
+    @Volatile
+    var saidCancel = false
+        private set
+
     /** Whether the last [Turn.Dismissed] came from somebody who used the name. */
     var byName = false
         private set
@@ -189,12 +194,14 @@ class ConversationTracker(
     fun expectReply() { awaitingReply = true }
 
     private var windowBefore = Long.MIN_VALUE
+    private var awaitedBefore = false
 
     /** The last question turned out to be somebody else talking. The user may still go on without the name. */
     @Synchronized
     fun wasNotForUs() {
         if (openUnnamed && openQuestion != null && followUpUntil == Long.MIN_VALUE) {
             followUpUntil = windowBefore
+            awaitingReply = awaitedBefore
             openQuestion = null
         }
     }
@@ -204,6 +211,10 @@ class ConversationTracker(
     /** Something was just remembered for the user, so "forget it" is about that and not the end of a conversation. */
     @Synchronized
     fun onKept(atMillis: Long) { keptUntil = atMillis + KEPT_MILLIS }
+
+    /** A reminder was said, which is no answer to anything, but is what was said last. */
+    @Synchronized
+    fun onAnnounced() { keptUntil = Long.MIN_VALUE }
 
     /** An answer is about to be spoken, so the question it answers can no longer be added to. */
     @Synchronized
@@ -234,6 +245,7 @@ class ConversationTracker(
         windowBefore = followUpUntil
         followUpUntil = Long.MIN_VALUE
         val reply = awaitingReply && words(text).size <= REPLY_WORDS
+        awaitedBefore = awaitingReply
         awaitingReply = false
         openQuestion = text
         openUnnamed = unnamed
@@ -248,6 +260,7 @@ class ConversationTracker(
         // Anybody may end the conversation. Undoing what was set takes the one who set it.
         byName = named
         tookBack = back && named
+        saidCancel = tookBack && bare(text).startsWith("cancel")
         wantedBack = back && !named
         return Turn.Dismissed
     }

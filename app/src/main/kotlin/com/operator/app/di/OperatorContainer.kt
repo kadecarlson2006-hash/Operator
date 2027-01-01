@@ -437,6 +437,9 @@ class OperatorContainer(app: Application) {
 
     /** Shown always and said where only the wearer hears it. True when it reached them in either way. */
     private suspend fun tell(reminder: Reminder): Boolean {
+        // It counts as something said: a "no" or "forget it" after it is not about what was confirmed before it.
+        lastSpoken = reminder.line
+        conversation.onAnnounced()
         val late = System.currentTimeMillis() - reminder.atMillis
         // One that had to wait is not news from now.
         val line = if (late < LATE_MILLIS) reminder.line else "${reminder.line} That was ${LocalRequests.sayAgo(late)}.".also { phoneVoice.prepare(listOf(it)) }
@@ -573,11 +576,13 @@ class OperatorContainer(app: Application) {
                 is Turn.Question -> if (!isMute(turn) && !turn.continues && !(turn.reply && turn.unnamed)) tickIfSlow(saidAt ?: System.currentTimeMillis())
                 Turn.Dismissed -> {
                     cues.stop()
+                    // With a question being worked out, that is what is cancelled.
+                    val idle = !decision.state.value.answering
                     val done = decision.cancelQuestion()
                     responseTimes.dropped()
-                    val ended = localTools.dismissed(conversation.byName, takesBack = done && conversation.tookBack)
+                    val ended = localTools.dismissed(conversation.byName, takesBack = done && conversation.tookBack || idle && conversation.saidCancel)
                     if (ended.alarm) cues.dismissed()
-                    else if (ended.said != null) appScope.launch { if (!sayOnPhone(ended.said)) cues.undone() }
+                    else if (ended.said != null) appScope.launch { if (!sayOnPhone(ended.said)) { if (ended.asked) cues.dismissed() else cues.undone() } }
                     else if (conversation.wantedBack && localTools.stillSet()) appScope.launch { sayOnPhone(LocalTools.STILL_SET) }
                     else cues.dismissed()
                 }

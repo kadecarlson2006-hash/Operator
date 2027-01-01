@@ -408,6 +408,11 @@ class LocalToolsTest {
         assertNull("the time came in between", t.answer("yes")); assertEquals(1, kept.all().size)
         said = t.answer("remind me at five to call Dana"); said = "An answer."; said = t.answer("undo")
         assertNull("anybody", t.answer("yes", named = false))
+        said = "An answer."
+        assertEquals("never mind too", Ended(said = "Cancel the reminder for 5:00 PM: call Dana? Say: Operator, yes.", asked = true), t.dismissed(byName = true, takesBack = true))
+        said = "Your timer is done."
+        assertNull("a timer going off is something said", t.answer("no")); assertEquals(1, kept.all().size)
+        said = t.answer("remind me at five to call Dana"); said = "An answer."; said = t.answer("undo")
         assertEquals("Okay. It's still set.", t.answer("no")); said = "An answer."; said = t.answer("undo")
         assertEquals("Cancelled the reminder for 5:00 PM: call Dana.", t.answer("yes"))
         said = t.answer("remind me at six to call Dana"); t.somethingElseKept()

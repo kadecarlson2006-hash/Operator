@@ -80,8 +80,8 @@ sealed interface CalendarQuestion {
                 val time = clock(m.groups["hour"]!!.value, m.groups["minute"]?.value, m.groups["half"]?.value, evening = on?.evening == true)
                 if (on == null || time == null) return null
                 val half = m.groups["half"] != null || m.groups["hour"]!!.value == "noon"
-                // At three in the afternoon, nine is tonight. Unless it is tomorrow's, or the morning was said.
-                return At(on.date, if (!half && on.date == today && now != null && time < now && time.hour < 12) time.plusHours(12) else time)
+                // At three in the afternoon, nine is tonight. At half past eleven, eleven is the meeting going on. Unless it is tomorrow's, or the morning was said.
+                return At(on.date, if (!half && on.date == today && now != null && time.hour < 12 && time.plusHours(1) <= now) time.plusHours(12) else time)
             }
             FIND.firstNotNullOfOrNull { it.matchEntire(q) }?.let { m ->
                 val words = m.groups["what"]!!.value.split(' ', '.').map { it.removeSuffix("'s") }.filter { it.isNotBlank() && it !in SMALL }

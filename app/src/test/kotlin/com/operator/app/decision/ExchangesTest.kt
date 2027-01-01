@@ -39,6 +39,7 @@ class ExchangesTest {
     fun `every scripted exchange goes where it should`() {
         val all = Exchange.all()
         assertEquals("none may be lost unseen", Exchange.counted(), all.size)
+        assertTrue("nor all of them", Exchange.counted() >= 180)
         val got = all.map { e -> var got = ""; runTest { got = play(e) }; got }
         // For writing the expectations of new ones down, which are then to be read and not only copied.
         System.getenv("OPERATOR_GOT")?.let { File(it, "phone.txt").writeText(got.joinToString("\n")) }
@@ -109,7 +110,7 @@ class ExchangesTest {
         val decider = AmbientDecider(transcript, this, { decision.request(it) }, { true }, conversation = conversation, ask = { decision.ask(it) }, onAddressed = { turn ->
             when (turn) {
                 Turn.Attention -> cues.attention()
-                Turn.Dismissed -> { did = "STOP"; val done = decision.cancelQuestion(); says = tools.dismissed(conversation.byName, done && conversation.tookBack).said ?: LocalTools.STILL_SET.takeIf { conversation.wantedBack && tools.stillSet() } }
+                Turn.Dismissed -> { did = "STOP"; val idle = !decision.state.value.answering; val done = decision.cancelQuestion(); says = tools.dismissed(conversation.byName, done && conversation.tookBack || idle && conversation.saidCancel).said ?: LocalTools.STILL_SET.takeIf { conversation.wantedBack && tools.stillSet() } }
                 else -> Unit
             }
         })

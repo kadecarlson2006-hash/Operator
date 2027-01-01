@@ -14,7 +14,7 @@ import java.time.ZonedDateTime
 data class PhoneAnswer(val text: String, val private: Boolean = false)
 
 /** What "never mind" or "stop" did: silenced an alarm, or took something back and says so, or neither. */
-data class Ended(val alarm: Boolean = false, val said: String? = null)
+data class Ended(val alarm: Boolean = false, val said: String? = null, val asked: Boolean = false)
 
 /** Does what the phone can do by itself, and gives back what to say about it (ADR-061). */
 class LocalTools(
@@ -91,6 +91,11 @@ class LocalTools(
         val today = now().toLocalDate()
         val about = CalendarQuestion.parse(question, today, now().toLocalTime()) ?: if (clock() <= calendarUntil) CalendarQuestion.another(question, today) else null
         calendarUntil = 0
+        // "Cancel my three o'clock" with an alarm at three, which is the phone's to cancel, where the calendar is not.
+        if (named && about == CalendarQuestion.Change) MY_TIME.matchEntire(question.lowercase().trim().trimEnd('.', '!'))?.let { m ->
+            val at = LocalRequests.time(m.groupValues[1], now(), alarm = true) ?: return@let
+            reminders.all().filter { it.kind != Kind.TIMER && (it.atMillis - at) % HALF_A_DAY == 0L }.singleOrNull()?.let { return PhoneAnswer(askToCancel(it).also { said -> answered = said }) }
+        }
         if (about != null && calendar != null) {
             if (!named) return PhoneAnswer(NAME_FIRST)
             open = null
@@ -122,11 +127,7 @@ class LocalTools(
             val last = latest?.takeIf { clock() - latestAt <= FORGET_MILLIS && it in reminders.all() }
             if (last != null && inReplyTo(latestSaid)) { latest = null; reminders.remove(last); return cancelled(last) }
             // "No" may be the answer to anything said since. "Cancel it" is about something, and this may be it.
-            if (!FORGET_THAT.matches(q) || last == null) return null
-            val question = cancelled(last).replaceFirst("Cancelled", "Cancel").trimEnd('.') + "? Say: Operator, yes."
-            open = Open.Cancelling(last, question)
-            openUntil = clock() + OPEN_MILLIS
-            return question
+            return if (FORGET_THAT.matches(q) && last != null) askToCancel(last) else null
         }
         // "I meant to ask about the weather" corrects nothing that was set.
         CORRECTION.matchEntire(q)?.takeIf { TIMELY.containsMatchIn(it.groupValues[1]) }?.let { m ->
@@ -270,14 +271,23 @@ class LocalTools(
      * name ([byName]). [takesBack] when it was said about something the phone did.
      */
     fun dismissed(byName: Boolean, takesBack: Boolean): Ended =
-        if (byName && stopRinging()) Ended(alarm = true) else Ended(said = if (byName && takesBack) undo() else null)
+        if (byName && stopRinging()) Ended(alarm = true) else if (byName && takesBack) undo().let { Ended(said = it, asked = open is Open.Cancelling) } else Ended()
 
-    /** "Never mind", soon after. What to say was taken back, or null when nothing was. */
+    private fun askToCancel(reminder: Reminder): String {
+        val question = cancelled(reminder).replaceFirst("Cancelled", "Cancel").trimEnd('.') + "? Say: Operator, yes."
+        open = Open.Cancelling(reminder, question)
+        openUntil = clock() + OPEN_MILLIS
+        return question
+    }
+
+    /** "Never mind", soon after: what to say was taken back, or the question whether to, or null when there is nothing. */
     fun undo(): String? {
         open = null
-        val last = latest?.takeIf { clock() - latestAt <= FORGET_MILLIS }
+        val last = latest?.takeIf { clock() - latestAt <= FORGET_MILLIS && it in reminders.all() } ?: return null
+        if (!inReplyTo(latestSaid)) return askToCancel(last).also { answered = it }
         latest = null
-        return if (last != null && reminders.remove(last)) cancelled(last) else null
+        reminders.remove(last)
+        return cancelled(last)
     }
 
     private fun reply(said: String, asked: Open?, named: Boolean): String? = if (!named) asked?.let { withName(said, it) } else when (asked) {
@@ -436,6 +446,8 @@ class LocalTools(
         const val TOGETHER = "I didn't catch my name. Say it again with the request, or tap and then ask."
         const val WITH_NAME = "Say my name with that."
         const val STILL_SET = "That's still set. To cancel it, say my name first."
+        private const val HALF_A_DAY = 12 * 3_600_000L
+        private val MY_TIME = Regex("""(?:cancel|delete) my (.+?)(?:,? please)?""")
         private val FORGET_THAT = Regex("""(?:(?:no|wait|actually|please)[,.!]* )*(?:(?:forget|delete|erase|cancel|undo|scratch|remove) (?:that|this|it|(?:the|that) last one)|undo)(?: please)?""")
         /** Said to an alarm going off. */
         private val RINGING = Regex("""(?:(?:okay|ok|please|yes|alright),? )*(?:turn (?:it|that) off|shut (?:it|that) off|i'm (?:up|awake)|i am (?:up|awake)|stop ringing)(?: now| please)?""")

@@ -42,6 +42,7 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -88,6 +89,7 @@ class ExchangesTest {
     @Test
     fun `every scripted exchange is answered from where it should be`() {
         assertEquals(Exchange.counted(), Exchange.all().size, "none may be lost unseen")
+        assertTrue(Exchange.counted() >= 180, "nor all of them")
         val all = Exchange.all().filter { it.phone == "ASK" }
         val played = all.map { play(it) }
         System.getenv("OPERATOR_GOT")?.let { File(it, "computer.txt").writeText(played.joinToString("\n") { "${it.got} | ${it.left}" }) }

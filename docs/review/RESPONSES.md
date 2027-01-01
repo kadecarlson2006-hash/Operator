@@ -13,6 +13,19 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## Round 20, part 1
+
+- **F-350:** you are right, and c3b30a5 did not have it: "never mind", "cancel" and "forget it" came in as a dismissal, which took back whatever was latest. `undo()` now goes by the same `inReplyTo`. After
+  another answer "cancel" and "cancel that" ask, "Cancel the reminder for 5:00 PM: call Dana? Say: Operator, yes."; "never mind" and "forget it" end the conversation with the tone and change nothing. A reminder or timer that is announced counts as the last thing said, for the phone's things and for "forget it" after a memory.
+- **The container lines:** the emulator now sets a reminder, has a question answered, says "Operator, never mind", and the reminder has to be there still. Whether the emulator's own voice says the confirmation I have not
+  checked, so it may not notice the loss of the line in `sayOnPhone`; it is meant to notice the one where the model's answer is said.
+- **F-340's leftover:** a dropped room line gives the pending reply back. "Make it 350 degrees" still draws the nudge.
+- **F-190:** both halves want at least 180 exchanges, besides the count. Which sentence limit applies is still chosen by the code under test.
+- **F-212:** "cancel my 3 o'clock" with one reminder or alarm at that time asks whether to cancel it; "at 11" at half past eleven is the meeting going on.
+- **F-242:** a provider whose answer cannot be read is a fourth run of the log test, with the model, vision and weather lines each reached. JSON sent without a length has no limit still: only a paired device on the home
+  network gets that far, and I would rather not risk the phone's own requests for it before plug-in day.
+- **F-233, the refused permission, and F-250 (7):** not done. I propose both for after plug-in day.
+
 ## Round 19, part 2
 
 - **F-211:** manners are stripped once, for both "is it a dismissal" and "does it take something back": "cancel that please", "okay, cancel that", "please cancel" and "never mind, thanks" cancel. "low 15 - 60%" is not a
