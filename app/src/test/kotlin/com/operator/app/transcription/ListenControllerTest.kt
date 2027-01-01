@@ -457,6 +457,33 @@ class ListenControllerTest {
     }
 
     @Test
+    fun `which microphone it is stays known while Operator speaks, and follows a move`() = runTest {
+        fun route(kind: com.operator.core.audio.AudioRouteKind) = AudioRoute(1, "x", kind, isSource = true, isSink = false)
+        val frames = Channel<ShortArray>(Channel.UNLIMITED)
+        var given = route(com.operator.core.audio.AudioRouteKind.BLUETOOTH_SCO)
+        var opened = false
+        val source = object : MicrophoneSource {
+            override val actualRoute: AudioRoute? get() = given.takeIf { opened }
+            override fun listen(selection: RouteSelection) = kotlinx.coroutines.flow.flow { for (f in frames) { opened = true; emit(f) } }
+        }
+        val controller = ListenController(source, FakeBackend(), this)
+        suspend fun frame() { frames.send(ShortArray(FRAME)); runCurrent() }
+        controller.start(RouteSelection.Default); frame()
+        assertEquals(true, controller.state.value.throughHeadset)
+        given = route(com.operator.core.audio.AudioRouteKind.BUILTIN_MIC); frame()
+        assertEquals("moved under way", false, controller.state.value.throughHeadset)
+        controller.pause(); opened = false
+        assertEquals("while it speaks", false, controller.state.value.throughHeadset)
+        controller.start(RouteSelection.Default); runCurrent()
+        assertEquals("and until this one says", false, controller.state.value.throughHeadset)
+        controller.pause()
+        controller.start(RouteSelection(route(com.operator.core.audio.AudioRouteKind.BLUETOOTH_SCO), null)); runCurrent()
+        assertNull("another one was asked for", controller.state.value.throughHeadset)
+        controller.stop()
+        frames.close()
+    }
+
+    @Test
     fun `a microphone another app has taken is not a quiet room`() = runTest {
         val mic = FakeMic()
         val backend = FakeBackend()

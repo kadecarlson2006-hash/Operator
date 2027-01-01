@@ -123,7 +123,7 @@ object LocalRequests {
         parse(said, now)?.let { !it.harmless } ?: MEMORY.matches(said.lowercase().replace('’', '\'').trim().replace(POLITE, ""))
 
     fun parse(said: String, now: ZonedDateTime): LocalRequest? {
-        val plain = said.replace('’', '\'').trim().trimEnd('.', '?', '!', ' ').replace(Regex("""\s+"""), " ")
+        val plain = inNumbers(said.replace('’', '\'').trim().trimEnd('.', '?', '!', ' ').replace(Regex("""\s+"""), " "))
         val lower = plain.lowercase()
         // The same length as what was said, so that the words of a reminder can be cut from it.
         if (lower.length != plain.length) return null
@@ -203,10 +203,35 @@ object LocalRequests {
         return JUST_LENGTH.matchEntire(q)?.let { length(it.groupValues[1]) } ?: number(q)?.takeIf { it in 1..600 }?.let { it * 60_000L }
     }
 
-    private fun plainReply(said: String) = said.lowercase().replace('’', '\'').trim { !it.isLetterOrDigit() }.removeSuffix(" please").trimEnd(',')
+    /** "Half past five" and "a quarter to six", as a clock shows them. */
+    private fun inNumbers(said: String): String = BY_THE_QUARTER.replace(said) { m ->
+        val hour = number(m.groupValues[2].lowercase())?.takeIf { it in 1..12 } ?: return@replace m.value
+        when (m.groupValues[1].lowercase().substringBefore(' ') + m.groupValues[1].lowercase().substringAfterLast(' ')) {
+            "halfpast" -> "$hour:30"
+            "quarterto", "quartertill" -> "${if (hour == 1) 12 else hour - 1}:45"
+            else -> "$hour:15"
+        }
+    }
+    private val BY_THE_QUARTER = Regex("""\b(?:a )?(half past|quarter past|quarter after|quarter to|quarter till) ($HOUR)\b(?![:\d])""", RegexOption.IGNORE_CASE)
+
+    /** A part of a day said in answer to "When?". The hour is a guess, and is said back. */
+    private val VAGUE = Regex("""(?:(?<day>today|tomorrow)|this|in the|(?<tonight>tonight))(?: (?<part>morning|afternoon|evening|night))?""")
+    private val HOURS = mapOf("morning" to 8, "afternoon" to 15, "evening" to 18, "night" to 20)
+
+    private fun vaguely(q: String, now: ZonedDateTime, day: String?): Long? {
+        val m = VAGUE.matchEntire(q) ?: return null
+        val hour = if (m.groups["tonight"] != null) HOURS["night"] else HOURS[m.groups["part"]?.value]
+        val tomorrow = m.groups["day"]?.value == "tomorrow" || m.groups["day"] == null && day?.startsWith("tomorrow") == true
+        val at = now.toLocalDate().plusDays(if (tomorrow) 1 else 0).atTime(hour ?: return null, 0).atZone(now.zone)
+        // "In the morning", said at noon, is tomorrow's.
+        return (if (at.isAfter(now)) at else if (q.startsWith("in the")) at.plusDays(1) else return null).toInstant().toEpochMilli()
+    }
+
+    private fun plainReply(said: String) = inNumbers(said).lowercase().replace('’', '\'').trim { !it.isLetterOrDigit() }.removeSuffix(" please").trimEnd(',')
 
     /** A time said on its own, in answer to "When?". [day] is the one already said. */
     fun time(said: String, now: ZonedDateTime, day: String? = null, wake: Boolean = false, alarm: Boolean = wake): Long? {
+        vaguely(plainReply(said), now, day)?.let { return it }
         val q = plainReply(said).let { if (day == null || HAS_DAY.containsMatchIn(it)) it else "$day at ${it.removePrefix("at ")}" }
         JUST_LENGTH.matchEntire(q)?.let { m -> return length(m.groupValues[1])?.let { now.toInstant().toEpochMilli() + it } }
         return whenIn(q, now, AT_TIME, wake, alarm)?.first ?: whenIn("at $q", now, AT_TIME, wake, alarm)?.first

@@ -201,7 +201,7 @@ class MemoryVoice(
         val ES = Regex("(?:s|x|z|ch|sh)$")
         val POLITE = Regex("""^(?:(?:please|can you|could you|would you|okay|ok|and|now|i want you to),? )+""")
         val AFTERTHOUGHT = Regex(""",? (?:please|okay|ok|will you|would you)$""")
-        val YES = Regex("""(?:yes|yeah|yep|yup|sure)(?:,? (?:do it|forget it|drop it|go ahead|that's right|drop the old one))?|do it|go ahead|please do|correct|that's right""")
+        val YES = Regex("""(?:okay|ok),? (?:yes|do it|go ahead|please do)|(?:yes|yeah|yep|yup|sure)(?:,? (?:do it|do that|forget it|drop it|delete it|go ahead|go for it|please do|please|that's right|drop the old one))?|do it|go ahead|please do|correct|that's right""")
         val NO = Regex("""(?:no|nope)(?:,? (?:don't|keep it|keep both|thanks|leave it))?|don't|keep it|keep both|wait|not that(?: one)?|leave it""")
         val DATE = Regex("""\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}\b|\b\d{1,2}(?:st|nd|rd|th)?(?: of)? (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|^(?:next |this )?(?:mon|tues|wednes|thurs|fri|satur|sun)day\b""", RegexOption.IGNORE_CASE)
         val EVERYTHING = Regex("""(?:forget|delete|erase) (?:everything|all of it|it all|all (?:my |the |your )?memor(?:y|ies))(?: .*)?""")

@@ -60,7 +60,7 @@ data class OperatorUiState(
     val appVersion: String = "",
 ) {
     /** What Operator listens through, by name, when that is not the phone. Another headset being connected is not enough. */
-    val headset: String? get() = HeadsetChoice.resolve(loopback.selection, routes.inputs, routes.outputs).input?.takeIf { it.usesCommunicationLink && !(listen.listening && listen.throughHeadset == false) }?.name
+    val headset: String? get() = HeadsetChoice.resolve(loopback.selection, routes.inputs, routes.outputs).input?.takeIf { it.usesCommunicationLink && listen.throughHeadset != false }?.name
 
     fun now(microphoneBlocked: Boolean = false) = Now(
         inSession = inSession,

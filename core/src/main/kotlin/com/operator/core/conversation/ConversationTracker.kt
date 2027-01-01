@@ -69,6 +69,10 @@ class ConversationTracker(
     var tookBack = false
         private set
 
+    /** Whether the last [Turn.Dismissed] came from somebody who used the name. */
+    var byName = false
+        private set
+
     /** The same, from somebody who did not use the name. */
     @Volatile
     var wantedBack = false
@@ -211,6 +215,7 @@ class ConversationTracker(
         reset()
         val back = text.lowercase().trim { !it.isLetterOrDigit() } in TAKING_BACK
         // Anybody may end the conversation. Undoing what was set takes the one who set it.
+        byName = named
         tookBack = back && named
         wantedBack = back && !named
         return Turn.Dismissed

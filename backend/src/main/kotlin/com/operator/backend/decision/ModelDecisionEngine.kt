@@ -263,7 +263,8 @@ class ModelDecisionEngine(
                 // a moment nobody asked about looks at the conversation, and may not (ADR-026).
                 if (invited && !request.named) {
                     null
-                } else if (invited && asked != null) {
+                } else if (request.trigger == DecisionTrigger.DIRECT_ADDRESS && asked != null) {
+                    // Pressing for a remark is not asking about what the room said last, so that gets no private memories.
                     it.retrieve(asked, mode = request.mode, trigger = RetrievalTrigger.DIRECT_REQUEST)
                 } else {
                     it.retrieve(request.recentTranscript, mode = request.mode, trigger = RetrievalTrigger.AMBIENT)

@@ -65,7 +65,7 @@ class MemoryVoiceTest {
         say("forget the garage code")
         assertEquals("Okay, I'll keep it.", say("no"))
         assertEquals(2, kept().size)
-        listOf("Yes.", "yes please", "Yeah, do it.").forEach {
+        listOf("Yes.", "yes please", "Yeah, do it.", "yeah go ahead", "okay, go ahead", "yes please do").forEach {
             say("remember that the gate code is 9911")
             assertTrue("about the gate code, saved today?" in say("can you forget what I said about the gate code, okay?")!!)
             assertEquals("Forgotten.", say(it), it)

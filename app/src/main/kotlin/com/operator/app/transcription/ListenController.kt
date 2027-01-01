@@ -151,6 +151,9 @@ class ListenController(
     private class LearnedRoom(val selection: RouteSelection, val noiseFloor: Float, val atMillis: Long)
     private var room: LearnedRoom? = null
 
+    /** Operator closes the microphone to speak. What Android gave it last time still holds then, unless it is asked for another. */
+    private var lastSelection: RouteSelection? = null
+
     private class Utterance(val clip: PcmClip, val endedAtMillis: Long, val named: Boolean = false) {
         /** When the first word was spoken: the clip runs up to the moment the segment closed. */
         val startedAtMillis: Long get() = endedAtMillis - clip.samples.size * 1_000L / clip.sampleRateHz
@@ -173,7 +176,8 @@ class ListenController(
             if (!session.discarded) countDropped()
         }
         queue = channel
-        _state.update { it.copy(status = ListenStatus.CALIBRATING, listening = true, throughHeadset = null, error = null) }
+        _state.update { it.copy(status = ListenStatus.CALIBRATING, listening = true, throughHeadset = it.throughHeadset.takeIf { selection == lastSelection }, error = null) }
+        lastSelection = selection
 
         // What was heard before a pause is delivered before what comes after it.
         val earlier = uploadJobs.toList()
@@ -257,7 +261,7 @@ class ListenController(
                             discardedAsNoise = segmenter.discardedAsNoise,
                             error = if (it.status == ListenStatus.RECONNECTING || it.status == ListenStatus.TAKEN) null else it.error,
                             route = microphone.actualRoute?.summary ?: it.route,
-                            throughHeadset = microphone.actualRoute?.usesCommunicationLink,
+                            throughHeadset = microphone.actualRoute?.usesCommunicationLink ?: it.throughHeadset,
                             status = when {
                                 it.status == ListenStatus.TRANSCRIBING -> it.status
                                 detector.calibrating -> ListenStatus.CALIBRATING
@@ -386,6 +390,7 @@ class ListenController(
         uploadJobs.toList().forEach { it.cancel() }
         queue?.cancel()
         closeMicrophone()
+        _state.update { it.copy(throughHeadset = null) }
     }
 
     /**

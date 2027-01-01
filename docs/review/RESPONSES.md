@@ -13,6 +13,20 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## F-261, F-250, F-231: conversation, the microphone really in use, permission
+
+- **F-261, done:** "Start with my name" is said once a session, then only the question. An answer not understood is asked for again once, and the question stays open until it lapses, also when
+  something else is asked in between. "Tomorrow morning", "tonight", "this evening", "in the morning", "half past five", "quarter to six" are understood and read back. "What about?" no longer takes
+  a command, thanks, or a question. "No, make it six", "change that to", "I meant" within a minute changes the last one and reads it back. "Never mind" works for a minute and says what went.
+  "Operator, stop" stops a ringing alarm; "snooze" puts it off. "Yeah go ahead", "okay, go ahead", "yes please do" are a yes; a bare "okay" still is not, on purpose, because it deletes.
+  A remark in the room draws "Say my name with that" only if put like an answer ("to call Dave"). The button for a remark no longer brings private memories.
+- **F-261, left:** "forget it" right after a memory is stored; a notice lost when the next answer is the phone's; exchanges for these through both halves (with F-190).
+- **F-250:** (1) the recorder's device is looked at again every second, so a move under way is noticed; (2) what Android gave last time holds while Operator speaks, until asked for another
+  microphone or stopped; (3) reminders use the sure test; (4) a kept reminder waits for the link as the call path does, and one more than a minute late says how long ago.
+  Left: (3) an unconfirmed link is not treated as away, (5) a blip during a question, (6) the words on Android 12 and for wired headsets, (7).
+- **F-231:** the microphone is asked for alone, and the rest after it is given. The second refusal is known at once from the rationale flag; the clock is the second way; a third unanswered
+  try counts as refused, so that a slow phone has no dead button. The rule is tested, the wiring in `MainActivity` only by the emulator test's granted path.
+
 ## Round 15, parts 2 and 3
 
 - **F-290:** the recording callback now also says whether Android is giving Operator's own recording silence (`CallMonitor.micTaken`). Then the face, the words and the notification say that

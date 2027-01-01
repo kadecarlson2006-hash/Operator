@@ -46,6 +46,16 @@ class LocalTools(
     private var latest: Reminder? = null
     private var latestAt = 0L
 
+    /** Whether it has been explained that an answer needs the name too. Once is enough; after that it only sounds like a scolding. */
+    private var toldToStartWithName = false
+
+    /** A new session, perhaps hours later. */
+    fun reset() {
+        open = null
+        latest = null
+        toldToStartWithName = false
+    }
+
     private fun now(): ZonedDateTime = Instant.ofEpochMilli(clock()).atZone(zone())
 
     /** Whether to let the speaker finish before doing this. */
@@ -84,24 +94,41 @@ class LocalTools(
             latest = null
             return if (last != null && reminders.remove(last)) "Cancelled: ${describe(last)}." else null
         }
+        CORRECTION.matchEntire(question.lowercase().replace('’', '\'').trim { !it.isLetterOrDigit() })?.let { m ->
+            val last = latest?.takeIf { clock() - latestAt <= FORGET_MILLIS && it in reminders.all() } ?: return@let
+            return if (named) correct(last, m.groupValues[1]) else WITH_NAME
+        }
+        SNOOZE.matchEntire(question.lowercase().trim { !it.isLetterOrDigit() })?.let { m ->
+            if (!named) return NAME_FIRST
+            val length = m.groupValues[1].let { if (it.isEmpty()) SNOOZE_MILLIS else LocalRequests.length(it, now()) ?: SNOOZE_MILLIS }
+            if (!stopRinging()) return "Nothing is ringing."
+            set(clock() + length, null, null, alarm = true)
+            return "Okay. Again in ${LocalRequests.sayLength(length)}."
+        }
         val request = LocalRequests.parse(question, now())
         if (!named && request != null && !request.harmless) return NAME_FIRST
         val before = latest?.takeIf { continues && named && clock() - latestAt <= UNDO_MILLIS }
         if (named) latest = null
         if (before != null) {
             // What was added could not be understood. It was confirmed a moment ago, so it stands.
-            if (request == null && before in reminders.all()) return "I've left that set as it was."
+            if (request == null && before in reminders.all()) return LEFT_AS_IT_WAS
             reminders.remove(before)
         }
         return when (request) {
-            null -> { val was = open; open = null; reply(question, asked, named).also { if (!named) open = was } }
+            null -> {
+                val was = open
+                val until = openUntil
+                open = null
+                // What was not an answer does not end the wait for one.
+                reply(question, asked, named).also { if (!named) open = was else if (it == null && asked != null) { open = asked; openUntil = until } }
+            }
             LocalRequest.TellTime -> "It's ${LocalRequests.sayTime(now())}."
             LocalRequest.TellDate -> "It's ${LocalRequests.sayDate(now())}."
             LocalRequest.TellYear -> "It's ${now().year}."
             LocalRequest.CanYouHear -> "Yes, I can hear you."
-            LocalRequest.NeedsLength -> ask(Open.Length, "Start with my name: for how long?")
-            is LocalRequest.NeedsTime -> ask(Open.Time(request), if (request.alarm) "Start with my name: for what time?" else WHEN)
-            is LocalRequest.Passed -> ask(Open.Time(LocalRequest.NeedsTime(request.text)), "That time has already gone by. $WHEN")
+            LocalRequest.NeedsLength -> ask(Open.Length, "For how long?")
+            is LocalRequest.NeedsTime -> ask(Open.Time(request), if (request.alarm) "For what time?" else WHEN)
+            is LocalRequest.Passed -> ask(Open.Time(LocalRequest.NeedsTime(request.text)), WHEN, "That time has already gone by. ")
             LocalRequest.TooFar -> "I can only set reminders for today and tomorrow."
             LocalRequest.Repeats -> "I can't repeat a reminder yet. I can set one for today or tomorrow."
             LocalRequest.TwoTimes -> "One at a time, please. Tell me the first one."
@@ -175,27 +202,27 @@ class LocalTools(
 
     /** "Never mind" from nobody in particular. Said once, so the user does not think it is gone. */
     fun stillSet(): Boolean {
-        val last = latest?.takeIf { clock() - latestAt <= UNDO_MILLIS && it != saidStillSet && it in reminders.all() } ?: return false
+        val last = latest?.takeIf { clock() - latestAt <= FORGET_MILLIS && it != saidStillSet && it in reminders.all() } ?: return false
         saidStillSet = last
         return true
     }
 
-    /** "Never mind", straight after. True when something was taken back. */
-    fun undo(): Boolean {
+    /** "Never mind", soon after. What to say was taken back, or null when nothing was. */
+    fun undo(): String? {
         open = null
-        val last = latest?.takeIf { clock() - latestAt <= UNDO_MILLIS }
+        val last = latest?.takeIf { clock() - latestAt <= FORGET_MILLIS }
         latest = null
-        return last != null && reminders.remove(last)
+        return if (last != null && reminders.remove(last)) "Cancelled: ${describe(last)}." else null
     }
 
     private fun reply(said: String, asked: Open?, named: Boolean): String? = if (!named) asked?.let { withName(said, it) } else when (asked) {
         null -> null
-        Open.Length -> LocalRequests.length(said, now())?.let { set(clock() + it, null, it, alarm = false) }
+        Open.Length -> LocalRequests.length(said, now())?.let { set(clock() + it, null, it, alarm = false) } ?: again(asked, said, "For how long?")
         is Open.Time -> LocalRequests.time(said, now(), asked.request.day, wake = asked.request.text == LocalRequests.WAKE_UP, alarm = asked.request.alarm)
-            ?.let { set(it, asked.request.text, null, asked.request.alarm) }
+            ?.let { set(it, asked.request.text, null, asked.request.alarm) } ?: again(asked, said, if (asked.request.alarm) "For what time?" else WHEN)
         // "Call my mom" sounds like a request, and here it is what the reminder is about.
         is Open.Words -> when {
-            isQuestion(said) -> null
+            isQuestion(said) || NOT_A_SUBJECT.containsMatchIn(said.lowercase().replace('’', '\'')) -> null
             NO.matches(said.lowercase().trim { !it.isLetterOrDigit() }) -> "Okay. I'll just tell you it's time."
             else -> reword(asked.reminder, LocalRequests.subject(said))
         }
@@ -206,12 +233,32 @@ class LocalTools(
         val answers = when (asked) {
             Open.Length -> LocalRequests.length(said, now()) != null
             is Open.Time -> LocalRequests.time(said, now(), asked.request.day, wake = asked.request.text == LocalRequests.WAKE_UP, alarm = asked.request.alarm) != null
-            is Open.Words -> !isQuestion(said) && !said.trim().trimEnd('.', '!').endsWith("please", ignoreCase = true) && ',' !in said && LocalRequests.subject(said) != null
+            // Almost anything could be what it is about, so only what is put like an answer.
+            is Open.Words -> ABOUT.containsMatchIn(said) && LocalRequests.subject(said) != null
         }
         if (!answers || toldToName) return null
         toldToName = true
         openUntil = clock() + OPEN_MILLIS
         return WITH_NAME
+    }
+
+    /** Not understood. Said the first time, and the question stays open; after that it goes to the model. */
+    private fun again(asked: Open, said: String, question: String): String? {
+        if (isQuestion(said) || asked === misheard || said.trim().count { it == ' ' } >= MOST_WORDS || NOT_A_SUBJECT.containsMatchIn(said.lowercase().replace('’', '\''))) return null
+        misheard = asked
+        return ask(asked, question, "I didn't get that. ")
+    }
+    private var misheard: Open? = null
+
+    /** "No, make it six." */
+    private fun correct(last: Reminder, said: String): String {
+        latest = last
+        if (last.kind == Kind.TIMER) return LocalRequests.length(said, now())?.let { reminders.remove(last); set(clock() + it, null, it, alarm = false) } ?: LEFT_AS_IT_WAS
+        val day = Instant.ofEpochMilli(last.atMillis).atZone(zone()).toLocalDate()
+        val at = LocalRequests.time(said, now(), "tomorrow".takeIf { day == now().toLocalDate().plusDays(1) }, alarm = last.kind == Kind.ALARM) ?: return LEFT_AS_IT_WAS
+        reminders.remove(last)
+        val text = if (last.kind == Kind.ALARM) LocalRequests.WAKE_UP.takeIf { it in last.line } else last.line.takeIf { it.startsWith(PREFIX) }?.removePrefix(PREFIX)?.removeSuffix(".")
+        return set(at, text, null, last.kind == Kind.ALARM)
     }
 
     private fun reword(reminder: Reminder, text: String?): String {
@@ -238,7 +285,7 @@ class LocalTools(
         // The time is always said back, because it may have been misheard.
         if (alarm) return "Alarm set for ${clockTime(atMillis)}."
         val on = "I'll remind you ${whenIs(atMillis)}"
-        return if (text != null) "$on: $text." else ask(Open.Words(reminder), "$on. Start with my name: what about?")
+        return if (text != null) "$on: $text." else ask(Open.Words(reminder), "What about?", "$on. ")
     }
 
     private fun List<Reminder>.of(kind: Kind?) = filter { kind == null || it.kind == kind }
@@ -290,11 +337,13 @@ class LocalTools(
         return "${LocalRequests.sayLength((next.atMillis - clock()).coerceAtLeast(0))} left."
     }
 
-    private fun ask(what: Open, question: String): String {
+    private fun ask(what: Open, question: String, first: String = ""): String {
         open = what
         openUntil = clock() + OPEN_MILLIS
         toldToName = false
-        return question
+        if (toldToStartWithName) return first + question
+        toldToStartWithName = true
+        return first + "Start with my name: " + question.replaceFirstChar(Char::lowercase)
     }
 
     companion object {
@@ -311,7 +360,15 @@ class LocalTools(
         private val FORGET_THAT = Regex("""(?:please )?(?:forget|delete|erase) (?:that|this|(?:the|that) last one)(?: please)?""")
         private val NO = Regex("""(?:no|nope|wrong|that's wrong)""")
         private const val FORGET_MILLIS = 60_000L
-        private const val WHEN = "Start with my name: when should I remind you?"
+        private const val WHEN = "When should I remind you?"
+        private const val LEFT_AS_IT_WAS = "I've left that set as it was."
+        private val CORRECTION = Regex("""(?:(?:no|actually|wait|sorry|oops),? )*(?:make (?:it|that)|change (?:it|that) to|i (?:meant|said)) (.+)""")
+        private val SNOOZE = Regex("""(?:please )?(?:snooze(?: it| that| the alarm)?)(?: for)?(?: (.+))?""")
+        private const val SNOOZE_MILLIS = 10 * 60_000L
+        private val ABOUT = Regex("""^\W*(?:to|about|that|for)\b""", RegexOption.IGNORE_CASE)
+        /** Asked of Operator or said to it, and not what a reminder is about. */
+        private val NOT_A_SUBJECT = Regex("""^\W*(?:tell me|show me|give me|play|set an?|cancel|stop|remind me|remember that|thanks|thank you|you're|you are|i'm|never ?mind)\b""")
+        private const val MOST_WORDS = 5
         private const val PREFIX = "Reminder: "
         private const val OPEN_MILLIS = 30_000L
         private const val UNDO_MILLIS = 15_000L

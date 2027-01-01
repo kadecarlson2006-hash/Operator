@@ -187,7 +187,7 @@ class OperatorContainer(app: Application) {
     private fun worn(): Boolean = audioSelection().output?.usesCommunicationLink == true
 
     /** [worn], and the microphone in use does not say otherwise. Android may give the phone's when the glasses' link fails. */
-    private fun surelyWorn(): Boolean = worn() && !listen.state.value.let { it.listening && it.throughHeadset == false }
+    private fun surelyWorn(): Boolean = worn() && listen.state.value.throughHeadset != false
 
     /** Milestone 6: the phone's only route to the models; credentials stay on the backend. */
     val backendClient: OperatorBackendClient =
@@ -396,6 +396,7 @@ class OperatorContainer(app: Application) {
             cues.stop()
             droppedByCall = false
             abandonConversation()
+            localTools.reset()
         },
     )
 
@@ -423,14 +424,16 @@ class OperatorContainer(app: Application) {
 
     /** Shown always and said where only the wearer hears it. True when it reached them in either way. */
     private suspend fun tell(reminder: Reminder): Boolean {
-        val line = reminder.line
+        val late = System.currentTimeMillis() - reminder.atMillis
+        // One that had to wait is not news from now.
+        val line = if (late < LATE_MILLIS) reminder.line else "${reminder.line} That was ${LocalRequests.sayLength(late)} ago.".also { phoneVoice.prepare(listOf(it)) }
         // One kept to be said later does not sound, or ring, a second time.
         val before = reminder in alreadyShown
         val shown = before || reminderNotifier.show(reminder)
         if (shown) alreadyShown += reminder
         val rang = shown && reminder.kind == LocalRequest.Kind.ALARM
         if (rang && !before) appScope.launch { delay(ReminderNotifier.RING_MILLIS); reminderNotifier.settle(reminder) }
-        when (Telling.of(calls.active.value, stateManager.current.muted, glassesAway.value, worn())) {
+        when (Telling.of(calls.active.value, stateManager.current.muted, glassesAway.value, surelyWorn())) {
             // Said when that is over. An alarm that rang has done what it is for.
             Telling.LATER -> return rang
             // Not a word while muted, but a timer that says nothing at all is a broken one. It is said at unmute.
@@ -442,7 +445,7 @@ class OperatorContainer(app: Application) {
         if (shown && !before) delay(NOTIFICATION_SOUND_MILLIS)
         // The app may have been started for this, and the words are then still being recorded.
         withTimeoutOrNull(RECORDING_WAIT_MILLIS) { while (phoneVoice.line(line) == null) delay(100) }
-        return cues.announce(line) || shown
+        return (cues.announce(line) || shown).also { if (line != reminder.line) phoneVoice.drop(line) }
     }
 
     /** What the phone did by itself is confirmed by itself. */
@@ -528,7 +531,10 @@ class OperatorContainer(app: Application) {
                     cues.stop()
                     val done = decision.cancelQuestion()
                     responseTimes.dropped()
-                    if (done && conversation.tookBack && localTools.undo()) cues.undone()
+                    val undone = if (done && conversation.tookBack) localTools.undo() else null
+                    // "Operator, stop", while an alarm rings, means the alarm.
+                    if (conversation.byName && stopRinging()) cues.dismissed()
+                    else if (undone != null) appScope.launch { if (!sayOnPhone(undone)) cues.undone() }
                     else if (conversation.wantedBack && localTools.stillSet()) appScope.launch { sayOnPhone(LocalTools.STILL_SET) }
                     else cues.dismissed()
                 }
@@ -547,9 +553,14 @@ class OperatorContainer(app: Application) {
 
     private fun hearAgain() {
         glassesAudio.unmute()
-        reminders.check()
-        if (droppedByCall) appScope.launch { delay(ROUTE_SETTLE_MILLIS); sayOnPhone(DROPPED_BY_CALL) }
+        val dropped = droppedByCall
         droppedByCall = false
+        // Not before the glasses' link is up, or it is lost, or comes out of the phone.
+        appScope.launch {
+            delay(ROUTE_SETTLE_MILLIS)
+            reminders.check()?.join()
+            if (dropped && glassesAudio.session.value) sayOnPhone(DROPPED_BY_CALL)
+        }
         if (volunteeringBeforeMute) ambient.setEnabled(true)
         volunteeringBeforeMute = false
     }
@@ -746,5 +757,6 @@ class OperatorContainer(app: Application) {
         /** About how long the phone's own notification sound lasts. */
         const val NOTIFICATION_SOUND_MILLIS = 1_500L
         const val ROUTE_SETTLE_MILLIS = 700L
+        const val LATE_MILLIS = 60_000L
     }
 }

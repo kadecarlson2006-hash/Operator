@@ -100,9 +100,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Asked for together, in this order. Only the microphone is essential. */
-private val NEEDED = listOfNotNull(
-    MicrophonePermission.PERMISSION,
+/** Asked for once the microphone is allowed, which is the only essential one. */
+private val WELCOME = listOfNotNull(
     BluetoothPermission.PERMISSION,
     Manifest.permission.POST_NOTIFICATIONS.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU },
 ).toTypedArray()
@@ -140,25 +139,37 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
     var blocked by rememberSaveable { mutableStateOf(false) }
     var askedAt by remember { mutableStateOf(0L) }
 
-    fun answered(given: Map<String, Boolean>) {
-        blocked = MicrophonePermission.refusedForGood(
-            given[MicrophonePermission.PERMISSION] != false, activity.shouldShowRequestPermissionRationale(MicrophonePermission.PERMISSION), SystemClock.elapsedRealtime() - askedAt,
-        )
-    }
+    var couldExplain by remember { mutableStateOf(false) }
+    var unanswered by rememberSaveable { mutableStateOf(0) }
+    var thenStart by rememberSaveable { mutableStateOf(false) }
 
-    // START asks for everything it needs at once. Only the microphone is essential.
+    fun mayExplain() = activity.shouldShowRequestPermissionRationale(MicrophonePermission.PERMISSION)
+
+    // The rest, at once. Operator works without any of them.
     val startLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        answered(it)
         viewModel.refreshPermissions()
+        if (!thenStart) return@rememberLauncherForActivityResult
+        thenStart = false
         if (ContextCompat.checkSelfPermission(activity, MicrophonePermission.PERMISSION) == PackageManager.PERMISSION_GRANTED) {
             viewModel.start(activity)
         }
     }
 
-    // The first-run step asks without starting.
-    val allowLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { given ->
-        answered(given)
+    // The microphone by itself first: asked together, one of the others being open hid what had become of this one.
+    val allowLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { given ->
+        blocked = MicrophonePermission.refusedForGood(given, mayExplain(), SystemClock.elapsedRealtime() - askedAt, couldExplain, unanswered)
+        unanswered = if (given || mayExplain()) 0 else unanswered + 1
         viewModel.refreshPermissions()
+        if (given) startLauncher.launch(WELCOME) else thenStart = false
+    }
+
+    /** The first-run step asks without starting. */
+    fun allow(start: Boolean) {
+        thenStart = start
+        if (ContextCompat.checkSelfPermission(activity, MicrophonePermission.PERMISSION) == PackageManager.PERMISSION_GRANTED) return startLauncher.launch(WELCOME)
+        askedAt = SystemClock.elapsedRealtime()
+        couldExplain = mayExplain()
+        allowLauncher.launch(MicrophonePermission.PERMISSION)
     }
 
     // Re-check permissions and routes whenever the screen comes back (e.g. from system settings).
@@ -197,11 +208,8 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
             onAskClear = viewModel::clearAsk,
             onSpeakAnswer = viewModel::speakAnswer,
             onStopSpeaking = viewModel::stopSpeaking,
-            onStart = {
-                // Those already granted are not asked for again, and the answer comes straight back.
-                askedAt = SystemClock.elapsedRealtime()
-                startLauncher.launch(NEEDED)
-            },
+            // Those already granted are not asked for again, and the answer comes straight back.
+            onStart = { allow(start = true) },
             onSetAddress = viewModel::setAddress,
             onStartListening = {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -224,7 +232,7 @@ private fun OperatorRoot(viewModel: OperatorViewModel, activity: Activity) {
 
     Front(
         viewModel, state, actions, microphoneBlocked = blocked,
-        onAllow = { askedAt = SystemClock.elapsedRealtime(); allowLauncher.launch(NEEDED) },
+        onAllow = { allow(start = false) },
         onPhoneSettings = { activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null))) },
         onBluetoothSettings = { activity.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
     )

@@ -79,13 +79,19 @@ class ContinuousMicrophone(
         val fullNote = note + record.preferDevice(preferredInfo)
 
         actualRoute = null
+        var frames = 0
         try {
             record.startCaptureOrThrow()
             monitor.log("Listening [$fullNote]")
             readFrames(AudioFormatSpec.CHUNK_FRAMES, { into, at, count -> record.read(into, at, count, AudioRecord.READ_NON_BLOCKING) }, SystemClock::elapsedRealtime) { frame ->
-                if (actualRoute == null) {
-                    actualRoute = record.routedDevice?.let(AudioRouteMapper::toRoute)
-                    actualRoute?.let { monitor.log("Listening routed to ${it.summary} [$fullNote]") }
+                // Looked at again now and then: when another app takes the glasses' link, Android can move a recording that is
+                // under way to the phone's microphone without a word.
+                if (actualRoute == null || ++frames % ROUTE_CHECK_FRAMES == 0) {
+                    val now = record.routedDevice?.let(AudioRouteMapper::toRoute)
+                    if (now != null && now != actualRoute) {
+                        actualRoute = now
+                        monitor.log("Listening routed to ${now.summary} [$fullNote]")
+                    }
                 }
                 emit(frame)
             }
@@ -98,5 +104,7 @@ class ContinuousMicrophone(
 
     private companion object {
         const val TAG = "ContinuousMicrophone"
+        /** About a second. */
+        const val ROUTE_CHECK_FRAMES = 50
     }
 }

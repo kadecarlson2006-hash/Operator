@@ -29,9 +29,11 @@ class MicrophonePermission(private val context: Context) {
         private const val NOT_SHOWN_MILLIS = 400L
 
         /**
-         * Whether Android will not ask again, so that only its settings can help. Closing the question
-         * without answering looks the same but for the time it took: nobody reads and closes it that fast.
+         * Whether Android will not ask again, so that only its settings can help. It offers to let the app explain after the first refusal
+         * ([couldExplain]), and no longer after the second. Closing the question without answering looks like one never shown but for the
+         * time it took, and [unanswered] times in a row is as good as never: a slow phone would otherwise leave a button that does nothing.
          */
-        fun refusedForGood(given: Boolean, mayExplain: Boolean, tookMillis: Long): Boolean = !given && !mayExplain && tookMillis < NOT_SHOWN_MILLIS
+        fun refusedForGood(given: Boolean, mayExplain: Boolean, tookMillis: Long, couldExplain: Boolean = false, unanswered: Int = 0): Boolean =
+            !given && !mayExplain && (couldExplain || tookMillis < NOT_SHOWN_MILLIS || unanswered >= 2)
     }
 }
