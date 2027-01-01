@@ -1,6 +1,6 @@
 # Review findings
 
-Reviewed up to: 42ef48b (code f31aebf; nothing is waiting to be reviewed)
+Reviewed up to: a93c9ea (the head of main; nothing is waiting to be reviewed)
 Verdict: CHANGES NEEDED
 Round: 27
 
@@ -4181,6 +4181,7 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-410 [MAJOR] The spending limit will stop Operator inside an hour of ordinary use
 - Status: OPEN
+- Round 27 (a93c9ea, pushed before this finding was read): the guess is now $0.0001 a character, "about double the prices seen for the Flash model (third-party pages, not ElevenLabs' own)", and the owner's OpenRouter balance fell by about eight cents, which matches everything but speech. That removes the hour-long cliff: twenty minutes like the first session now count about $0.28. It is still one constant for every voice model, taken from pages that are not the provider's, changed without the owner. Left: items (1) to (4) above; and ask the owner to read the real figure off their ElevenLabs usage page after the next session (characters used against what the plan costs) and put it in `.env`. The change to `ExchangesTest` (CRLF against LF on Windows) is right.
 - Commit: 42ef48b (code f31aebf)   File: backend/.../usage/SpendMeter.kt:203; backend/.../tts/ElevenLabsTTSProvider.kt:82
 - What the phone showed: twenty minutes, 28 spoken answers, 1,976 characters of speech, and
   the meter stood at **$0.67 of the $2.00 daily limit, $0.59 of it speech**. 1,976 x 0.0003 is
@@ -4544,3 +4545,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 27 part 1, f31aebf: F-053 narrowed to two ways and a missing Diagnostics line; F-062 verified; F-060 28 of 76; F-231 half met; F-400 rows.
 - Round 27 part 2, 42ef48b: first phone session read: the chain runs on the real hardware; F-410 (major, spend estimate) and F-411 opened.
 - Round 27 part 3, f31aebf: F-330 lowered to major (no blocker open); F-261 verified; F-370 regression fixed.
+- Round 27, a93c9ea: speech guess lowered to $0.0001; F-410 stays open on its four items.
