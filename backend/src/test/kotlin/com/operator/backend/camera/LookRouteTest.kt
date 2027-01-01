@@ -76,6 +76,7 @@ class LookRouteTest {
         }
         assertEquals(HttpStatusCode.OK, status(eyes))
         assertEquals(HttpStatusCode.NotFound, status(NoVisionProvider))
+        assertEquals(HttpStatusCode.TooManyRequests, status(eyes, SpendMeter(1.0).apply { add(Paid.VISION, 0.9, 0.0) }), "questions are still answered")
         assertEquals(HttpStatusCode.PaymentRequired, status(eyes, SpendMeter(1.0).apply { add(Paid.VISION, 1.0, 0.0) }))
     }
 

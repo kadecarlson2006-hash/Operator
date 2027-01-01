@@ -687,8 +687,6 @@ class ModelDecisionEngine(
         /** What the first model leaves for the fallback to join it with. */
         private const val FALLBACK_RESERVE_MILLIS = 5_000L
         const val SPEND_LIMIT = "SPEND_LIMIT"
-        private const val NO_SEARCH_LEFT = "Searching the web is off for the rest of today, to stay inside the user's spending limit. " +
-            "If the answer depends on current information, say that you can't look it up until tomorrow. Do not answer it from memory."
         private val WHICH_TOWN = Regex("""\b(which|what) (town|city|place)\b""", RegexOption.IGNORE_CASE)
         private val WARNINGS = Regex("""\b(warnings?|watch|watches|alerts?|advisor(y|ies)|tornado(es)?|hurricane|severe)\b""", RegexOption.IGNORE_CASE)
         /** A search asked for late has no time to have its words improved first. */
@@ -751,3 +749,7 @@ data class DecisionOutcome(
     /** Turning what was said into a search query; zero when it was not needed. */
     val rewriteMillis: Long = 0,
 )
+
+/** Told to a model that would otherwise have searched. */
+internal const val NO_SEARCH_LEFT = "Searching the web is off for the rest of today, to stay inside the user's spending limit. " +
+    "If the answer depends on current information, say that you can't look it up until tomorrow. Do not answer it from memory."

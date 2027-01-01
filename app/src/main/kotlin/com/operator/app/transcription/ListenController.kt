@@ -378,11 +378,13 @@ class ListenController(
             // Deliberately no transcript text in the log: transcript logging is off by default.
             Log.w(TAG, "Transcription failed")
             onFailed(e, admission)
+            // Keeping what is left of the money for questions is not a fault to show all day.
+            val saving = e.spent && (admission == Admission.OVERHEARD || admission == Admission.NAME_CHECK)
             _state.update {
                 it.copy(
-                    failed = it.failed + 1,
+                    failed = it.failed + if (saving) 0 else 1,
                     status = if (it.listening) ListenStatus.LISTENING else ListenStatus.IDLE,
-                    error = e.message,
+                    error = if (saving) it.error else e.message,
                 )
             }
         }

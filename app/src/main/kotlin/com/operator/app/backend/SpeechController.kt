@@ -9,6 +9,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -25,6 +26,8 @@ data class SpeechState(
     val route: String? = null,
     val cancelled: Boolean = false,
     val error: String? = null,
+    /** What went wrong, for choosing what to say about it. */
+    val failure: Exception? = null,
 ) {
     val busy: Boolean get() = phase == SpeechPhase.CONNECTING || phase == SpeechPhase.PLAYING
 }
@@ -73,7 +76,7 @@ class SpeechController(
                 throw e
             } catch (e: Exception) {
                 updateIfCurrent(requestId) {
-                    it.copy(phase = SpeechPhase.ERROR, totalMillis = clock() - startedAt, error = e.message ?: "Speech failed")
+                    it.copy(phase = SpeechPhase.ERROR, totalMillis = clock() - startedAt, error = e.message ?: "Speech failed", failure = e)
                 }
             }
         }
@@ -101,6 +104,9 @@ class SpeechController(
     fun clear() {
         if (!_state.value.busy) _state.value = SpeechState()
     }
+
+    /** Whether what was just given to [speak] is really being heard. Waits until that is known. */
+    suspend fun audible(): Boolean = state.first { it.phase != SpeechPhase.CONNECTING }.let { !it.cancelled && it.phase != SpeechPhase.ERROR }
 
     private fun complete(requestId: Long, startedAt: Long, result: SpeechPlaybackResult) {
         updateIfCurrent(requestId) {

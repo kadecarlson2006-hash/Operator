@@ -38,6 +38,7 @@ import com.operator.app.tools.ReminderAlarm
 import com.operator.app.tools.Reminders
 import com.operator.app.transcription.ListenController
 import com.operator.app.wake.OnDeviceNameSpotter
+import com.operator.core.wake.Admission
 import com.operator.core.wake.NameGate
 import com.operator.core.wake.NameSpotter
 import com.operator.core.audio.AudioLoopbackController
@@ -202,7 +203,10 @@ class OperatorContainer(app: Application) {
 
     /** Milestone 8: open microphone, gated by voice-activity detection before anything is sent. */
     private val continuousMicrophone = ContinuousMicrophone(app, audioRouteMonitor, communicationLink)
-    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, ignoring = { cues.sounding }, admits = nameGate::admit, admitOn = Dispatchers.Default, onFailed = unheard::report, spares = nameGate::spares, reselect = { audioSelection() })
+    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, ignoring = { cues.sounding }, admits = nameGate::admit, admitOn = Dispatchers.Default, onFailed = { failure, admission ->
+        if (failure.spent && admission == Admission.OVERHEARD) nameGate.roomRefused(System.currentTimeMillis())
+        unheard.report(failure, admission)
+    }, spares = nameGate::spares, reselect = { audioSelection() })
 
     /**
      * Milestone 10 decides *who holds the microphone*; Milestone 11's TranscriptionService keeps
@@ -261,6 +265,7 @@ class OperatorContainer(app: Application) {
         speak = { text -> glassesAudio.speak(text).also { if (it) conversation.onAnswering() } },
         stateSupplier = { stateManager.current.let { Triple(it.mode, it.wit, it.muted) } },
         awaitSpeechFree = ::speechFree,
+        audible = speech::audible,
         cues = cues,
         onPhone = localTools::answer,
         look = looker::answer,
@@ -405,7 +410,7 @@ class OperatorContainer(app: Application) {
             speech.state.collect { now ->
                 if (wasBusy && !now.busy) {
                     conversation.onOperatorFinished(System.currentTimeMillis())
-                    if (now.phase == SpeechPhase.ERROR) cues.failed()
+                    if (now.phase == SpeechPhase.ERROR) now.failure?.let(cues::failed) ?: cues.failed()
                 }
                 wasBusy = now.busy
             }

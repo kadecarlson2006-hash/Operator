@@ -43,6 +43,19 @@ class NameGateTest {
     }
 
     @Test
+    fun `with no money for the room it stays on the phone, but a missed name still has a chance`() {
+        val gate = NameGate(spotter, { true }, { false })
+        val long = PcmClip(ShortArray(16_000 * 5), 16_000, 1)
+        gate.roomRefused(1_000)
+        assertEquals(Admission.KEEP, gate.admit(long, 1_000, 6_000))
+        assertEquals(10, (1..30).count { gate.admit(other, 2_000, 3_000) == Admission.NAME_CHECK })
+        gate.roomRefused(3_000)
+        assertEquals(Admission.KEEP, gate.admit(other, 3_000, 4_000), "one refused late does not hand out more")
+        assertEquals(Admission.SEND_NAMED, gate.admit(named, 4_000, 5_000))
+        assertEquals(Admission.OVERHEARD, gate.admit(long, 3_601_000, 3_606_000), "and it is tried again")
+    }
+
+    @Test
     fun `a sound is spared the noise filter when it has the name in it or is expected`() {
         val gate = NameGate(spotter, { false }, { it < 5_000 })
         assertTrue(gate.spares(other, 4_000))

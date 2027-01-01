@@ -470,4 +470,21 @@ class DecisionControllerTest {
         transcript.clear()
         assertEquals(emptyList<String>(), transcript.conversation())
     }
+
+    @Test
+    fun `an answer nobody heard is not remembered as said, nor its notice acknowledged`() = runTest {
+        listOf(true, false).forEach { heard ->
+            var acknowledged = 0
+            val backend = object : OperatorBackend by SlowBackend(reply = { speaks.copy(response = "Yes.", notice = "Nearly used.") }) {
+                override suspend fun noticeHeard() { acknowledged++ }
+            }
+            val transcript = RollingTranscript()
+            val c = DecisionController(backend, transcript, this, speak = { true }, audible = { heard }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) })
+            c.ask("is it on"); advanceUntilIdle()
+            assertEquals(if (heard) 1 else 0, acknowledged)
+            assertEquals(heard, transcript.entries().any { it.text == "Yes." })
+            assertEquals(heard, transcript.conversation().isNotEmpty())
+            assertEquals(if (heard) "Yes." else null, c.state.value.spoken)
+        }
+    }
 }

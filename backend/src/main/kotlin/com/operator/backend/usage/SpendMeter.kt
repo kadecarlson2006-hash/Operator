@@ -111,13 +111,14 @@ class SpendMeter(
         return current().todayUsd + reservedUsd + expectedUsd <= limit * share
     }
 
+    /** Sets money aside. Whoever does so gives it back with [release], after counting what it really cost. */
     @Synchronized
-    private fun reserve(kind: Paid, usd: Double, spender: Spender): Boolean = affords(kind, usd, spender).also { if (it) reservedUsd += usd }
+    fun reserve(kind: Paid, usd: Double, spender: Spender): Boolean = affords(kind, usd, spender).also { if (it) reservedUsd += usd }
 
     @Synchronized
-    private fun release(usd: Double) { reservedUsd = (reservedUsd - usd).coerceAtLeast(0.0) }
+    fun release(usd: Double) { reservedUsd = (reservedUsd - usd).coerceAtLeast(0.0) }
 
-    /** Runs [send], which makes one paid request, unless the day is spent. The caller then [add]s what it cost. */
+    /** Runs [send], which makes one paid request, unless the day is spent. [send] itself [add]s what it cost, before the money set aside is free again. */
     suspend fun <T> sending(kind: Paid, expectedUsd: Double, send: suspend () -> T): T {
         if (!reserve(kind, expectedUsd, coroutineContext[Spender] ?: Spender.ASKED)) throw SpendLimitException()
         return try {
@@ -157,6 +158,8 @@ class SpendMeter(
 
     @Synchronized
     fun heard() {
+        // One that comes too early, or late from yesterday, must not use up a notice not yet given.
+        if (warning() == null) return
         ledger = current().copy(warned = true)
         write()
     }

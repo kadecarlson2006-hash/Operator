@@ -1,6 +1,8 @@
 package com.operator.backend.ai
 
 import com.operator.backend.usage.SpendMeter
+import com.operator.backend.decision.NO_SEARCH_LEFT
+import com.operator.backend.usage.Paid
 import com.operator.backend.usage.SpendLimitException
 import com.operator.backend.memory.MemoryRetrievalEngine
 import com.operator.backend.memory.MemoryWriteEngine
@@ -191,9 +193,11 @@ fun Route.aiRoutes(
         // lull - searching there would multiply both the latency and the bill.
         // Only when the question plausibly needs current information. Searching the web to say
         // hello cost four times the price and twenty seconds, for a greeting (ADR-052).
+        val wanted = webSearch?.takeIf { NeedsCurrentInformation.judge(request.prompt) }
+        val affordable = spend?.affords(Paid.SEARCH, SpendMeter.searchUsd(wanted?.maxResults ?: DEFAULT_SEARCH_RESULTS)) ?: true
         val options = OpenRouterCall(
             fallbacks = decision.fallbacks,
-            webSearch = webSearch?.takeIf { NeedsCurrentInformation.judge(request.prompt) },
+            webSearch = wanted?.takeIf { affordable },
         )
 
         val startedAt = System.nanoTime()
@@ -208,10 +212,11 @@ fun Route.aiRoutes(
                             mode, wit, retrieved, RetrievalTrigger.DIRECT_REQUEST,
                             rollingTranscript = rollingTranscript,
                         ),
+                        NO_SEARCH_LEFT.takeIf { wanted != null && !affordable },
                         "It is ${LocalClock.now(request.timeZone)} where the user is.",
                     ).joinToString("\n\n"),
                     userContent = request.prompt,
-                    maxOutputTokens = request.maxOutputTokens?.coerceIn(1, MAX_REPLY_TOKENS),
+                    maxOutputTokens = (request.maxOutputTokens ?: MAX_REPLY_TOKENS).coerceIn(1, MAX_REPLY_TOKENS),
                 ),
             )
         } catch (e: AIProviderException) {
@@ -268,6 +273,8 @@ fun Route.aiRoutes(
     }
     get("/usage") { call.respond(usage.report().copy(spend = spend?.report())) }
 }
+
+private const val DEFAULT_SEARCH_RESULTS = 5
 
 /** Uses [options] when the provider understands them; a test fake simply ignores them. */
 internal suspend fun AIProvider.generateWith(options: OpenRouterCall, request: AIRequest) =

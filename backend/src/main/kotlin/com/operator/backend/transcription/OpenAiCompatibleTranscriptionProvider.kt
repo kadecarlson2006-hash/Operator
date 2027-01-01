@@ -64,19 +64,14 @@ class OpenAiCompatibleTranscriptionProvider(
         val startedAt = System.currentTimeMillis()
 
         val expectedUsd = clip.durationMillis / 1000.0 * SpendMeter.HEARING_USD_PER_SECOND
-        val response = postWithOneRetry(wav, expectedUsd)
-
-        val body = response.bodyAsText()
-        if (response.status.value !in 200..299) {
+        val (response, body, reply) = postWithOneRetry(wav, expectedUsd)
+        if (reply == null) {
             throw AIProviderException(
                 "Transcription ${response.status.value}: ${ProviderError.describe(body) ?: response.status.description}",
                 status = response.status.value,
                 retryable = response.status.value >= 500 || response.status.value == 429,
             )
         }
-
-        val reply = runCatching { json.decodeFromString(TranscriptionResponse.serializer(), body) }
-        spend.add(Paid.HEARING, reply.getOrNull()?.usage?.cost, expectedUsd)
 
         // Some gateways answer 200 with an error envelope; treat that as the failure it is.
         ProviderError.describe(body)?.let { throw AIProviderException("Transcription failed: $it") }
@@ -107,11 +102,11 @@ class OpenAiCompatibleTranscriptionProvider(
      * them and the oldest was dropped. A stall is not slowness; asking again is what cleared the
      * same stall on the model path. An HTTP error is returned as it is - that is an answer.
      */
-    private suspend fun postWithOneRetry(wav: ByteArray, expectedUsd: Double): HttpResponse {
+    private suspend fun postWithOneRetry(wav: ByteArray, expectedUsd: Double): Triple<HttpResponse, String, Result<TranscriptionResponse>?> {
         var failure: Exception? = null
         repeat(ATTEMPTS) {
             try {
-                return spend.sending(Paid.HEARING, expectedUsd) { client.post("$baseUrl/audio/transcriptions") {
+                return spend.sending(Paid.HEARING, expectedUsd) { val response = client.post("$baseUrl/audio/transcriptions") {
                     header(HttpHeaders.Authorization, "Bearer $apiKey")
                     setBody(
                         MultiPartFormDataContent(
@@ -130,7 +125,12 @@ class OpenAiCompatibleTranscriptionProvider(
                             },
                         ),
                     )
-                } }
+                }
+                    val body = response.bodyAsText()
+                    val reply = if (response.status.value in 200..299) runCatching { json.decodeFromString(TranscriptionResponse.serializer(), body) } else null
+                    if (reply != null) spend.add(Paid.HEARING, reply.getOrNull()?.usage?.cost, expectedUsd)
+                    Triple(response, body, reply)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SpendLimitException) {

@@ -168,6 +168,8 @@ class BackendException(
     val unreachable: Boolean = false,
     /** The day's money is used up (ADR-060). Trying again will not help until tomorrow. */
     val spent: Boolean = false,
+    /** Only looking and searching are over for today. Questions are still answered. */
+    val extrasSpent: Boolean = false,
 ) : Exception(message)
 
 /**
@@ -294,7 +296,7 @@ class OperatorBackendClient(
             Log.w(TAG, "Backend unreachable: ${e::class.simpleName}")
             throw unreachable()
         }
-        if (status !in 200..299) throw BackendException(refusal(what, status, text), spent = status == PAYMENT_REQUIRED)
+        if (status !in 200..299) throw BackendException(refusal(what, status, text), spent = status == PAYMENT_REQUIRED, extrasSpent = path == "/look" && status == TOO_MANY)
         return try {
             json.decodeFromString<T>(text)
         } catch (e: Exception) {
@@ -358,7 +360,7 @@ class OperatorBackendClient(
         }
         // Only "not found" means no model is set up. Anything else, such as a phone that is not paired, is its own fault.
         if (status == NOT_FOUND) return false
-        if (status !in 200..299) throw BackendException(refusal("Looking", status, text), spent = status == PAYMENT_REQUIRED)
+        if (status !in 200..299) throw BackendException(refusal("Looking", status, text), spent = status == PAYMENT_REQUIRED, extrasSpent = status == TOO_MANY)
         return true
     }
 
@@ -414,7 +416,7 @@ class OperatorBackendClient(
             try {
                 client.preparePost("$base/tts/synthesize") { authorize(); jsonBody(SynthesizeRequest(text)) }.execute { response ->
                     if (response.status.value !in 200..299) {
-                        throw BackendException(refusal("Speaking", response.status.value, response.bodyAsText()))
+                        throw BackendException(refusal("Speaking", response.status.value, response.bodyAsText()), spent = response.status.value == PAYMENT_REQUIRED)
                     }
                     val sampleRate = response.headers["X-Operator-Sample-Rate"]?.toIntOrNull()
                     val channels = response.headers["X-Operator-Channels"]?.toIntOrNull()
@@ -459,6 +461,7 @@ class OperatorBackendClient(
         const val NOT_FOUND = 404
         const val PROBE_TIMEOUT_MILLIS = 2_000L
         const val PAYMENT_REQUIRED = 402
+        const val TOO_MANY = 429
     }
 }
 

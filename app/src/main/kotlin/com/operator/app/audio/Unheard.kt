@@ -21,8 +21,12 @@ class Unheard(
 
     fun report(failure: BackendException, admission: Admission) = when {
         admission == Admission.OVERHEARD -> if (failure.spent) once(Line.SAVING, HALF_A_DAY_MILLIS) { cues.savingMoney() } else Unit
+        // Most likely the room.
+        admission == Admission.NAME_CHECK -> Unit
         failure.spent -> once(Line.SPENT, if (spotsName) REPEAT_MILLIS else HOUR_MILLIS) { cues.failed(failure) }
         spotsName -> once(Line.FAILED, REPEAT_MILLIS) { cues.failed(failure) }
+        // It may have been the room, but a computer that is gone should not go unmentioned all day.
+        failure.unreachable -> once(Line.FAILED, HOUR_MILLIS) { cues.failed(failure) }
         else -> Unit
     }
 

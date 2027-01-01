@@ -5,9 +5,9 @@
 | 1 "Hey Operator" | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
 | 2 Hearing | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
 | 3 One START button | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
-| 4 Speed, right day at night | READY FOR RE-REVIEW, except what needs live runs | the commit that answers round 7 part 2 |
-| 5 Glasses camera | READY FOR RE-REVIEW, off the hardware | the commit that answers round 7 |
-| 7 Conversation engine | not started | |
+| 4 Speed, right day at night | READY FOR RE-REVIEW, except what needs live runs | `8bb67d7` |
+| 5 Glasses camera | DONE off the hardware, accepted in round 9 | `4543a6c` |
+| 7 Conversation engine | IN PROGRESS: R-40, R-41 and R-42 (but the calendar) READY FOR REVIEW; R-43 to R-46 not started | `bde6673` |
 | 8 One-screen app | not started | |
 | 9 Activation and tools | not started | |
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
@@ -23,6 +23,28 @@
 - `core/audio/SpeechSegmenter.kt`: minimum speech counts sound only. The 700 ms pause allowance used
   to count, so a 40 ms click was uploaded.
 - Not testable here: chime volume and route on the glasses; the 8 s and 1.5 s windows in real talk.
+
+## Round 9 responses, part 1 (reviewed at `4543a6c`)
+
+"Here" is the commit that adds `SpendRoutesTest.kt`.
+
+| Finding | Reply | Notes |
+|---|---|---|
+| F-140 typed answers | FIXED here | 4,000 tokens goes out, with a test on the body. With no money for a search it answers without one and is told why |
+| F-140 missed name | FIXED here | After one refusal the room stays on the phone for an hour, but for ten clips of up to 4 s. The hearing panel no longer shows it as an error |
+| F-140 refused speech | FIXED here | 402 and the spending line. The transcript, the exchange and the notice wait until audio starts. An early acknowledgement does nothing |
+| F-140 last cent | FIXED here | The cost is counted inside the reservation in all four clients, and speech reserves. 32 at once let one through, 40 times over |
+| F-140 looking | FIXED here | 429 while questions are still answered, with its own words |
+| F-140 odd limits | FIXED here | Under $0.05 is taken for a slip, with the startup warning. "off" is logged |
+| F-140 no name spotter | PARTLY here | A missing computer is now mentioned hourly. The warning was already on the main screen (`whatIsSent`). LIMIT: such a phone cannot tell the room from a question, so the room can still use the whole day, and the limit line stays hourly |
+| F-141 | OPEN | Taken with Phase 7's R-44 |
+
+### Phase 7 so far (`bde6673`), where it differs from what you asked
+
+- R-40: exchanges go as labelled lines in the context, not as chat turns, so that talk stays marked as talk.
+- R-41: "forget the garage code" reads the memory back and wants a "yes". "Forget that" does not.
+- R-42: timers and reminders are set without "Shall I?", because they were asked for and are said back. No calendar yet.
+- Known: "remember that the vet" ... "is on Tuesday", split by a pause, may store both halves.
 
 ## Round 8 responses (reviewed at `b216a7d`)
 

@@ -49,8 +49,13 @@ class Looker(
         val refused = policy.gate(LookRequest(LookTrigger.USER_REQUEST, mode, muted, cameraPermissionGranted = true, glassesReady = true))
         if (refused == CameraRefusal.MUTED || refused == CameraRefusal.MODE_OFF) return DecideResponse(reasonCode = refused)
         if (refused != null && taken == null) return say(excuse(refused), refused)
-        return withTimeoutOrNull(TOTAL_MILLIS) {
-            if (taken == null && !backend.canLook()) say("Looking isn't set up on your computer yet.", "NO_VISION_MODEL") else look(question, taken ?: take())
+        return try {
+            withTimeoutOrNull(TOTAL_MILLIS) {
+                if (taken == null && !backend.canLook()) say("Looking isn't set up on your computer yet.", "NO_VISION_MODEL") else look(question, taken ?: take())
+            }
+        } catch (e: BackendException) {
+            if (!e.extrasSpent) throw e
+            say("I can't look at anything else today, to stay inside your spending limit. I can still answer questions.", "NO_LOOKING_LEFT")
         } ?: say("That took too long to look at. Try again.", "TOOK_TOO_LONG").also { stop() }
     }
 
@@ -83,8 +88,8 @@ class Looker(
                 val seen = try {
                     backend.look(question, photo.image, photo.mimeType)
                 } catch (e: BackendException) {
-                    // These two have words of their own.
-                    if (e.spent || e.unreachable) throw e
+                    // These have words of their own.
+                    if (e.spent || e.unreachable || e.extrasSpent) throw e
                     return say("I took a picture but couldn't make it out. Try again.", "LOOK_FAILED")
                 }
                 say(VisionConstraints.review(seen.text), LOOKED).copy(modelCalled = true, model = seen.model, modelMillis = seen.latencyMillis, latencyMillis = seen.latencyMillis, searched = true, liveSource = "glasses camera")

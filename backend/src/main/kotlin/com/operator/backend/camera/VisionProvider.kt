@@ -97,13 +97,18 @@ class OpenRouterVisionProvider(
         )
 
         val startedAt = System.nanoTime()
-        val response: HttpResponse = try {
-            spend.sending(Paid.VISION, SpendMeter.VISION_USD) { client.post("$baseUrl/chat/completions") {
+        val (response, text, reply) = try {
+            spend.sending(Paid.VISION, SpendMeter.VISION_USD) { val response = client.post("$baseUrl/chat/completions") {
                 header("Authorization", "Bearer $apiKey")
                 header("X-OpenRouter-Title", "Operator")
                 contentType(ContentType.Application.Json)
                 setBody(body)
-            } }
+            }
+                val text = response.bodyAsText()
+                val reply = if (response.status.isSuccess()) runCatching { json.decodeFromString(ChatCompletionResponse.serializer(), text) } else null
+                if (reply != null) spend.add(Paid.VISION, reply.getOrNull()?.usage?.cost, SpendMeter.VISION_USD)
+                Triple(response, text, reply)
+            }
         } catch (e: SpendLimitException) {
             throw e
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -113,24 +118,19 @@ class OpenRouterVisionProvider(
         }
         val latency = (System.nanoTime() - startedAt) / 1_000_000
 
-        val text = response.bodyAsText()
-        if (!response.status.isSuccess()) {
+        if (reply == null) {
             throw AIProviderException(
                 "Vision ${response.status.value}: ${ProviderError.describe(text) ?: response.status.description}",
                 status = response.status.value,
                 retryable = response.status.value >= 500 || response.status == HttpStatusCode.TooManyRequests,
             )
         }
-        val parsed = try {
-            json.decodeFromString(ChatCompletionResponse.serializer(), text)
-        } catch (e: Exception) {
-            spend.add(Paid.VISION, null, SpendMeter.VISION_USD)
+        val parsed = reply.getOrElse {
             // Length only. A vision response describes a real room, and a failed parse is not a
             // reason to write that description into a log file.
             log.warn("Unparseable vision response ({} bytes)", text.length)
             throw AIProviderException("Vision returned an unreadable response")
         }
-        spend.add(Paid.VISION, parsed.usage?.cost, SpendMeter.VISION_USD)
         val content = parsed.choices.firstOrNull()?.message?.content
         if (content.isNullOrBlank()) {
             // Never the body itself: on a reply with no content the rest of it can still describe the

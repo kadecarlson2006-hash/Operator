@@ -14,6 +14,8 @@ import com.operator.core.tts.TTSRequest
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.Dispatchers
+import io.ktor.http.headersOf
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
@@ -169,5 +171,32 @@ class SpendMeterTest {
     @Test
     fun `a price of nothing is not believed`() {
         near(0.01, SpendMeter().apply { add(Paid.MODEL, 0.0, 0.01) }.report().todayUsd)
+    }
+
+    @Test
+    fun `what a call cost is counted before the money set aside for it is free`(): Unit = runBlocking {
+        repeat(40) {
+            val spend = SpendMeter(1.0).apply { add(Paid.MODEL, 0.985, 0.0) }
+            val asked = java.util.concurrent.atomic.AtomicInteger()
+            val engine = MockEngine { asked.incrementAndGet(); respond("""{"choices":[{"message":{"content":"a"}}],"usage":{"cost":0.01}}""", HttpStatusCode.OK, headersOf("Content-Type", "application/json")) }
+            List(32) { async(Dispatchers.Default) { runCatching { OpenRouterProvider("k", engine, spend = spend).generate(question) } } }.awaitAll()
+            assertEquals(1, asked.get())
+        }
+    }
+
+    @Test
+    fun `speech sets its money aside and gives it back`(): Unit = runBlocking {
+        val spend = SpendMeter(1.0)
+        ElevenLabsTTSProvider("k", MockEngine { respond("abcd") }, spend = spend).open(TTSRequest("x".repeat(1_000), "voice", "model")).close()
+        near(0.3, spend.report().todayUsd)
+        assertTrue(spend.affords(Paid.MODEL, 0.69))
+    }
+
+    @Test
+    fun `a notice not yet given cannot be acknowledged`() {
+        val spend = SpendMeter(1.0).apply { heard(); add(Paid.MODEL, 0.8, 0.0) }
+        assertEquals(SpendMeter.NEARLY, spend.warning())
+        spend.heard()
+        assertEquals(null, spend.warning())
     }
 }

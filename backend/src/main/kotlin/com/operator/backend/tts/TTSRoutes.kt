@@ -44,7 +44,7 @@ fun Route.ttsRoutes(
             call.respond(HttpStatusCode.ServiceUnavailable, mapOf("error" to e.message))
             return@post
         } catch (e: TTSProviderException) {
-            val status = if (e.retryable) HttpStatusCode.ServiceUnavailable else HttpStatusCode.BadGateway
+            val status = if (e.spent) HttpStatusCode.PaymentRequired else if (e.retryable) HttpStatusCode.ServiceUnavailable else HttpStatusCode.BadGateway
             call.respond(status, mapOf("error" to e.message))
             return@post
         }

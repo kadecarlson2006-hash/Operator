@@ -16,6 +16,12 @@ enum class Admission(val sent: Boolean) {
     /** Sent only because the user lets Operator listen to the room. First to go when money is short. */
     OVERHEARD(true),
 
+    /**
+     * A short one sent although the money for the room is used up, in case the phone missed its name
+     * in it. A few an hour. Nobody is told if it fails.
+     */
+    NAME_CHECK(true),
+
     /** Sent, and the phone heard the name in it, whatever the transcript makes of the name. */
     SEND_NAMED(true),
 }
@@ -39,6 +45,20 @@ class NameGate(
     private val attentive: (Long) -> Boolean,
     private val attentionMillis: Long = 8_000,
 ) {
+    /** Until when the room is not sent because there was no money for it, and how many may still be checked. */
+    @Volatile private var roomClosedUntil = Long.MIN_VALUE
+    @Volatile private var checksLeft = 0
+
+    /**
+     * Something overheard was refused for lack of money. The room then stays on the phone, and is
+     * tried again after an hour, by when it may be another day or another limit.
+     */
+    fun roomRefused(atMillis: Long) {
+        if (atMillis < roomClosedUntil) return
+        roomClosedUntil = atMillis + ROOM_CLOSED_MILLIS
+        checksLeft = CHECKS
+    }
+
     @Volatile private var openUntil = Long.MIN_VALUE
 
     /** True when speech stays on the phone unless it is meant for Operator. */
@@ -53,8 +73,17 @@ class NameGate(
             Admission.SEND_NAMED
         }
         spotter == null || expecting(startedAtMillis) -> Admission.SEND
-        hearsEverything() -> Admission.OVERHEARD
+        !hearsEverything() -> Admission.KEEP
+        endedAtMillis >= roomClosedUntil -> Admission.OVERHEARD
+        checksLeft > 0 && clip.durationMillis <= CHECK_MILLIS -> Admission.NAME_CHECK.also { checksLeft-- }
         else -> Admission.KEEP
+    }
+
+    private companion object {
+        const val ROOM_CLOSED_MILLIS = 3_600_000L
+        const val CHECKS = 10
+        /** "Hey Operator, what's the weather" fits. A conversation does not. */
+        const val CHECK_MILLIS = 4_000L
     }
 
     /** Whether a sound about to be thrown away as noise should be kept after all. */

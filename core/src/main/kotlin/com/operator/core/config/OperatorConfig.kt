@@ -159,6 +159,8 @@ data class OperatorConfig(
          * system properties). Unknown keys are ignored; malformed numbers fall back to defaults.
          * Keys use the OPERATOR_* naming from the project spec.
          */
+/** Less than this answers nothing at all, so it is taken for a slip. */
+private const val LEAST_LIMIT_USD = 0.05
 private val NO_LIMIT = setOf("off", "none", "no", "false", "unlimited")
         private val DECIMAL_COMMA = Regex(""",(\d{1,2})$""")
 
@@ -169,7 +171,7 @@ private val NO_LIMIT = setOf("off", "none", "no", "false", "unlimited")
             fun long(key: String, default: Long): Long = str(key)?.toLongOrNull() ?: default
             val spendLimit = str(Keys.DAILY_SPEND_LIMIT_USD)?.lowercase()?.removePrefix("$")
             // "2,50" is two and a half to much of the world. A typo keeps a limit: only saying so turns it off.
-            val spendLimitUsd = spendLimit?.replace(DECIMAL_COMMA, ".$1")?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
+            val spendLimitUsd = spendLimit?.replace(DECIMAL_COMMA, ".$1")?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= LEAST_LIMIT_USD }
             return OperatorConfig(
                 defaultMode = str(Keys.DEFAULT_MODE)?.let { v -> OperatorMode.entries.firstOrNull { it.name.equals(v, ignoreCase = true) } } ?: defaults.defaultMode,
                 defaultWit = str(Keys.DEFAULT_WIT)?.let { v -> WitLevel.entries.firstOrNull { it.name.equals(v, ignoreCase = true) } } ?: defaults.defaultWit,

@@ -106,14 +106,20 @@ class OpenRouterProvider(
         val kind = if (call.webSearch != null) Paid.SEARCH else Paid.MODEL
         val expectedUsd = call.webSearch?.let { SpendMeter.searchUsd(it.maxResults ?: DEFAULT_RESULTS) } ?: SpendMeter.MODEL_USD
         val startedAt = System.nanoTime()
-        val response: HttpResponse = try {
-            spend.sending(kind, expectedUsd) { client.post("$baseUrl/chat/completions") {
+        val (response, text, reply) = try {
+            spend.sending(kind, expectedUsd) { val response = client.post("$baseUrl/chat/completions") {
                 header("Authorization", "Bearer $apiKey")
                 header("X-OpenRouter-Title", appTitle)
                 appUrl?.let { header("HTTP-Referer", it) }
                 contentType(ContentType.Application.Json)
                 setBody(body)
-            } }
+            }
+                val text = response.bodyAsText()
+                // Counted in here, while the money for it is still set aside.
+                val reply = if (response.status.isSuccess()) runCatching { json.decodeFromString(ChatCompletionResponse.serializer(), text) } else null
+                if (reply != null) spend.add(kind, reply.getOrNull()?.usage?.cost, expectedUsd)
+                Triple(response, text, reply)
+            }
         } catch (e: SpendLimitException) {
             throw e
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -125,18 +131,13 @@ class OpenRouterProvider(
         }
         val latency = (System.nanoTime() - startedAt) / 1_000_000
 
-        val text = response.bodyAsText()
-        if (!response.status.isSuccess()) {
+        if (reply == null) {
             throw AIProviderException(describeError(response.status, text), status = response.status.value, retryable = response.status.value >= 500 || response.status == HttpStatusCode.TooManyRequests)
         }
-        val parsed = try {
-            json.decodeFromString(ChatCompletionResponse.serializer(), text)
-        } catch (e: Exception) {
-            spend.add(kind, null, expectedUsd)
+        val parsed = reply.getOrElse {
             log.warn("Unparseable OpenRouter response ({} bytes)", text.length)
             throw AIProviderException("OpenRouter returned an unreadable response")
         }
-        spend.add(kind, parsed.usage?.cost, expectedUsd)
         // A 200 can still carry an error envelope instead of choices.
         val choice = parsed.choices.firstOrNull()
         val content = choice?.message?.content

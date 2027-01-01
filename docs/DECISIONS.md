@@ -892,6 +892,12 @@ the model cannot load, everything is sent as before, because a name that does no
   at most, if the guesses hold: **it is close to a cap, not exactly one.**
 - The 80% notice travels beside the answer, and is repeated until the phone reports it spoken.
 - A clock put back does not return the day's money. A reported price of zero counts as a guess.
+- **Amended after review (round 9).** A call's cost is counted before the money set aside for it is free. Once
+  the room is refused, the phone stops sending it for an hour, except ten clips of four seconds or less, in
+  case the phone missed its name in one. Speech refused for money says so, and an answer that was not
+  heard is neither remembered as said nor counted as having given the notice. Limits under five cents are
+  taken for a slip. A phone that cannot spot its name still sends everything said near it, and says so on
+  its main screen: there the room can use the whole day's money.
 
 ## ADR-061: What needs no model is done without one, and is only said to be done when it was
 

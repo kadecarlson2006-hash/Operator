@@ -120,7 +120,7 @@ class OperatorConfigTest {
         fun limit(v: String?) = OperatorConfig.fromMap(mapOf(OperatorConfig.Keys.DAILY_SPEND_LIMIT_USD to v)).dailySpendLimitUsd
         assertEquals(2.0, OperatorConfig().dailySpendLimitUsd)
         assertEquals(5.5, limit("$5.50"))
-        listOf("five", "0", "-1", "NaN", "").forEach { assertEquals(2.0, limit(it), it) }
+        listOf("five", "0", "-1", "NaN", "", "1e-9").forEach { assertEquals(2.0, limit(it), it) }
         listOf("off", "None", "unlimited", "false").forEach { assertNull(limit(it), it) }
         assertEquals(2.5, limit("2,50"))
         fun ignored(v: String?) = OperatorConfig.fromMap(mapOf(OperatorConfig.Keys.DAILY_SPEND_LIMIT_USD to v)).dailySpendLimitIgnored

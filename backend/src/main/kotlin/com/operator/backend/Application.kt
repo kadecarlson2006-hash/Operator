@@ -230,8 +230,9 @@ class BackendDependencies(
                 ?: InMemoryFeedbackStore()
             val spend = SpendMeter(config.operator.dailySpendLimitUsd, file = File(BackendConfig.homeDirectory(), SpendMeter.FILE_NAME))
             if (config.operator.dailySpendLimitIgnored) {
-                log.warn("OPERATOR_DAILY_SPEND_LIMIT_USD was not understood, so the limit is \${}. Write an amount like 2.50, or off.", config.operator.dailySpendLimitUsd)
+                log.warn("OPERATOR_DAILY_SPEND_LIMIT_USD was not understood or is under five cents, so the limit is \${}. Write an amount like 2.50, or off.", config.operator.dailySpendLimitUsd)
             }
+            if (config.operator.dailySpendLimitUsd == null) log.warn("There is no daily spending limit. Set OPERATOR_DAILY_SPEND_LIMIT_USD to have one.")
             val vision: VisionProvider = config.openRouterApiKey
                 ?.takeIf { it.isNotBlank() && !config.operator.visionModelId.isNullOrBlank() }
                 ?.let { OpenRouterVisionProvider(it, config.operator.visionModelId!!, routing = pictureRouting(config.operator), spend = spend) }

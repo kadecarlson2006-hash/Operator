@@ -73,6 +73,8 @@ class DecisionController(
     private val sessionId: String? = null,
     /** Waits for whatever Operator is already saying, so an answer is not refused for being second. */
     private val awaitSpeechFree: suspend () -> Unit = {},
+    /** Whether the answer just handed to [speak] came out. It can still be refused for money, or fail. */
+    private val audible: suspend () -> Boolean = { true },
     private val cues: Cues = SilentCues,
     /** Does what the phone can do by itself. Null means it is not one of those. */
     private val onPhone: (question: String, continues: Boolean) -> String? = { _, _ -> null },
@@ -259,16 +261,17 @@ class DecisionController(
         // Speech can still be refused downstream — muted, already speaking, no TTS configured — so
         // a decision to speak is not the same as having spoken.
         val actuallySpoke = text != null && speak(listOfNotNull(text, decision.notice).joinToString(" "))
-        if (actuallySpoke && decision.notice != null) scope.launch {
-            // If this is lost the notice is only said again.
-            try { backend.noticeHeard() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "Notice not acknowledged") }
-        }
         // What the camera saw is said once. Kept here it would go out again with every later question.
         val looked = decision.reasonCode == Looker.LOOKED
-        val kept = if (looked) Looker.PLACEHOLDER else text
-        if (actuallySpoke && kept != null) {
+        if (actuallySpoke) scope.launch {
+            // Nothing that was not heard is remembered as said.
+            if (!audible()) return@launch _state.update { if (it.spoken == text) it.copy(spoken = null, error = "The voice failed.") else it }
+            val kept = if (looked) Looker.PLACEHOLDER else text!!
             transcript.add(kept, Speaker.OPERATOR)
             if (question != null && decision.reasonCode != "MEMORY_FORGOTTEN") transcript.keepExchange(question, kept)
+            if (decision.notice == null) return@launch
+            // If this is lost the notice is only said again.
+            try { backend.noticeHeard() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "Notice not acknowledged") }
         }
 
         _state.update {

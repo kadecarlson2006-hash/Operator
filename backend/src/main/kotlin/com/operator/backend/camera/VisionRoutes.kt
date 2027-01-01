@@ -53,7 +53,7 @@ fun Route.visionRoutes(
     get("/look") {
         when {
             !provider.configured -> call.respond(HttpStatusCode.NotFound, mapOf("error" to "No vision model configured"))
-            spend?.affords(Paid.VISION, SpendMeter.VISION_USD) == false -> call.respond(HttpStatusCode.PaymentRequired, mapOf("error" to SpendMeter.REACHED))
+            spend?.affords(Paid.VISION, SpendMeter.VISION_USD) == false -> call.respond(spend.noLooking(), mapOf("error" to SpendMeter.REACHED))
             else -> call.respond(mapOf("available" to true))
         }
     }
@@ -95,7 +95,7 @@ fun Route.visionRoutes(
         val description = try {
             provider.describe(question.take(MAX_QUESTION_CHARS), bytes, mimeType)
         } catch (e: AIProviderException) {
-            if (e is SpendLimitException) return@post call.respond(HttpStatusCode.PaymentRequired, mapOf("error" to e.message))
+            if (e is SpendLimitException) return@post call.respond(spend.noLooking(), mapOf("error" to e.message))
             // The question is logged, never the description: what a camera saw is exactly the
             // thing that should not accumulate in a log file.
             log.warn("Look failed: {}", e.message)
@@ -136,3 +136,7 @@ private val ALLOWED_IMAGE_TYPES = setOf("image/jpeg", "image/png", "image/webp")
 
 /** A glasses photo, not a raw sensor dump. Large enough for a JPEG, small enough to bound cost. */
 private const val DEFAULT_MAX_IMAGE_BYTES = 6 * 1024 * 1024
+
+/** Looking stops before answering does, and the phone should not say that everything has. */
+private fun SpendMeter?.noLooking(): HttpStatusCode =
+    if (this?.affords(Paid.MODEL, SpendMeter.MODEL_USD) == true) HttpStatusCode.TooManyRequests else HttpStatusCode.PaymentRequired

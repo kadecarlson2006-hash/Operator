@@ -71,13 +71,18 @@ class OpenRouterEmbeddingProvider(
 
     override suspend fun embed(texts: List<String>): List<List<Float>> {
         if (texts.isEmpty()) return emptyList()
-        val response = try {
-            spend.sending(Paid.MEMORY, SpendMeter.MEMORY_USD) { client.post("$baseUrl/embeddings") {
+        val (response, body, reply) = try {
+            spend.sending(Paid.MEMORY, SpendMeter.MEMORY_USD) { val response = client.post("$baseUrl/embeddings") {
                 header("Authorization", "Bearer $apiKey")
                 header("X-OpenRouter-Title", "Operator")
                 contentType(ContentType.Application.Json)
                 setBody(EmbeddingRequest(model = modelId, input = texts, provider = routing))
-            } }
+            }
+                val body = response.bodyAsText()
+                val reply = if (response.status.value in 200..299) runCatching { json.decodeFromString(EmbeddingResponse.serializer(), body) } else null
+                if (reply != null) spend.add(Paid.MEMORY, reply.getOrNull()?.usage?.cost, SpendMeter.MEMORY_USD)
+                Triple(response, body, reply)
+            }
         } catch (e: SpendLimitException) {
             throw e
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -85,21 +90,16 @@ class OpenRouterEmbeddingProvider(
         } catch (e: Exception) {
             throw AIProviderException("Embedding request failed: ${e.message ?: e::class.simpleName}", retryable = true)
         }
-        val body = response.bodyAsText()
-        if (response.status.value !in 200..299) {
+        if (reply == null) {
             throw AIProviderException(
                 "Embeddings ${response.status.value}: ${ProviderError.describe(body) ?: response.status.description}",
                 status = response.status.value,
                 retryable = response.status.value >= 500 || response.status.value == 429,
             )
         }
-        val parsed = try {
-            json.decodeFromString(EmbeddingResponse.serializer(), body)
-        } catch (e: Exception) {
-            spend.add(Paid.MEMORY, null, SpendMeter.MEMORY_USD)
-            throw AIProviderException("Unreadable embeddings response: ${e.message}")
+        val parsed = reply.getOrElse {
+            throw AIProviderException("Unreadable embeddings response: ${it.message}")
         }
-        spend.add(Paid.MEMORY, parsed.usage?.cost, SpendMeter.MEMORY_USD)
         lastPromptTokens = parsed.usage?.promptTokens
         val vectors = parsed.data.sortedBy { it.index ?: 0 }.map { it.embedding }
         if (vectors.size != texts.size) {

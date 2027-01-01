@@ -1,6 +1,7 @@
 package com.operator.backend.tts
 
 import com.operator.backend.usage.SpendMeter
+import com.operator.backend.usage.Spender
 import com.operator.backend.usage.Paid
 import com.operator.backend.ai.ProviderError
 import com.operator.core.tts.TTSAudioStream
@@ -36,8 +37,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
-class TTSProviderException(message: String, val status: Int? = null, val retryable: Boolean = false) : RuntimeException(message)
+class TTSProviderException(
+    message: String,
+    val status: Int? = null,
+    val retryable: Boolean = false,
+    /** Ours, not the provider's: the day's money is used up and nothing was sent. */
+    val spent: Boolean = false,
+) : RuntimeException(message)
 
 @Serializable
 private data class ElevenLabsRequest(
@@ -71,12 +79,14 @@ class ElevenLabsTTSProvider(
             ?: throw IllegalStateException("ElevenLabs voice ID is not configured")
         val modelId = request.modelId?.takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("ElevenLabs model ID is not configured")
-        if (!spend.affords(Paid.SPEECH, request.text.length * SpendMeter.SPEECH_USD_PER_CHARACTER)) throw TTSProviderException(SpendMeter.REACHED, status = 402)
+        val expectedUsd = request.text.length * SpendMeter.SPEECH_USD_PER_CHARACTER
+        if (!spend.reserve(Paid.SPEECH, expectedUsd, Spender.ASKED)) throw TTSProviderException(SpendMeter.REACHED, status = 402, spent = true)
+        val setAside = AtomicBoolean(true)
+        fun free() { if (setAside.getAndSet(false)) spend.release(expectedUsd) }
         // Held open by a coroutine of its own: the client streams a body only inside `execute`, and
         // outside it waited for the whole reply to be synthesised before the first byte.
         val opened = CompletableDeferred<TTSAudioStream>()
         val finished = CompletableDeferred<Unit>()
-        val expectedUsd = request.text.length * SpendMeter.SPEECH_USD_PER_CHARACTER
         val holder = streams.launch {
             try {
                 client.preparePost("$baseUrl/text-to-speech/${voiceId.encodeURLPathPart()}/stream?output_format=$OUTPUT_FORMAT") {
@@ -87,6 +97,7 @@ class ElevenLabsTTSProvider(
                     if (response.status.value !in 200..299) throw refusal(response)
                     // Checked above, with room to spare: what is being spoken has already been paid for.
                     spend.add(Paid.SPEECH, null, expectedUsd)
+                    free()
                     opened.complete(
                         ElevenLabsAudioStream(response.bodyAsChannel()) {
                             active.remove(it)
@@ -106,6 +117,7 @@ class ElevenLabsTTSProvider(
                 opened.completeExceptionally(TTSProviderException("ElevenLabs request failed: ${e::class.simpleName}", retryable = true))
             }
         }
+        holder.invokeOnCompletion { free() }
         try {
             return opened.await()
         } catch (e: Throwable) {
