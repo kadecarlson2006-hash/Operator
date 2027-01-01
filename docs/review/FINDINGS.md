@@ -1,10 +1,19 @@
 # Review findings
 
-Reviewed up to: 32e7c51 (f052559 and defa2bb are being checked)
+Reviewed up to: f052559 (defa2bb, 5ad3cd8 and d0261c2 are being checked)
 Verdict: CHANGES NEEDED
 Round: 17
 
-Open: 3 BLOCKER, 37 MAJOR, 13 MINOR. Verified: 80. Plus the build requirements in Part 2.
+Open: 1 BLOCKER, 37 MAJOR, 13 MINOR. Verified: 83. Plus the build requirements in Part 2.
+
+## Round 17, part 2 (f052559): the name rule and Stop, replayed
+
+- **F-310 closed** (661 script blocks through the real route). **F-280 closed** (362 Stop
+  times). **F-300 closed** off the hardware.
+- F-330 gathers what is left: a memory that was first refused stays in the conversation for ten
+  minutes; "The operator." alone still confirms the name; small things after Stop.
+- A new regression in the somebody-else rule: "Can you tell me about Michael?" is dropped.
+- **One blocker open on paper: F-320, answered in 5ad3cd8 and being replayed.**
 
 ## Round 17, part 1 (32e7c51): easier follow-up talk
 
@@ -2552,6 +2561,7 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-220 [MAJOR] Weather: two rules short, and the last fix sends plain home questions to search
 - Status: OPEN
+- Round 17 (f052559): "In Salina:" is now put there in code, after the cut and the speech clean-up, when home was assumed for a place not understood and the answer does not name the town; plain questions carry it 1 time in 67 (was 10); every silent case on the cost list carries it. Left: the new exclusion words match as prefixes, so real places lose it: "weather at easter island", "at christmas mountain", "at sunset point", "at the summer house", "at the fall festival", "at lunch creek": exclude those words only when nothing but a time word follows. Still prefixed though not places: "at midday", "at recess", "on trash day". A refusal gets the prefix too ("In Salina: I couldn't check the forecast right now."). Home "Normal" or "Mobile": the word in the answer counts as the town.
 - Round 16 (0be9c30): the instruction is in: when a place was said, not understood, and home assumed, the model is told to open with "In Salina:". 39 of the 40 silent cases now carry it. Left: (1) it is a request to the model, appended two lines above "live data not about what was asked means search"; make it certain in code: carry the flag, and prepend "In <Town>: " to the answer when the text does not already contain the town. (2) It is also put on ordinary questions: "will it rain on Christmas Day", "weather on Thanksgiving", "will it snow in December", "any rain in the forecast", "will it rain on us", "at kickoff", "on game day": 48 of 137 plain questions in one set. Every weather answer opening "In Salina:" is tiresome: holidays, months, ordinals, "us", "the forecast", "a bit" are not places. (3) Missed: "at six flags" ("six" is taken for a number), "what's the weather there", "across the river". (4) A test passes when the forecast is replaced by the instruction alone.
 - Round 15 (475e924), real output, and the replay checked against the real engine on 4,059
   decisions: **the three items are done, and Phase 4 is accepted off the hardware.**
@@ -3070,6 +3080,7 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-271 [MAJOR] "A line that opens or ends with somebody's name is not for Operator" drops real answers and follow-ups
 - Status: OPEN
+- Round 17 (f052559): better on both lists (wrongly dropped follow-ups about a person: 8 of 78, was 21; replies while awaited: none wrong). **New regression:** a follow-up to Operator that has "you" in it and ends with a given name is dropped: "Can you tell me about Michael?", "What do you know about Taylor?", "how do you spell Eleanor", "could you remind me to call Mom", "can you call Dad". All were answered one commit ago. The "you ... Name" test needs the comma. Still answered though for somebody else: titles ("Dr. Patel,"), address words not on the list (kids, dude, sir, coach), names not on the list.
 - Round 16 (db09d4a): now a list of 376 given names and address words, never applied while a reply is awaited; the place replies work again and nine of the ten named room lines are dropped. Run on 267 lines. Still dropped though they are follow-ups: one-word ones ("and John?", "Mom?"), a closing name after a comma ("who wrote it, Stephen?", "what about his wife, Michelle?"), names that are also words or towns, which the reply says were left out ("Roger that. And tomorrow?", "Tyler, Texas?", "Eugene, Oregon?", "Jack, how do I change a tire with one?", "Robin, what kind of bird is it?"), titles ("Peter the Great, when did he rule?", "Adam and Eve...", "Tom and Jerry..."), surnames in small letters ("taylor swift, when does she tour?"). Still answered though for somebody else: "Dr. Patel, when is the appointment?", "What do you think Sarah?", "Mike I need to know, what time is it?" (a capital "I" passes for a surname), "Google, what's the weather?". Three that were dropped before are answered again: "Dude, what was that?", "Kids, who wants pizza?". The exemption while a reply is awaited is untested. This rule costs more than it saves when it errs on a follow-up; when in doubt, keep the line: the model is already told to stay silent on talk that is not for it.
 - Commit: 6160378   File: core/.../conversation/ConversationTracker.kt:122,274-280
 - What goes wrong (run): the rule goes by capital letters and commas, with a list of about 70
@@ -3093,7 +3104,8 @@ transcription calls cost money: get the owner's yes first.
 ### AC. Round 14, part 5 (3eb6427, d159e22, dd43267): the calendar, the logs, the emulator
 
 ### F-280 [BLOCKER] Stop listening does not stop Operator talking, and afterwards nothing can
-- Status: REOPENED
+- Status: VERIFIED
+- Round 17 (f052559): 362 Stop times at 250 ms steps (253 plain, 109 Stop-then-Start), with the container glue restated from source: no unasked remark, named answer, phone answer, "Still looking." or refusal started or continued after Stop. The gate is on unasked remarks, checked again after the pause. Small leftovers are in F-330. `GlassesPauseTest` on a device was only read.
 - Round 16 (db09d4a): for a session that was answering or asking: fixed and run. Stop from the notification, the screen or the long-press ends the paid voice, the phone's voice, the question in flight, "Still looking." and the kept dropped-question line; an alarm still rings after Stop. **One case left, run:** with "Sometimes" or "Talkative" on, somebody says a line, Stop is pressed within 2.5 s, and 3.5 s after Stop the paid voice **starts** an unasked remark ("By the way, the opera starts at eight.") with the session off and no control left: the notification is gone, a press does nothing, and the orb is asleep so a tap starts a session. Stop cancels the decision in flight but not the one still settling (`AmbientDecider.kt:131-139`), and neither `ambient.decide` nor `speak` asks whether there is a session. The reply says `speak` now requires a session; it does not, and the new test asserts that it works without one. Also: "I dropped your question" and "That's still set" launched just before Stop are still said; a reminder cut by any stop is counted as told and never said again; Stop then Start within 8 s begins inside a follow-up window; swiping the app away does not end the session. Fix: one gate, "is there a session", in front of every voice, and end the settling decision with the rest. `StartTest` presses Stop after the answer has started, so its check is already true.
 - Commit: dd43267   File: app/.../transcription/TranscriptionService.kt:56-58,155-157;
   app/.../audio/GlassesAudioCoordinator.kt:51-55; app/.../di/OperatorContainer.kt:324,606; app/.../front/Front.kt:39,83
@@ -3147,6 +3159,7 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-291 [MAJOR] Away from home (R-50c): the tunnel as proposed would not "just work"
 - Status: OPEN
+- Round 17 (f052559): Settings shows what was typed with "Using ... for now", and Save without a change types nothing (locator run; the screen only read). "Tried first" is still not pinned: the new assertion runs when the address in use already is the typed one; four order changes pass.
 - Round 16 (0be9c30): a typed address is now kept apart, tried first, and never replaced by a found one (run: seven scenarios). The handoff says only a debug build works today, and why. Left: the Settings box is filled with the address in use, not the typed one, so opening Settings at home and pressing Save turns the found home address into the typed one and the tunnel address is gone; show the typed address in the box and "found at ..." beside it. An address typed before this update is read as found and is still overwritten until typed again: one line in the handoff. No test pins "tried first" (six one-line changes pass). The rest waits for the owner's choice.
 - Commit: 4975ec0   File: docs/DECISIONS.md (ADR-070, proposed); app/.../backend/BackendLocator.kt;
   app/src/debug/AndroidManifest.xml:10; app/src/main/AndroidManifest.xml
@@ -3182,7 +3195,8 @@ transcription calls cost money: get the owner's yes first.
 ### AE. Round 16, part 1 (0be9c30)
 
 ### F-300 [MAJOR] "Another app is using the microphone": wrong tones, a tile that still says listening, and one signal to rest on
-- Status: OPEN
+- Status: VERIFIED
+- Round 17 (f052559): run on the real controller: no rising tone while still taken; a tap while taken plays the falling tone and reopens nothing; after recovery the room is not relearned and the whole sentence is heard (2,460 of 2,460 ms, was 1,760); a blip costs nothing; the half sentence before the take goes through the name gate, not around it; the tile says "Mic in use". Left for the phone: whether Android raises the flag for Meta AI, the microphone switch wording, and exact zeros in a loud room.
 - Commit: 0be9c30   File: app/.../transcription/ListenController.kt:234-241,403,441,456;
   app/.../di/OperatorContainer.kt:324-329,641-645; app/.../reach/OperatorTile.kt:25-28; app/.../front/Front.kt:58
 - What goes wrong:
@@ -3218,7 +3232,8 @@ transcription calls cost money: get the owner's yes first.
 ### AF. Round 16, part 2 (db09d4a): what is left of the misheard name
 
 ### F-310 [BLOCKER] The word "operator" anywhere in the clip gives full powers, and a false hit inside a real window is trusted
-- Status: OPEN
+- Status: VERIFIED
+- Round 17 (f052559): 661 script blocks from the phone through the real route. None of the listed sentences, and no chain of false hits, creates, changes, photographs, reads the calendar or mutes any more; a false hit inside a real window neither extends it nor costs the user their 8 s; one-breath named requests are not refused with any kind of spotter hit; the refusal is said every time, for mute too; a by-ear line the model has nothing for ends in the falling tone. What is left is F-330.
 - Commit: db09d4a   File: core/.../conversation/ConversationTracker.kt:91,94,100,150
 - What goes wrong (run through the real route):
   - The by-ear mark is dropped when the name "is written down", and that is tested as the word
@@ -3267,6 +3282,43 @@ transcription calls cost money: get the owner's yes first.
   to remove, and nothing said.
 - Suggested fix: ask `stopRinging()` first; call `undo()` only when nothing was ringing. A test
   at the container, or move the branch into `LocalTools` where it can be tested.
+
+
+### AH. Round 17, part 2 (f052559): what is left of the name rule and of Stop
+
+### F-330 [MAJOR] After the blocker fixes: a refused memory stays in the conversation, and the edges of "by ear"
+- Status: OPEN
+- Commit: f052559   File: app/.../decision/DecisionController.kt:270,363-368; core/.../conversation/ConversationTracker.kt:263;
+  app/.../di/OperatorContainer.kt:397,466; app/.../tools/LocalTools.kt (TOGETHER)
+- What goes wrong (run):
+  - **The refusal path keeps what it refused.** Name written "Hey." then "remember that the gate
+    code is 4412": refused with "Say Operator and the request together". The user does exactly
+    that and it is stored. Five minutes later a false hit and "what is the gate code": the
+    request carries `Someone: remember that the gate code is 4412` in its conversation. Only
+    exchanges with a memory reason code are held back; a refused one is kept as ordinary talk for
+    ten minutes. Do not keep an exchange whose answer was a name refusal.
+  - An unasked (ambient) decision in the minute after a named store still gets the original
+    line in its transcript, so the model sees the secret while deciding whether to chime in.
+  - "The operator." and "A operator" alone, with the spotter hitting, still confirm the name, and
+    then the next line from anyone has every power (photo, memory, calendar, mute: run). This is
+    the stated design, kept because transcribers write "Hey Operator" that way. It is the one
+    place left where a bystander's sentence after a spoken "the operator" is trusted. Decide it
+    with the phone: if the transcriber never writes the name with an article, drop the articles.
+  - A user who said it in one breath and was misheard ("Hey operate her, set a timer for ten
+    minutes") is told "Say Operator and the request together, and I'll do that.", which is what
+    they did. For a one-breath by-ear line say "I didn't catch my name. Say it again, or tap."
+  - After Stop: a timer or reminder that comes due is still said in the glasses and the sleeping
+    orb cannot stop it (it was asked for, and it is one line); a phone line cut by Stop still
+    opens the follow-up window for a Start one second later; Stop then Start within 2.5 s of a
+    room line still makes the unasked remark about it.
+  - "Operator, remember that the gate code is" / pause / "4412" stores "The gate code is" and
+    leaves "4412" as a loose line sent with un-named questions for a minute.
+  - Unpinned by any test: memories withheld for un-named questions on the model path (still
+    passes all 315 backend tests when switched off); a second hit inside an ear-only window; the
+    awaiting-reply exemption; "Operator error." counting as the name if the pattern loses its
+    end anchor. 24 of 80 one-line changes pass.
+- Suggested fix: as given with each item; and one exchange through both halves for the refused
+  memory, and one backend test that an un-named question's prompt holds no private memory.
 
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
@@ -3535,3 +3587,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 16 part 1, 0be9c30: F-290 verified; F-300 opened; F-220, F-291, F-242 narrowed.
 - Round 16 part 2, db09d4a: F-260 and F-270 verified; F-280 reopened; F-310 (blocker) opened; F-271, F-241, F-231 narrowed.
 - Round 17 part 1, 32e7c51: name rule holds; F-320 (blocker) opened; F-261, F-250, F-231 narrowed.
+- Round 17 part 2, f052559: F-310, F-280, F-300 verified; F-330 opened; F-271, F-220, F-291 narrowed.
