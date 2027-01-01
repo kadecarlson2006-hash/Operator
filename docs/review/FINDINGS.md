@@ -1,10 +1,19 @@
 # Review findings
 
-Reviewed up to: ede8a4b
+Reviewed up to: ede8a4b; 8f6de1a for weather; f6555a3 to 6160378 are being checked
 Verdict: CHANGES NEEDED
-Round: 13
+Round: 14
 
 Open: 3 BLOCKER, 32 MAJOR, 13 MINOR. Verified: 74. Plus the build requirements in Part 2.
+
+## Round 14, part 1 (8f6de1a): weather
+
+- The bar is **met on the listed 158** from ten homes: no wrong forecast, nothing needlessly
+  searched. Alerts are ranked as asked.
+- Not accepted yet (F-220): the fix added "high" and "low" as weather words and "weather in high
+  point" now gets home's forecast; and 39 plain questions ("will it rain on me", "at practice")
+  moved from forecast to search. Three items in F-220.
+- `docs/review/weather-sentences.tsv` is committed on this branch, as the build agent asked.
 
 ## Round 13 summary, part 2 (7fa86d9, 9aa8fd9, ede8a4b): reaching Operator
 
@@ -2437,7 +2446,39 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 ### V. Round 12, part 4 (261ee86): weather acceptance re-run
 
 ### F-220 [MAJOR] Weather: two rules short, and the last fix sends plain home questions to search
-- Status: OPEN
+- Status: REOPENED
+- Round 14 (8f6de1a), real output from ten homes:
+  - **The listed 158: 0 wrong, 0 needlessly searched.** "At lake tahoe", "on the coast", "where
+    we're going", the filler openers and "high temperature today" all behave. Only the two weather
+    emergencies outrank the warnings, and a Storm Surge Warning is no longer hidden.
+  - **New wrong answer made by this commit:** "high", "low" and "outlook" were added to the list of
+    weather words, so "weather in high point" (a city of 110,000), "in high point north carolina",
+    "in high springs", "in low moor", "in Outlook" now get **home's forecast**; one commit ago they
+    were looked up. Still home's forecast: "weather at our cabin", "at my cabin", "at my
+    sister's" ("our" and "my" count as at home), "At lake tahoe what's the weather" (capital
+    "At"), "weather to the east", lower-case "winter park", "winter haven", "national city".
+  - **39 plain home questions that got the forecast one commit ago are now searched**: "will it
+    rain on me", "on us", "on the parade", "at practice", "at the ballpark", "at the house", "at
+    the farm", "at the football game", "on the golf course", "on Mother's Day", "on game day",
+    "where I'm standing". Still searched from before: "Today's weather", "Tomorrow's weather",
+    "Tonight's forecast", "Current weather", "Hourly forecast", "Also, ...", "Sorry, ...",
+    "Wait, ...", "Raining today?", "High today?". "High today?" is in the test's list of plain
+    questions and passes, because the test asks only the place-finder; the real route searches it.
+  - Half answers left: "Denver and then at home", "and also here", "as well as here".
+  - 37 of 93 one-line changes to the new lines pass every test. Putting the old alert rule back
+    passes every test. Two of the 158 are in the new eight-home test.
+  - **The list is committed: `docs/review/weather-sentences.tsv`** on this branch (158 rows:
+    sentence, expected class, note). It passes at 8f6de1a from all ten homes.
+  - What is left, and then Phase 4 is accepted off the hardware:
+    1. A name that is in the town table wins over every word list, in any case ("high point",
+       "winter park"). Look the words after the lead up first; consult the lists only when nothing
+       matches.
+    2. The 39 back to the forecast. The lists are fighting an open vocabulary in both
+       directions; one way out is to treat "the/my/our + thing", "me", "us", a day or an occasion
+       as home unless the thing is in a short list of away words (cabin, lake house, coast,
+       sister's, mom's, parents').
+    3. The tsv as a test through the real route (forecast, search, ask), not the place-finder
+       alone, from eight homes; and a test for the alert ranking that fails on the old rule.
 - Commit: 261ee86   File: backend/.../weather/Places.kt:100,135,140,144,228-235,294,314; weather/WeatherService.kt:140-146,216-222;
   backend/src/test/.../weather/PlacesTest.kt
 - What goes wrong (real output, 158 listed sentences and about 700 attack inputs from ten homes):
@@ -2986,3 +3027,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 12 part 4, 261ee86: F-150 verified; F-220 opened; Phase 4 three items from acceptance.
 - Round 13 part 1, ede8a4b: the new screens reviewed in code and pictures; F-230 (blocker), F-231, F-232, F-233 opened.
 - Round 13 part 2, ede8a4b: activation paths, chime and log test reviewed; F-240 to F-242 opened; plug-in list added (section Y).
+- Round 14 part 1, 8f6de1a: weather bar met on the listed 158; F-220 reopened for a new wrong answer and 39 needless searches; sentence list committed.

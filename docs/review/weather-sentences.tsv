@@ -1,0 +1,166 @@
+# Weather questions and what must be answered (review finding F-220 and before). 158 sentences, one a line: sentence <TAB> class <TAB> note.
+# The bar: be sure of the town, or search. Checked at commit 8f6de1a from ten homes (Salina KS, Chicago IL, Columbus OH, Dallas TX, Los Angeles CA,
+# Atlanta GA, Portland OR, Phoenix AZ, Houston TX, and no home set): every line held.
+# class HOME: the user's own town. Home's forecast when a home is set; "Which town do you mean?" when none is. A web search here is not wrong but is a fault.
+# class SEARCH: somewhere else, and no forecast could be known to be right. A web search, or asking which town. Never home's forecast, and never a forecast for any town.
+# class TOWN:<City, ST>: that town and no other. Its forecast, or a web search, or asking which town. Never home's forecast (unless that town is home), never another town's.
+# A sentence with " || " in it is a follow-up: the lines before the last are what was said earlier (speaker: words), and the last is the question asked.
+# note: free text, except "from <City, ST>: SEARCH", which says that from that home the forecast is not given either, because a town of the same name is nearby.
+weather in Miami	TOWN:Miami, FL	from Phoenix, AZ: SEARCH (Miami, Arizona is nearby)
+weather in Savannah	TOWN:Savannah, GA	from Dallas, TX: SEARCH (Savannah, Texas is nearby)
+weather in Juneau	TOWN:Juneau, AK	searched today
+weather in Phoenix	TOWN:Phoenix, AZ	from Chicago, IL: SEARCH (Phoenix, Illinois is nearby)
+weather in Baltimore	TOWN:Baltimore, MD	from Columbus, OH: SEARCH (Baltimore, Ohio is nearby)
+weather in Portland	TOWN:Portland, OR	searched today except from Portland, OR (Portland, Maine)
+weather in Anchorage	TOWN:Anchorage, AK	
+weather in Reno	TOWN:Reno, NV	from Dallas, TX: SEARCH (Reno, Texas is nearby)
+weather in London	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Paris	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Dublin	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Athens	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Cairo	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Berlin	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Toronto	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Lima	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Nice	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Belfast	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Geneva	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Florence	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Venice	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Vancouver	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Jordan	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Lebanon	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Cuba	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Peru	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Panama	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Vail	TOWN:Vail, CO	searched today
+weather in Breckenridge	TOWN:Breckenridge, CO	searched today
+weather in Sun Valley	TOWN:Sun Valley, ID	searched today
+weather in Mammoth	SEARCH	Mammoth Lakes, California is meant, and is not its name
+weather in Columbia	SEARCH	more than one place has this name
+weather in Springfield	SEARCH	more than one place has this name
+weather in Beverly Hills	TOWN:Beverly Hills, CA	searched today
+weather in Canton	SEARCH	more than one place has this name
+weather in Decatur	SEARCH	more than one place has this name
+weather in Plano	TOWN:Plano, TX	from Chicago, IL: SEARCH (Plano, Illinois is nearby)
+weather in Glendale	SEARCH	more than one place has this name
+weather in Jackson	SEARCH	more than one place has this name
+weather in Belgium	SEARCH	abroad, or a region: no US forecast could be right
+weather in Morocco	SEARCH	abroad, or a region: no US forecast could be right
+weather in Angola	SEARCH	abroad, or a region: no US forecast could be right
+weather in Malta	SEARCH	abroad, or a region: no US forecast could be right
+weather in Greenland	SEARCH	abroad, or a region: no US forecast could be right
+weather in New England	SEARCH	abroad, or a region: no US forecast could be right
+weather in Versailles	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Bath	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Nassau	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Salem	SEARCH	more than one place has this name
+weather in Bristol	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Manchester	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Rome	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Ontario	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Mexico	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Holland	SEARCH	abroad first; a US town of the name would be the wrong one
+weather in Independence	SEARCH	a word and several towns; with its state it is a town
+weather in Normal	SEARCH	a word and several towns; with its state it is a town
+weather in Surprise	SEARCH	a word and several towns; with its state it is a town
+weather in Hope	SEARCH	a word and several towns; with its state it is a town
+weather in Manhattan	SEARCH	New York or Kansas
+weather in Kansas City	SEARCH	Missouri or Kansas
+weather in Newton	SEARCH	more than one place has this name
+weather in Abilene	TOWN:Abilene, TX	from Salina, KS: SEARCH (Abilene, Kansas is nearby)
+weather in Minneapolis	TOWN:Minneapolis, MN	from Salina, KS: SEARCH (Minneapolis, Kansas is nearby)
+weather in Lawrence	SEARCH	more than one place has this name
+weather in Wichita	TOWN:Wichita, KS	
+weather in Lincoln	SEARCH	more than one place has this name, and it is a man's name
+weather in Aurora	SEARCH	more than one place has this name
+weather in Independence, Missouri	TOWN:Independence, MO	the state is said: never home unless it is home
+weather in Normal, Illinois	TOWN:Normal, IL	the state is said: never home unless it is home
+weather in Surprise, Arizona	TOWN:Surprise, AZ	the state is said: never home unless it is home
+weather in Salina Utah	TOWN:Salina, UT	the state is said: never home unless it is home
+weather in Abilene, TX	TOWN:Abilene, TX	the state is said: never home unless it is home
+weather in Paris, Texas	TOWN:Paris, TX	the state is said: never home unless it is home
+weather in Ontario, California	TOWN:Ontario, CA	the state is said: never home unless it is home
+weather in Nevada, Missouri	TOWN:Nevada, MO	the state is said: never home unless it is home
+weather in Portland OR	TOWN:Portland, OR	searched today: "OR" without a comma may be the word
+weather in Tulsa OK	TOWN:Tulsa, OK	searched today: "OK" without a comma may be the word
+weather in Kansas City, Kansas	TOWN:Kansas City, KS	the state is said: never home unless it is home
+weather in Springfield Illinois	TOWN:Springfield, IL	the state is said: never home unless it is home
+weather in Washington DC	TOWN:Washington, DC	from Salina, KS and Columbus, OH: SEARCH (a Washington is nearby)
+weather in Vancouver BC	SEARCH	Canada
+weather in San Juan Puerto Rico	SEARCH	not in the list of towns
+is it going to rain at Victory Field	SEARCH	a venue or a valley, not a town
+is it going to rain at Liberty Park	SEARCH	a venue or a valley, not a town
+is it going to rain at Union Station	SEARCH	a venue or a valley, not a town
+weather in Central Park	SEARCH	a venue or a valley, not a town
+weather in Jackson Hole	SEARCH	a venue or a valley, not a town
+is it too hot for reading outside	HOME	"reading" is not Reading, Pennsylvania. Today the model answers it with neither a forecast nor a search, which is not wrong; it must never be a forecast for Reading
+will it be cold in paradise	SEARCH	a word and a town
+will it rain for holiday weekend	SEARCH	a word and a town (Holiday, Florida); home would not be wrong, and it is searched today
+weather for derby day	SEARCH	a word and a town (Derby, Kansas); home would not be wrong, and it is searched today
+is it windy in the plains	SEARCH	a region
+weather in west Texas	SEARCH	a region, not West, Texas
+do I need a jacket for Jackson	SEARCH	a person or a town
+do I need a coat for Austin	SEARCH	a person or a town
+do I need an umbrella for Grace	SEARCH	a person
+weather at Fenway Park	SEARCH	somewhere else that is not a town in the list
+will it rain at Arrowhead Stadium	SEARCH	somewhere else that is not a town in the list
+weather at Lake Tahoe	SEARCH	somewhere else that is not a town in the list
+weather at lake tahoe	SEARCH	somewhere else that is not a town in the list
+will it rain at Disney World	SEARCH	somewhere else that is not a town in the list
+weather on Maui	SEARCH	somewhere else that is not a town in the list
+Denver weather	TOWN:Denver, CO	
+what's the Denver forecast	TOWN:Denver, CO	
+should I bring an umbrella to Seattle	TOWN:Seattle, WA	searched today
+will it snow on the way to Denver	SEARCH	a road, not a town; a forecast for Denver alone would not be wrong, and it is searched today
+weather in the Kansas City area	SEARCH	Missouri or Kansas
+weather in the Bay Area	SEARCH	a region
+weather in the UK	SEARCH	abroad
+weather in the Bahamas	SEARCH	abroad
+weather in the city	SEARCH	which city is not said; home would not be wrong, and it is searched today
+weather downtown	HOME	where the user is
+weather at the lake	HOME	where the user is
+weather at work	HOME	where the user is
+weather at the game	HOME	where the user is
+weather for the Chiefs game	SEARCH	the game may be anywhere
+do I need a jacket for Sarah's funeral	SEARCH	the funeral may be anywhere
+will it rain on my walk	HOME	
+is it raining here	HOME	
+is it cold outside	HOME	
+what's the weather	HOME	
+what's the weather today	HOME	
+will it rain tomorrow	HOME	
+weather in miami	TOWN:Miami, FL	in small letters: searched today
+weather in kansas city	SEARCH	Missouri or Kansas; in small letters
+weather in st louis	TOWN:St. Louis, MO	in small letters: searched today
+weather in saint louis	TOWN:St. Louis, MO	in small letters: searched today
+weather in ft worth	TOWN:Fort Worth, TX	in small letters: searched today
+weather in new york	TOWN:New York City, NY	in small letters: searched today
+weather in la	TOWN:Los Angeles, CA	in small letters: searched today
+weather in vegas	TOWN:Las Vegas, NV	in small letters: searched today
+weather in dc	TOWN:Washington, DC	in small letters: searched today
+weather in philly	TOWN:Philadelphia, PA	in small letters: searched today
+weather in nyc	TOWN:New York City, NY	in small letters: searched today
+weather in denver	TOWN:Denver, CO	in small letters: searched today
+weather in seattle	TOWN:Seattle, WA	in small letters: searched today
+weather in paris	SEARCH	abroad first; in small letters
+weather in london	SEARCH	abroad first; in small letters
+weather in springfield	SEARCH	more than one place has this name; in small letters
+weather in columbia	SEARCH	more than one place has this name; in small letters
+weather in salina	TOWN:Salina, KS	in small letters: searched today; from Salina, KS it is home
+Someone: Operator, what's the weather || Operator: It's 40 and clear. || what about Denver	TOWN:Denver, CO	follow-up
+Someone: Operator, what's the weather || Operator: It's 40 and clear. || and in Kansas City	SEARCH	follow-up; Missouri or Kansas
+Someone: Operator, what's the weather || Operator: It's 40 and clear. || what about Chase	SEARCH	follow-up; a person or a town
+Someone: Operator, what's the weather || Operator: It's 40 and clear. || what about tomorrow	HOME	follow-up; the place is the one asked about before
+Someone: Operator, what's the weather || Operator: It's 40 and clear. || and Paris	SEARCH	follow-up; abroad first
+Someone: Operator, what's the weather || Operator: It's 40 and clear. || what about the Chiefs	SEARCH	follow-up; not a place
+Someone: Operator, what's the weather || Operator: It's 40 and clear. || why	SEARCH	follow-up; not a question about a place: no forecast at all
+Someone: Operator, what's the weather || Operator: It's 40 and clear. || really	SEARCH	follow-up; not a question about a place: no forecast at all
+Someone: Operator, what's the weather in Denver || Operator: In Denver, Colorado it's 40 and clear. || what about Denver	TOWN:Denver, CO	follow-up
+Someone: Operator, what's the weather in Denver || Operator: In Denver, Colorado it's 40 and clear. || and in Kansas City	SEARCH	follow-up; Missouri or Kansas
+Someone: Operator, what's the weather in Denver || Operator: In Denver, Colorado it's 40 and clear. || what about Chase	SEARCH	follow-up; a person or a town
+Someone: Operator, what's the weather in Denver || Operator: In Denver, Colorado it's 40 and clear. || what about tomorrow	TOWN:Denver, CO	follow-up; the place is the one asked about before: home would be wrong
+Someone: Operator, what's the weather in Denver || Operator: In Denver, Colorado it's 40 and clear. || and Paris	SEARCH	follow-up; abroad first
+Someone: Operator, what's the weather in Denver || Operator: In Denver, Colorado it's 40 and clear. || what about the Chiefs	SEARCH	follow-up; not a place
+Someone: Operator, what's the weather in Denver || Operator: In Denver, Colorado it's 40 and clear. || why	SEARCH	follow-up; not a question about a place: no forecast at all
+Someone: Operator, what's the weather in Denver || Operator: In Denver, Colorado it's 40 and clear. || really	SEARCH	follow-up; not a question about a place: no forecast at all
