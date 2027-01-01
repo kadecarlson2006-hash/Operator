@@ -4,7 +4,7 @@ Reviewed up to: 9439464 (the head of main; nothing is waiting to be reviewed)
 Verdict: CHANGES NEEDED
 Round: 26
 
-Open: 1 BLOCKER, 24 MAJOR, 15 MINOR. Verified: 100. Plus the build requirements in Part 2.
+Open: 1 BLOCKER, 10 MAJOR, 24 MINOR. Verified: 106. Plus the build requirements in Part 2.
 
 
 ## Where each phase stands (round 21)
@@ -12,16 +12,28 @@ Open: 1 BLOCKER, 24 MAJOR, 15 MINOR. Verified: 100. Plus the build requirements 
 | Phase | Reviewer's position |
 |---|---|
 | 1 "Hey Operator", 2 Hearing, 3 One START button | Accepted off the hardware (round 5) (withdrawn at a991471 for F-390; restored at 936bdec, where the sound side is byte-for-byte as it was). F-020 is a stated limit: late, not lost, in rooms that never go quiet |
-| 4 Weather, speed | Accepted off the hardware (round 15); F-220 open on a few time phrases |
+| 4 Weather, speed | Accepted off the hardware (round 15); F-220 closed in round 26; F-213 minor |
 | 5 Camera | Accepted off the hardware (round 9) |
 | 7 Conversation | Close. **F-330 (blocker) is down to four narrow holes**: a memory read back, a "?" on a command, reminder text, sixteen cuts. Then F-370 leftovers, F-261, F-212. R-46 (the exchange suite) is accepted |
-| 8 One-screen app | Close: F-232 small items, F-233 tests; a voice picker is accepted as after plug-in day |
-| 9 Ways to reach Operator, sounds | Not accepted: F-240, F-241, F-300; most of what is left is HW |
+| 8 One-screen app | Close: F-231 (two notices for refused permissions), F-232 and F-233 minor; a voice picker is accepted as after plug-in day |
+| 9 Ways to reach Operator, sounds | F-240, F-241, F-300 closed off the hardware (rows in F-400). **Open: F-053 (a stray key event can undo a mute)** |
 | 10 Security, spending, supervision | Spending limit accepted; F-242, F-250 open; F-291 away from home: items 1 to 5 verified, small things left, then the real tunnel decides |
 | 6 Freeze | Not started |
 
 Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
 "ready for review". Please bring it in line with this one.
+
+## Round 26, part 3: the newer findings checked again at 9439464
+
+The sixteen open findings from rounds 12 to 23 were each checked against the current code.
+
+- **Closed: 7.** F-220 outright; F-210, F-212, F-240, F-241, F-271 off the hardware, with their
+  hand checks gathered in F-400 (F-300 was closed already).
+- **Lowered to minor, one or two items each: 8** (F-211, F-213, F-232, F-233, F-242, F-250,
+  F-261, F-291).
+- **Still major: F-231** (nothing tells the user that Stop is missing from the notifications
+  when those are refused, or that Bluetooth was refused).
+- **F-400** lists ten rows for the plug-in page.
 
 ## Round 26, part 2 (9439464): what is said by name stays with its user
 
@@ -2795,7 +2807,8 @@ A sub-review compiled `:core` and the phone tools from e77b910, ran about 210 st
 tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-210 [MAJOR] Phone calls (R-43): no sign when it goes quiet or comes back, and START during a call does nothing
-- Status: OPEN
+- Status: VERIFIED
+- Round 26 stock-take (9439464): closed off the hardware: nothing is left in code; its rows for the plug-in page are in F-400. The dropped-question sentence opens no window and does not survive a stop. Accepted as stated limits: Operator speaks over a talker after two seconds; a reminder due during a call while Operator is stopped arrives as a notification.
 - Round 14 (6160378): fixed in code (HW for every sound): a tone at both edges, "I dropped your question when the call came in.", START during a call waits and the notification says so. Left: that sentence opens an 8 s un-named follow-up window after the call and is kept across Stop, so it can be said at a later start; the three items the reply lists as open; no test for any of it.
 - Commit: e77b910   File: app/.../audio/CallMonitor.kt; app/.../di/OperatorContainer.kt:265,361-377,493;
   app/.../audio/GlassesAudioCoordinator.kt:41-46; app/.../transcription/TranscriptionService.kt:91-96
@@ -2820,8 +2833,9 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
   START during a call keeps the session and opens the microphone when the call ends; a test that
   Operator's own recording is not a call.
 
-### F-211 [MAJOR] Words for the ear (R-44): ranges of money and temperature are garbled, and "go on" is ignored
+### F-211 [MINOR] Words for the ear (R-44): ranges of money and temperature are garbled, and "go on" is ignored
 - Status: OPEN
+- Round 26 stock-take (9439464): left: the symbol form takes another rule: "It is 70°F - 8°F above average." is spoken "70 degrees to 8 degrees above average" (`SpeakableText.kt:37` runs before the guard); "35 degrees - 30 degrees below zero" keeps its dash. Everything else listed is right.
 - Round 25 (936bdec): the four listed sentences are right. Misses: "70°F - 8°F above average" is still read as a range (the symbol form takes another rule); "35 degrees - 30 degrees below zero" keeps its dash.
 - Round 24 (a991471): "30 degrees - 35 degrees below zero" is a range again. New miss: "It is 40 degrees - 8 degrees above average." is now spoken "40 degrees to 8 degrees above average" (it was right before). A range needs the second number to be the larger.
 - Round 23 (f8fabd2): "5 degrees - 3 degrees colder" is right; the exclusion is too wide: "30 degrees - 35 degrees below zero" and "60 degrees - 65 degrees above normal" are ranges and are no longer read as "to". "make it 350 degrees" is ignored; "make it 50%" un-named still draws the nudge (the symbols are stripped before the match).
@@ -2852,7 +2866,8 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
   never cut after a capitalised abbreviation of four letters or fewer followed by a capital.
 
 ### F-212 [MAJOR] The calendar (R-42): holidays crowd out appointments, titles can reach the model, and a reading cannot be stopped
-- Status: OPEN
+- Status: VERIFIED
+- Round 26 stock-take (9439464): closed off the hardware: nothing is left in code; its rows for the plug-in page are in F-400. Every listed question parses and answers; "at 11" at noon with the meeting still running gives the meeting; two things at three are listed and nothing is removed. Six ordinary wordings that still go to the model ("any meetings today", "what's scheduled for Friday", "what's happening tomorrow") are in F-400.
 - Round 25 (936bdec): the three questions are the calendar again. Miss: "what meetings are scheduled for Friday".
 - Round 24 (a991471): "at 9" at 10:15 is right in every case run (this morning's only while it is still going on). Over-corrected: "what appointments have I got on Monday", "what meetings are there tomorrow" and "how many meetings" are no longer calendar questions; they were.
 - Round 23 (f8fabd2): four more questions answer from the calendar. Side effects: "what events are there tonight" is now the calendar (it may be about the town); "am I free at 9" asked at 10:15 is now 9 this morning (the 90-minute grace is too wide: it was meant for a meeting still running).
@@ -2885,8 +2900,9 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
   transcript, ratings and the paid voice; STOP and a heard dismissal stop the phone's voice too;
   a Settings link when the question can no longer be shown.
 
-### F-213 [MAJOR] Waiting times (R-45): not every answer is measured, failures are filed as quick phone answers, and 11 s is under the project's own search time
+### F-213 [MINOR] Waiting times (R-45): not every answer is measured, failures are filed as quick phone answers, and 11 s is under the project's own search time
 - Status: OPEN
+- Round 26 stock-take (9439464): left: **"Still looking." closes the microphone for about a second** (`CuePlayer.kt:144,155`: it is said through the deafening path), so "Operator, never mind" said over it is not heard. Say it without closing the microphone, as the tones are. No test that a silent ending closes the time measurement (container wiring).
 - Round 19 (27058dc): done: the measurement ends when nothing is said; the Alamo question no longer gets the memory wording; a test holds the phone's limit above the computer's. Left: "Still looking." closes the microphone while it is said; the first two have no test.
 - Round 14 (6160378): fixed: counted from the last word; failures and memory have their own kinds; 15 s / 16.5 s with "Still looking." at 8 s, once, in the phone's voice, not over the answer; a timed-out memory command says "I'm not sure it went through. Ask me what I remember before you try again." Left: a question that ends in silence still voids the next measurement; "Still looking." deafens the microphone for about a second, so "never mind" said then is lost; the memory wording is also given to "do you remember the Alamo?"; the 16.5 s can be set below the backend's 15 s with tests green.
 - Commit: e77b910   File: app/.../decision/ResponseTimes.kt:18-22; OperatorContainer.kt:345,349,480-482;
@@ -2914,7 +2930,8 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 ### V. Round 12, part 4 (261ee86): weather acceptance re-run
 
 ### F-220 [MAJOR] Weather: two rules short, and the last fix sends plain home questions to search
-- Status: OPEN
+- Status: VERIFIED
+- Round 26 stock-take (9439464): closed. The six time phrases ("at bedtime", "at half past six", "at some point today", "in a little while", "on my birthday", "by the time I get home") get the home forecast without "In Salina:" on the real route. Plain times that go to search instead ("at dinnertime", "at twenty past four", "at sundown") are allowed by the bar and noted in F-400.
 - Round 20 (c3b30a5): the lists are gone and the result is the one accepted: the town is said for any place-like phrase (30 of 130 plain questions, nearly all "at the office" kind), never missing where home was assumed (0 of 40), "In Normal: Normal highs near 79." Left, small: it is said for "at bedtime", "at half past six", "at some point today", "in a little while", "on my birthday", "by the time I get home". Accepted as good enough off the hardware; this finding closes when those time phrases are in.
 - Round 19 (1e1285b): ten of the fifteen places carry the town again; no prefix without a forecast. Left (run): "first landing state park", "the general store", "the bed and breakfast", "the work site", "the weather station" still lack it; "practice", "pickup" and "on the news" still carry it, contrary to the reply; new false ones: "weather on Easter Sunday", "over the Christmas holidays", "in the summer months"; 31 of 130 plain questions in one set carry it (the office, the patio, my commute, the drive home); home "Normal" with the answer "Normal highs near 79." gets none (a sentence-initial capital passes for the name). None of the prefix logic is pinned by a test. As with F-271: the word lists will not converge. Say the town whenever home was assumed for any "at/on/in + place" phrase that is not a bare time word, and accept "In Salina:" on "at the office"; it is true and costs two words.
 - Round 17 (f052559): "In Salina:" is now put there in code, after the cut and the speech clean-up, when home was assumed for a place not understood and the answer does not name the town; plain questions carry it 1 time in 67 (was 10); every silent case on the cost list carries it. Left: the new exclusion words match as prefixes, so real places lose it: "weather at easter island", "at christmas mountain", "at sunset point", "at the summer house", "at the fall festival", "at lunch creek": exclude those words only when nothing but a time word follows. Still prefixed though not places: "at midday", "at recess", "on trash day". A refusal gets the prefix too ("In Salina: I couldn't check the forecast right now."). Home "Normal" or "Mobile": the word in the answer counts as the town.
@@ -3046,6 +3063,7 @@ pictures. Nothing was built or run; on-device behaviour is inference and marked 
 
 ### F-231 [MAJOR] Controls that strand, mislead or surprise
 - Status: OPEN
+- Round 26 stock-take (9439464): left: with notifications refused there is no Stop in the shade and nothing says so on the product screens; a refused Bluetooth permission is mentioned only in Diagnostics, and first-run step 2 offers Bluetooth settings, not the permission.
 - Round 18 (d0261c2): returning from the phone's settings clears the locked button, and the rule's values survive rotation (read only; compiled by CI). Left as the reply says: telling the user that Stop is not in the notifications when those are refused, and a refused Bluetooth permission.
 - Round 17 (32e7c51): the microphone is asked for alone; a second refusal is known at once. Left: a third dismissal (tap outside) locks the button to Settings with "Your phone won't ask about the microphone again", which is false, and it stays locked after the user fixes it in Settings until the app is swiped away: clear it on resume. Rotation mid-dialog loses the two values the rule needs, giving one dead tap. With notifications refused the listening notification and its Stop are invisible and the user is still not told. Nothing on the product screens mentions a refused Bluetooth permission.
 - Round 16 (db09d4a): Diagnostics: the first touch shows the warning, the second opens. The warning appears above the button, so the button moves from under the finger.
@@ -3089,8 +3107,9 @@ pictures. Nothing was built or run; on-device behaviour is inference and marked 
   last decision; a reason under "Hear it"; dark system-bar style; Diagnostics read-only outside
   debug builds, or behind a confirmation.
 
-### F-232 [MAJOR] The look: close on the home screen, not there on first run and Settings
+### F-232 [MINOR] The look: close on the home screen, not there on first run and Settings
 - Status: OPEN
+- Round 26 stock-take (9439464): left, seen in the committed pictures: at large text the caption's thumbs are cut by the bottom row; "... Tap to try again." stands directly above a "Try again" button; chip and Mute stack by font scale, not by measured width.
 - Round 19 (27058dc): the pictures are in at 40bd02c and I looked at the ten that changed: step 3 titles follow the state, the trouble lines end "Tap to try again.", the chip and Mute stack at large text, the notification says "Stop listening", Voice says it cannot be changed from the phone, and the build agent puts a voice picker after plug-in day: accepted as a stated limit, since the owner has not asked for it by name. The words match what a tap does in every trouble state (read). Left: at 200 % the caption's thumbs are cut by the bottom row; "Find your computer" says "Tap to try again" above a "Try again" button; the chime and stacking rule is a font-scale threshold, not a measure of width.
 - Round 15 (4ede81d): done at 4ede81d (seen in the pictures and read): dots and orb steady across the first-run steps at normal text size, a call has its own face with no Mute, the address label, the Memory row texts, step 2 drawn still. Left: (2) Voice is not a choice and speaks of a "settings file"; (5) no cue that step 2 scrolls at 200 %; the chip wraps to "No / glasses" at 200 % (no line limit); the trouble sentences on home do not say that a tap tries again; step 3 keeps "Say ..." as its title while the line under it says "One moment...", "Looking for your computer..." or "Thinking..."; step 3 not in session shows "Tap the circle to start" with nothing under it even when the microphone is blocked; the notification's button still reads "Stop".
 - Round 14 (4ce4247): done: ringed asleep orb, bars when speaking, step dots, pinned buttons, values and chevrons, titled privacy pairs, dim Diagnostics, line height. Left: (1) the first-run orb and dots change height on every step, because the column spaces dots, orb and text evenly: pin the dots and the orb and let only the text move; (2) Voice is still not a choice and says "the one in Operator's settings file on your computer"; (3) the on-a-call screen shows the muted orb beside a button that says "Mute": give a call its own face and hide the button; (4) the address field's floated label is still monospace (`bodySmall`); (5) at 200 % the sentence "answers out loud" is the one below the fold on step 2, with nothing to show it scrolls; (6) the Memory row is blank while loading and on error; (7) step 2 with glasses connected draws the live listening orb while the microphone is closed; (8) the chevron and the caption do not use the one curve; (9) "paired" and "Install the app again from this computer" still reach the Memory row from the backend's 401 text.
@@ -3136,8 +3155,9 @@ pictures. Nothing was built or run; on-device behaviour is inference and marked 
   11. Pin Settings and the first-run button below the scrolling area.
   12. A line-height on body text and a proper label style on the address field.
 
-### F-233 [MAJOR] The screen tests pass with the wiring removed, and pictures are missing
+### F-233 [MINOR] The screen tests pass with the wiring removed, and pictures are missing
 - Status: OPEN
+- Round 26 stock-take (9439464): left: no device test for the refused-permission path or for the state after the process is killed; the build agent proposes both for after plug-in day. Accepted as that: they are in F-400 as rows to try by hand.
 - Round 14 (dd43267): the emulator now gets a first answer from a pretend computer: the question with the name stripped, the answer on screen, speech state playing, stopped from the orb, session still on, no fixed sleeps. It asserts state, not sound. Still missing: the permission-refused path on a device, the wiring in `Front.kt`, mute and unmute through the screen's button, state after the process is killed. Ten more pictures are in (4ede81d).
 - Commit: ede8a4b   File: app/src/test/.../ui/ScreensTest.kt; app/src/test/.../front/FrontTest.kt;
   app/src/androidTest/.../StartTest.kt
@@ -3165,7 +3185,8 @@ ask window, mute, unmute or stop Operator: everything but the launcher and the t
 exported, and the tile is bound by the system only.
 
 ### F-240 [MAJOR] Ways to reach Operator (R-30): what is wrong in the ones that were built
-- Status: OPEN
+- Status: VERIFIED
+- Round 26 stock-take (9439464): closed off the hardware: nothing is left in code; its rows for the plug-in page are in F-400. Accepted as stated: muted with the glasses away, the first press unmutes without a tone. What a stray key event may do is F-053.
 - Round 19 (27058dc): a single headset press while muted unmutes with the rising tone; while the glasses are away it carries on with the phone, with the tone and no words (read). The button is held while muted, so a play/pause meant for music may unmute instead (HW). Muted and away together: the first press unmutes with no tone.
 - Round 14 (6160378): fixed: next and previous ignored; the session reports paused unless speaking (whether the button then still arrives is HW); the tile says "Speaking". Not as the reply says: the button is kept while muted "because it is how to unmute", but a headset press while muted does nothing; only the tile unmutes.
 - Round 14 (4ce4247): fixed and run: a press counts from when it was made (a line begun before the press is room talk, in the tracker and the gate); Ask while speaking survives; the shortcut is ignored when launched from history. The media-session items are answered in 85a78b6, being checked.
@@ -3207,7 +3228,8 @@ exported, and the tile is bound by the system only.
   unless Operator is speaking, handles play/pause only, and is given up while muted.
 
 ### F-241 [MAJOR] The chime (R-31, R-32): it can promise what the engine then refuses, and a tap deafens the first word
-- Status: OPEN
+- Status: VERIFIED
+- Round 26 stock-take (9439464): closed off the hardware: nothing is left in code; its rows for the plug-in page are in F-400. Five false hits in a minute give the sentence once and four falling tones; a real request by ear gets the sentence each time.
 - Round 21 (6fa6cc2): a short by-ear line now gets the sentence and not the tone. It has no limit: nineteen of twenty common room lines after a false hit ("oh really", "see you later", "hold on", "bless you") each draw four seconds of "I didn't catch my name. Say it again with the request, or tap and then ask." in the wearer's ear, five times in a minute for five false hits. Say it once a minute and use the tone otherwise; the bookkeeping for that exists already. How often the spotter false-fires is HW.
 - Round 19 (27058dc): as claimed: after a name only the phone heard, "pass the salt" is sent nowhere and ends in the falling tone, and a question is answered. The cost is wider than "Chiefs score": "a request" means a question mark or one of about 35 opening words, so "weather tomorrow", "capital of Australia", "spell necessary", "define ubiquitous", "translate hello to Spanish", "turn up the volume", "take a picture", "directions to the airport", "the news" get only the tone whenever the half-second name clip is written "Oprah.", "Thank you." or comes back blank; "Chiefs score?" with a question mark is answered. How often that clip is miswritten is the HW question that decides this. Until then, prefer the sentence to the tone for a short line after a chime: the user did hear "go ahead".
 - Round 16 (db09d4a): the thinking tick is fixed (modelled: sounds when the answer is not ready 1.5 s after the last word, silent when it is). The falling tone for "it was not for Operator" is not what happens in the main case: after a false hit, "pass the salt" goes to the model and its answer is spoken, or "I don't have an answer for that one." For a by-ear line, end in the falling tone instead.
@@ -3241,8 +3263,9 @@ exported, and the tile is bound by the system only.
   continued or the name came last; the tick, the falling tone and the "not over speech" rule as
   R-31 has them; the camera needs the name in the transcript, not only the spotter's word.
 
-### F-242 [MAJOR] The log test (R-52) covers one class
+### F-242 [MINOR] The log test (R-52) covers one class
 - Status: OPEN
+- Round 26 stock-take (9439464): left: dated model names are hidden in the log (see the round 26 note).
 - Round 26 (e6a9ce8): `gemma-3-27b-it` is shown and `gpt-4417` hidden. Regression: real dated model names are now hidden, so a wrong-model error no longer says which (`openai/gpt-4o-2024-08-06`, `openai/o1-2024-12-17`, `mistralai/mistral-large-2411`, `deepseek/deepseek-r1-0528`, and a dozen more). Allow a date or a four-digit suffix after a known model word; or simply show any word equal to a configured model id.
 - Round 24 (a991471): most makers' names are now shown; `google/gemma-3-27b-it` is still hidden, and digits after a model word pass (`openai/gpt-4417`).
 - Round 23 (f8fabd2): JSON of unstated length is refused with 411 and a wrong content type with 415 (run on the real server); a wrong model id in `.env` now logs as "...", because the maker list is short (x-ai, moonshotai, perplexity and others missing); all-digit parts after a maker prefix pass. See F-291 item 2 for the cost of the 411.
@@ -3311,8 +3334,9 @@ transcription calls cost money: get the owner's yes first.
 
 ### Z. Round 14, part 2 (d04b079, 4ce4247): waiting for the glasses, and the reworked screens
 
-### F-250 [MAJOR] What the screen says about the sound is the plan, not the fact; and the pause has rough edges
+### F-250 [MINOR] What the screen says about the sound is the plan, not the fact; and the pause has rough edges
 - Status: OPEN
+- Round 26 stock-take (9439464): left: the one re-say after a dropout is a second paid voice request (the fetched audio is not kept); a later answer with the same words is not re-said; no JVM test constructs the container. The rest is hardware (F-400).
 - Round 20 (c3b30a5): the re-say is once per answer: six dropouts give two voice requests (seven before), then the failure tone; carry-on drops it. Left: the fetched audio is not kept (one extra request), a later answer with the same words is not re-said, (7).
 - Round 19 (1e1285b): 8d54bcf: an answer cut by a dropout under 700 ms is said again from the start. Modelled on the real classes: there is no cache, so each re-say is a new paid voice request, and there is no limit: six 300 ms dropouts 2.5 s apart start the answer seven times, with seven requests. A press during the dropout chooses "carry on with the phone", and the answer ("The gate code is 4412.") then starts again with the glasses gone (whether from the loudspeaker is HW). A new answer in the 700 ms makes the re-say fail and the failure tone plays over it. Re-say once per answer, keep the audio already fetched, and clear it on carry-on, a press, or a new answer. The test's "and once" passes only because its fake voice is still busy.
 - Round 18 (d0261c2): (5) modelled on the real `Pausing`: an answer that lands in a dropout under 700 ms is said once on return; over 700 ms it is dropped with the paused tone; Stop abandons it. (6) the words are as written for each case. Left: a request heard during the 700 ms is carried out by the phone (a reminder is set) and, if the glasses do not return, never confirmed: do not start phone requests while holding; with flapping glasses an answer can be cut with no tone and never repeated; the held answer is spoken the instant the glasses are seen, before the route settles, where the tone waits 700 ms (HW); the emulator test counts speech from before the question, so it passes with the hold broken; leaving `holding` true after the drop passes every test. 8d54bcf (the cut answer said again) is being checked.
@@ -3374,8 +3398,9 @@ transcription calls cost money: get the owner's yes first.
 - Suggested fix: a continuation may replace only what its own first half made: carry the id of
   the utterance that made `latest`, and replace only when the continuation continues that id.
 
-### F-261 [MAJOR] The rule holds, and the conversation around it is stiff
+### F-261 [MINOR] The rule holds, and the conversation around it is stiff
 - Status: OPEN
+- Round 26 stock-take (9439464): left: "remind me at five to call Dana" / "Operator, who wrote Moby Dick?" / "Operator, no, make it six" goes to the model and the reminder stays at five (after "what time is it" the same correction works): a named correction within a minute of the set should still reach the reminder, with the read-back. Un-named "make it ten" draws "Say my name with that." by stated decision.
 - Round 18 (d0261c2): **the rule holds again:** 2,619 sequences, over 1,600 un-named and by-ear lines (a grid of 1,020 built for what this commit loosened, and 35 un-named yes-variants through the real route): nothing created, changed, confirmed, removed, silenced, snoozed or deleted. Done and run, by the earlier numbers: 2 (a time, date, list or time-left question in between keeps the open question), 3, 4 ("What time tonight?"), 5 (parts of a day in one breath; the day after tomorrow refused; "tomorrow" then "at nine" is tomorrow 9 AM), 6, 8, 9 (snooze until a time), 10 (further fragments stay on the phone: no request), 11, 12. The times matrix at six clocks: 83 of 540 cells changed, none for the worse. Left: F-350; "Operator, I'm up" to an alarm ends an open question; a timer set in between still ends the open question without a word; bare "do" is now a yes ("Operator, do" deletes); "Changed." is said before "I can't ring an alarm", with the alarm gone; in one breath a part of day inside the subject is taken as the time ("remind me to ask what's on this afternoon" sets 3 PM; the read-back shows it); after a memory is stored "cancel it" and "undo" go to the model; three name guards on the new lines can be removed with every test green (a bystander's "I'm up" would stop the alarm, a bystander's "cancel it" would cancel): one exchange with an alarm ringing and an un-named "stop" pins the last.
 - Round 17 (32e7c51): **the rule still holds with the new leniencies:** 436 sequences through the real chain, 274 un-named lines: no un-named or by-ear "no, make it six", "never mind", "stop", "snooze", "yeah go ahead" or "tomorrow morning" changed anything, silenced an alarm or deleted a memory. Done and run: "Start with my name" once a session; the vaguer times as an answer, each read back with day and hour, right across the clock change; corrections that never make a second item; "never mind" for a minute says what went; stop and snooze on a ringing alarm; the yes-phrases; the button without private memories. Left, all run:
   1. F-320.
@@ -3461,7 +3486,8 @@ transcription calls cost money: get the owner's yes first.
   no mute. When the transcript confirms the name, the mark is dropped for the rest of the window.
 
 ### F-271 [MAJOR] "A line that opens or ends with somebody's name is not for Operator" drops real answers and follow-ups
-- Status: OPEN
+- Status: VERIFIED
+- Round 26 stock-take (9439464): closed off the hardware: nothing is left in code; its rows for the plug-in page are in F-400. A line the model judges not meant for it no longer closes the follow-up window; the narrow rule is in place. How the live model judges is the plug-in page, row 8.
 - Round 20 (c3b30a5): the rule is now the narrow one (a listed name with a comma or "!", and the assistants' names). As expected, more room lines reach the model: 38 of 61. The new instruction lets the model answer NOT_A_REPLY for an un-named line plainly said to somebody else. When it does, the phone says nothing, plays no tone, **and closes the follow-up window**, so a wrong call by the model eats the user's follow-up and the retry after it: keep the window open on NOT_A_REPLY. The same text ("this came just after you spoke") is sent for by-ear lines, where it is untrue. How often the live model gets this right is the live-run question; it is on the plug-in list.
 - Round 19 (1e1285b): the five follow-ups are answered again. The cost (run, 82 new lines): fourteen room lines that were dropped are now sent to the model: "are you okay Mom", "can you hear me Dad", "can you help me Mom", "could you pass that Sarah", "did you hear that Mike", "do you want some Sarah", "will you stop it Kevin". This rule has now moved five times and errs both ways each time. Stop tuning it: keep only the cases that are certain (a line that opens with a listed name and a comma; "Hey Siri / Alexa / OK Google"), let everything else through, and rely on the model's instruction to stay silent on talk that is not for it. Measure that with the live model on plug-in day.
 - Round 17 (f052559): better on both lists (wrongly dropped follow-ups about a person: 8 of 78, was 21; replies while awaited: none wrong). **New regression:** a follow-up to Operator that has "you" in it and ends with a given name is dropped: "Can you tell me about Michael?", "What do you know about Taylor?", "how do you spell Eleanor", "could you remind me to call Mom", "can you call Dad". All were answered one commit ago. The "you ... Name" test needs the comma. Still answered though for somebody else: titles ("Dr. Patel,"), address words not on the list (kids, dude, sir, coach), names not on the list.
@@ -3541,8 +3567,9 @@ transcription calls cost money: get the owner's yes first.
   where the old read would have waited (HW). A short sound in the second after start can still
   block the main thread until the name model has loaded (`spares` waits for it).
 
-### F-291 [MAJOR] Away from home (R-50c): the tunnel as proposed would not "just work"
+### F-291 [MINOR] Away from home (R-50c): the tunnel as proposed would not "just work"
 - Status: OPEN
+- Round 26 stock-take (9439464): left: a late reply after the tunnel dropped flips "can't reach" back to connected for one request (`BackendLocator.kt:79`: compare against when the request began); "desk" (a short MagicDNS name) becomes `http://desk:8080` and is not seen as a tunnel. The page wording is done.
 - Round 24 (a991471): items 1 to 5 are done, on the real classes: the order is pinned (both order changes now fail); the 411 is for JSON only (57 requests on the real server: chunked audio to `/transcribe` 200, chunked JSON 411, oversize 413, wrong type 415, no token 401); the spoken line "I can't reach your computer. Tailscale may be off on your phone." is recorded in advance and said on the same condition as the screen's (no test names it); the page has both additions, the phone's sign-in, the battery setting and the undo; the trailing dot, "https//", and the edges of 100.64/10 are right over 105 inputs; with Funnel on the script prints only FAIL. Left, all small: a good reply clears the trouble line only on five routes and a late reply after the tunnel dropped can flip it back to connected for one request; "desk" (a short MagicDNS name) is plain HTTP; 12 of 37 one-line changes still pass; the page's word on the build is one vague sentence: say "debug build, installed from your computer; it cannot be updated from a store". **Accepted off the hardware when those are done; the real tunnel decides the rest (Part 3).**
 - Round 23 (f8fabd2): the Tailscale support is in (b005c8c) and **nothing unsafe was found**: the backend is not exposed, no cleartext is allowed in release (the main manifest adds only network-state; the one cleartext flag is the old debug manifest), the system trust store is used with no pinning or verifier override, the token is still required behind the proxy (401 without it, run), and neither the script nor the page asks for or prints a key. Conditions 2 to 6 are met; the start script runs only `tailscale status --json` and `tailscale serve status` and changes nothing. Left, before this closes off the hardware:
   1. **"Tried first" is still not pinned.** In the new test the address in use already equals the typed one, so the order cannot matter; the same two order changes pass all twelve tests. Make the address differ first (typed fails, another is found), then bring typed back and assert it is tried and used.
@@ -4014,6 +4041,42 @@ transcription calls cost money: get the owner's yes first.
   tap; twenty ordinary questions at home, counting clips per question; a cough mid-question;
   the chime itself in the glasses' microphone raising the level.
 
+
+### AO. Round 26: what only the plug-in page can carry
+
+### F-400 [MINOR] Rows to add to `docs/PLUG_IN_DAY.md`, and small things found on the way
+- Status: OPEN
+- Commit: 9439464   File: docs/PLUG_IN_DAY.md
+- The findings closed off the hardware in round 26 each leave a check that only the phone and
+  glasses can make. Add these rows (the existing rows 1, 3, 8, 10, 11, 12, 15 to 20, 22, 24 to
+  26 stay):
+  1. Press START during a call, then hang up: it starts listening by itself, with a tone.
+  2. Ask something, take a call before the answer, hang up: a tone at both ends and "I dropped
+     your question when the call came in."
+  3. Airplane mode on, "Operator, what's on my calendar?": still read aloud.
+  4. Mute, then press the temple once: it unmutes with the rising tone.
+  5. **Muted, music playing: pause it from the glasses or a headset, holding the press a moment:
+     still muted. Connect to the car while muted: still muted.** (F-053.)
+  6. Turn off the phone's microphone switch in quick settings while Operator listens: note what
+     the screen and the voice say.
+  7. Ask something that needs a search; if "Still looking." comes, say "Operator, never mind"
+     over it: does it stop. (F-213.)
+  8. Walk out of range for a second during an answer and come back: said once more from the
+     start, in the glasses. With a car kit or earbuds and no glasses: the screen names where
+     answers play.
+  9. Refuse the microphone at first run, then allow it from the phone's settings: the app
+     recovers without a reinstall. Force-stop the app while listening and open it again: it
+     offers to resume and does not listen by itself.
+  10. A cafe, a car, wind: one breath, name-chime-question, a follow-up, a tap; count the
+      answers and the seconds. With the owner's yes, a minute of each recorded through the
+      glasses for tuning (F-020).
+- Small things found while checking, none urgent: plain times go to search instead of the home
+  forecast ("will it rain at dinnertime", "at twenty past four", "at sundown", "in the middle
+  of the night": `Places.kt:145` lacks words that `WeatherQuestion.kt:76` knows); six calendar
+  wordings go to the model, which has no calendar ("any meetings today", "what's scheduled for
+  Friday", "is anything scheduled for tomorrow", "which meetings do I have Friday", "what
+  meetings are on my calendar for Friday", "what's happening tomorrow").
+
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
 
@@ -4302,3 +4365,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 25 part 2, 936bdec: F-330 still blocker (two structural changes asked); F-370 items 1, 3, 4 verified; R-46 near accepted.
 - Round 26 part 1, e6a9ce8: F-051, F-055 verified; F-053 raised to major (stray key-up unmutes); F-060 31 of 76; F-242, F-062, F-330 notes.
 - Round 26 part 2, 9439464: F-190 verified (R-46 accepted); F-330 down to four holes; F-370 item 2 verified.
+- Round 26 part 3: stock-take of 16 newer findings: 7 closed, 8 lowered to minor, F-231 stays; F-400 opened for plug-in rows.
