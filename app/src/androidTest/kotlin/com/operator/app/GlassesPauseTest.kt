@@ -66,12 +66,13 @@ class GlassesPauseTest {
             wait(20_000) { container.reminders.all().size == 1 && container.decision.state.value.spoken?.startsWith("I'll remind you") == true && idle() }
             Thread.sleep(3_000)
             app.runOnUiThread { container.transcript.add("Hey Operator, who wrote Moby Dick?") }
-            runCatching { wait(20_000) { container.decision.state.value.spoken == "Herman Melville wrote it." && idle() } }
-                .onFailure { throw AssertionError("${container.decision.state.value} ${container.voice.value} ${container.transcript.entries()} ${computer.asked.map { it.first }}", it) }
+            wait(20_000) { container.decision.state.value.spoken == "Herman Melville wrote it." && idle() }
             Thread.sleep(1_000)
             app.runOnUiThread { container.transcript.add("Operator, never mind.") }
             Thread.sleep(3_000)
             assertEquals("it asks first", 1, container.reminders.all().size)
+        } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+            throw AssertionError("${container.decision.state.value} ${container.voice.value} ${container.transcript.entries()} ${container.reminders.all()} ${container.listen.state.value} ${computer.asked.map { it.first }}", e)
         } finally {
             app.runOnUiThread {
                 container.reminders.all().forEach { container.reminders.remove(it) }
