@@ -249,12 +249,15 @@ class ConversationPolicy(
         private fun sentenceEnds(text: String): Sequence<MatchResult> = SENTENCE_END.findAll(text).filterNot { end ->
             val word = text.substring(0, end.range.last + 1).takeLastWhile { !it.isWhitespace() }.trimStart('(', '"', '\'')
             // "Dr." and "p.m." and "J." are not the end of anything.
+            val next = text.drop(end.range.last + 1).trimStart().firstOrNull()
+            // "No. 5", but also "No. It was Tuesday."
+            if (word.lowercase() == "no.") return@filterNot next?.isDigit() == true
             word.lowercase() in ABBREVIATIONS || INITIALS.matches(word)
         }
 
         private val ABBREVIATIONS = setOf(
-            "dr.", "mr.", "mrs.", "ms.", "st.", "jr.", "sr.", "prof.", "vs.", "no.", "approx.", "dept.", "mt.",
-            "ave.", "inc.", "co.", "etc.", "gov.", "sen.", "rep.", "gen.", "ph.d.",
+            "dr.", "mr.", "mrs.", "ms.", "st.", "jr.", "sr.", "prof.", "vs.", "approx.", "dept.", "mt.",
+            "ave.", "rd.", "blvd.", "hwy.", "pkwy.", "ln.", "rt.", "rte.", "ft.", "sgt.", "capt.", "lt.", "col.", "maj.", "rev.", "hon.", "corp.", "ltd.", "bros.", "est.", "inc.", "co.", "etc.", "gov.", "sen.", "rep.", "gen.", "ph.d.",
             "jan.", "feb.", "mar.", "apr.", "jun.", "jul.", "aug.", "sep.", "sept.", "oct.", "nov.", "dec.",
         )
         private val INITIALS = Regex("""(?:\p{L}\.)+""")

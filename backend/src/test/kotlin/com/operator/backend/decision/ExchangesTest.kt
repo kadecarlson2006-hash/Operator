@@ -18,6 +18,7 @@ import com.operator.core.decision.AsksForMore
 import com.operator.core.decision.ConversationPolicy
 import com.operator.core.tools.CalendarQuestion
 import com.operator.core.tools.LocalRequests
+import com.operator.core.wake.WakeWord
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.post
@@ -82,7 +83,7 @@ class ExchangesTest {
     fun `every scripted exchange is answered from where it should be`() {
         val wrong = Exchange.all().filter { it.phone == "ASK" }.mapNotNull { e ->
             val (got, said) = play(e)
-            val question = e.lines.last().second
+            val question = WakeWord.stripAddress(e.lines.last().second, WakeWord.DEFAULT_NAME)
             val limit = if (AsksForMore.judge(question)) AsksForMore.SENTENCES_WHEN_ASKED else AsksForMore.SENTENCES
             when {
                 got != e.computer -> "${e.script}: wanted ${e.computer}, got $got ($said)"

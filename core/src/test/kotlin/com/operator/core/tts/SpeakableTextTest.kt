@@ -73,6 +73,10 @@ class SpeakableTextTest {
         "High of 79°F, low of -5°." to "High of 79 degrees, low of minus 5 degrees.", "About 20°C." to "About 20 degrees Celsius.", "From 3.75%-4.00%." to "From 3.75 percent to 4.00 percent.",
         "It costs \$12.50." to "It costs 12 dollars and 50 cents.", "Only \$1." to "Only 1 dollar.", "\$3.5 million" to "3.5 million dollars", "\$2B" to "2 billion dollars", "\$0.99" to "99 cents",
         "a \$5 bill" to "a 5 dollar bill", "\$1,200.00 a month" to "1,200 dollars a month", "They won 27-7." to "They won 27-7.",
+        "\$3.50-\$4.00" to "3 dollars and 50 cents to 4 dollars", "It costs \$5-\$10." to "It costs 5 to 10 dollars.", "\$5–10 million" to "5 to 10 million dollars", "\$500-\$1 million" to "500 dollars to 1 million dollars",
+        "Highs of 70°-75°." to "Highs of 70 degrees to 75 degrees.", "Highs of 70-75°F." to "Highs of 70 to 75 degrees.", "From 1° to -1°C" to "From 1 degree to minus 1 degree Celsius", "21°" to "21 degrees",
+        "\$1.50" to "1 dollar and 50 cents", "\$1.00" to "1 dollar", "\$1.01" to "1 dollar and 1 cent", "\$5 bills" to "5 dollar bills", "\$.99" to "99 cents", "50¢" to "50 cents", "€5 or £10.50" to "5 euros or 10 pounds and 50 pence",
+        "It is \$5, they say." to "It is 5 dollars, they say.", "a \$5-a-day plan" to "a 5 dollar-a-day plan",
     ).forEach { (written, spoken) ->
         assertEquals(spoken, SpeakableText.clean(written))
         assertEquals(spoken, SpeakableText.clean(spoken))

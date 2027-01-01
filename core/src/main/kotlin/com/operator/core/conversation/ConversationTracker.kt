@@ -1,5 +1,6 @@
 package com.operator.core.conversation
 
+import com.operator.core.decision.AsksForMore
 import com.operator.core.wake.WakeWord
 
 /** What a heard line means for the conversation with Operator. */
@@ -111,7 +112,7 @@ class ConversationTracker(
         // it is meant for Operator. Being wrong costs an answer nobody asked for.
         if (startedAtMillis <= followUpUntil) {
             if (isDismissal(text)) return dismiss(text, named = false)
-            if (soundsLikeARequest(text) || isFragment(text) || awaitingReply && words(text).size <= REPLY_WORDS) return question(text, endedAtMillis, unnamed = true)
+            if (soundsLikeARequest(text) || AsksForMore.goesOn(text) || isFragment(text) || awaitingReply && words(text).size <= REPLY_WORDS) return question(text, endedAtMillis, unnamed = true)
         } else if (startedAtMillis > attentionUntil && followUpUntil != Long.MIN_VALUE) {
             awaitingReply = false
         }

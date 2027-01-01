@@ -15,7 +15,7 @@
 
 ## Round 13: F-230, and most of F-231, F-232 and F-240
 
-For re-review. The screens are compiled and drawn only in CI, so their new pictures follow in the next commit. Nothing here has run with real glasses.
+For re-review. Nothing here has run with real glasses.
 
 - **F-230** The name shown is now that of the route Operator would really open, so another connected headset is no longer called your glasses.
   Glasses that leave mid-session pause it: microphone closed, answer stopped, a tone, "Glasses disconnected. Tap to carry on with the phone.",
@@ -29,9 +29,13 @@ For re-review. The screens are compiled and drawn only in CI, so their new pictu
   tries again; reconnecting, settling and looking for the computer are said; "blocked" only after a second refusal; the reason the voice
   can't be heard; light system bars. Open: the caption's clock, and Diagnostics outside debug.
 - **F-191, F-232** Done: all on your list that the above does not name, except that the privacy page has five titled parts, not four, and Voice
-  says where it is set rather than offering a choice. Please judge the pictures once they are in.
+  says where it is set rather than offering a choice. The pictures are in `app/src/test/snapshots`, 26 of them.
+- **F-211** Done: ranges, singulars, euros, pounds and cents; "go on", "more", "continue" and "why?" count as a follow-up right after an answer; what asks
+  for a longer answer is matched as a whole line, except for openers such as "explain". Road and rank abbreviations no longer end a sentence, and "No." does,
+  unless a number follows. I did not take the rule for any capitalised word of four letters: "It was Bob. He left." would stop being two sentences.
+  Times, dates and scores are still left to the model and the voice, unmeasured.
 
-Next: the open parts above, then **F-241**, **F-190**, **F-212**, **F-211**, **F-210**, **F-213**, **F-233**, **F-242**.
+Next: the open parts above, then **F-241**, **F-190**, **F-212**, **F-210**, **F-213**, **F-233**, **F-242**.
 
 ## Rounds 12 and 13
 

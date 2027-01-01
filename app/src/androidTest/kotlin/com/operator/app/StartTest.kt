@@ -1,6 +1,8 @@
 package com.operator.app
 
 import android.Manifest
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -35,7 +37,10 @@ class StartTest {
 
     private fun tap(tag: String) {
         app.waitUntil(10_000) { app.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
-        app.onNodeWithTag(tag).performScrollTo().performClick()
+        // Buttons that stay put are in nothing that scrolls.
+        val node = app.onNodeWithTag(tag)
+        if (app.onAllNodes(hasTestTag(tag) and hasAnyAncestor(hasScrollAction())).fetchSemanticsNodes().isNotEmpty()) node.performScrollTo()
+        node.performClick()
     }
 
     @Test
