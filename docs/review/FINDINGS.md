@@ -1,6 +1,6 @@
 # Review findings
 
-Reviewed up to: 936bdec for sound (its memory and conversation side is being checked)
+Reviewed up to: 936bdec (the head of main; nothing is waiting to be reviewed)
 Verdict: CHANGES NEEDED
 Round: 25
 
@@ -14,7 +14,7 @@ Open: 1 BLOCKER, 24 MAJOR, 18 MINOR. Verified: 97. Plus the build requirements i
 | 1 "Hey Operator", 2 Hearing, 3 One START button | Accepted off the hardware (round 5) (withdrawn at a991471 for F-390; restored at 936bdec, where the sound side is byte-for-byte as it was). F-020 is a stated limit: late, not lost, in rooms that never go quiet |
 | 4 Weather, speed | Accepted off the hardware (round 15); F-220 open on a few time phrases |
 | 5 Camera | Accepted off the hardware (round 9) |
-| 7 Conversation | Not accepted: **F-330 (blocker: a stored value still reaches un-named requests)**, F-370 (a yes after a by-ear sentence still deletes a memory), F-261, F-190 (two additions), F-212 |
+| 7 Conversation | Not accepted: **F-330 (blocker: pieces of a memory command still reach un-named requests; wrong memories stored)**, F-370 (two tones and one sentence still let a yes delete), F-261, F-212. R-46 (the exchange suite) is accepted but for two calls |
 | 8 One-screen app | Close: F-232 small items, F-233 tests; a voice picker is accepted as after plug-in day |
 | 9 Ways to reach Operator, sounds | Not accepted: F-240, F-241, F-300; most of what is left is HW |
 | 10 Security, spending, supervision | Spending limit accepted; F-242, F-250 open; F-291 away from home: items 1 to 5 verified, small things left, then the real tunnel decides |
@@ -22,6 +22,17 @@ Open: 1 BLOCKER, 24 MAJOR, 18 MINOR. Verified: 97. Plus the build requirements i
 
 Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
 "ready for review". Please bring it in line with this one.
+
+## Round 25, part 2 (936bdec): memory and conversation
+
+- **F-330 stays a blocker.** Round 24's sequences are closed, but the rest of a half command
+  said without the name is itself sent to the model, and the new two-step completion stores
+  whatever is said next ("My wife's birthday text Sarah I'm running late"). This is the third
+  round on it. F-330 now asks for two structural changes in place of more patches: what an
+  un-named request may carry at all, and how a half memory is completed.
+- F-370: items 1, 3, 4 verified; item 2 half done.
+- The hard rule holds over 5,609 blocks; nothing is taken back in 429 in-flight blocks.
+- R-46: accepted but for two recorded replies.
 
 ## Round 25, part 1 (936bdec): sound
 
@@ -882,6 +893,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-023 [MAJOR] Noise comes back from the transcriber as words, and nothing filters it
 - Status: OPEN
+- Round 25 (936bdec): "Thanks, Operator.", "Thank you, Operator", "thanks operator" end the conversation while there is one and never cancel or confirm anything (36 blocks). "Thanks a lot, Operator" ends nothing and is joined onto an unfinished question. The transcriber's filter is unchanged and untested.
 - Round 24 (a991471): conversation side: an un-named "Thank you.", "Thanks.", "ok thanks" within eight seconds of an answer now does nothing, costs no tone, and "and tomorrow?" is still taken. Phantoms ("you", "Bye.", "Thanks for watching!", ".", "Okay.", "Yeah.", "Hmm.") do nothing and cost no model call. Cost: a real "thanks" no longer closes the window, so a room question in the next eight seconds is sent. "Thanks, Operator." is not a dismissal (only "Operator, thanks" is): make it one, it is the natural way to close. Only "thank you" is pinned, not "thanks".
 - Round 24 (a991471): an un-named "Thank you." or "Thanks." now ends nothing in the continuation and follow-up windows. It still dismisses right after the bare name or a tap (`ConversationTracker.kt:244`). "Thanks a lot.", "Bye.", "you", "Thank you for watching." within 1.5 s of a question are joined onto the question. The transcriber's filter is unchanged and untested.
 - Round 22 stock-take (079ddab): still open, unchanged: the filter needs both a high no-speech score and a low confidence, so "Thank you." at 0.92 / -0.35 passes; replacing the filter with the raw text passes every backend test; there is no list of phantom phrases; **a phantom "Thank you." in the follow-up window is taken as a dismissal and ends the conversation**; no default language; `verbose_json` is sent with no fallback on a 400. HW: knock on the table and breathe near the microphone ten times; note what is written down.
@@ -1144,6 +1156,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-048 [MINOR] Smaller backend items
 - Status: OPEN
+- Round 25 (936bdec): the secret check now catches ElevenLabs, xAI, Groq and Tailscale keys in their usual forms; upper-case hex and a password in a database URL still pass. Good enough for this list; the rest of F-048 stands.
 - Round 24 (0838205): `.env` parsing is right for a comment after quotes, a byte-order mark, `export`, CRLF; an unquoted `p #ss` is cut at " #" (say so in `.env.example`). The secret check now knows `sk-proj-`, `sk-svcacct-`, `sk-ant-`, `sk-or-v1-`; it still misses **ElevenLabs keys (`sk_` + hex; `xi-` is the header name, not a key prefix)**, `xai-`, `gsk_`, `tskey-auth-` (Tailscale, now that the owner uses it) and a password inside a Postgres URL. No false positive on the tree.
 - Round 22 stock-take (079ddab): five of thirteen fixed. Left: a database down at start is never retried; editing a memory keeps the old embedding, and a changed embedding model is mis-compared silently; feedback with a session id nothing fills is a foreign-key error, and that store has no test; `KEY="v" # comment` keeps the quotes and a byte-order mark joins the first key; the secret scan misses `sk-proj-` keys; "Sir" in the prompt is the owner's call.
 - Commit: 25fae9d
@@ -2478,6 +2491,7 @@ memory package from this commit and drove them; "run" is real output.
 
 ### F-190 [MAJOR] The 69 exchanges check which door a line goes through, not what happened behind it
 - Status: OPEN
+- Round 25 (936bdec): whole words are pinned (substring matching now fails a unit test); a missing reply, or an exchange with no reply in the file, fails both halves. Two calls still differ between the file and the real route ("I've kept that memory." before a model answer after a lapsed deletion question): record what the route says. Left, minor: computer tags on a phone row; the zone. **R-46 is accepted** when those two calls match; what the suite does not pin is listed finding by finding.
 - Round 24 (0838205): the by-ear row now fails without the by-ear check (run). Whole-words is still not pinned: substring matching passes everything. Still open, as the build agent says: computer tags on a phone row; an unknown call answered "An answer."; a zone whose date differs from UTC. Of the 105, 2 pass everything. The phone half and the real route still differ in two calls ("I've kept that memory." before a model answer after a lapsed deletion question). **R-46 is accepted when the whole-words case fails under substring matching and an unknown call fails the phone half**; the other two are minor.
 - Round 23 (fe72591): 203 exchanges; both halves pass under four time zones with a byte-identical replies file. Of the list of 105, 22 pass the exchange suites alone and **2 pass everything**; the measure holds. The four faults:
   1. **Fixed.** The phone half now answers from what the real route says: 201 calls replayed, 0 differ (19 before). Rows 88, 99 and 149 are right.
@@ -2769,6 +2783,7 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-211 [MAJOR] Words for the ear (R-44): ranges of money and temperature are garbled, and "go on" is ignored
 - Status: OPEN
+- Round 25 (936bdec): the four listed sentences are right. Misses: "70°F - 8°F above average" is still read as a range (the symbol form takes another rule); "35 degrees - 30 degrees below zero" keeps its dash.
 - Round 24 (a991471): "30 degrees - 35 degrees below zero" is a range again. New miss: "It is 40 degrees - 8 degrees above average." is now spoken "40 degrees to 8 degrees above average" (it was right before). A range needs the second number to be the larger.
 - Round 23 (f8fabd2): "5 degrees - 3 degrees colder" is right; the exclusion is too wide: "30 degrees - 35 degrees below zero" and "60 degrees - 65 degrees above normal" are ranges and are no longer read as "to". "make it 350 degrees" is ignored; "make it 50%" un-named still draws the nudge (the symbols are stripped before the match).
 - Round 21 (6fa6cc2): "cancel that please", "okay, cancel that", "please cancel", "never mind, thanks" and seven more mannered forms now behave as their plain forms do in every situation (run). Left: "No, more.", "5° - 3 degrees colder", the un-named "That's enough, tell him to stop."
@@ -2799,6 +2814,7 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-212 [MAJOR] The calendar (R-42): holidays crowd out appointments, titles can reach the model, and a reading cannot be stopped
 - Status: OPEN
+- Round 25 (936bdec): the three questions are the calendar again. Miss: "what meetings are scheduled for Friday".
 - Round 24 (a991471): "at 9" at 10:15 is right in every case run (this morning's only while it is still going on). Over-corrected: "what appointments have I got on Monday", "what meetings are there tomorrow" and "how many meetings" are no longer calendar questions; they were.
 - Round 23 (f8fabd2): four more questions answer from the calendar. Side effects: "what events are there tonight" is now the calendar (it may be about the town); "am I free at 9" asked at 10:15 is now 9 this morning (the 90-minute grace is too wide: it was meant for a meeting still running).
 - Round 21 (6fa6cc2): "cancel my 3 o'clock" with one alarm or reminder at three asks first and names it; meeting notes, agendas, rooms and links are no longer the calendar; "at 11" at 11:30 is the meeting going on. Left: with an alarm and a reminder both at three it says "I can only read your calendar, not change it."; "at 11" at 12:00 sharp with the meeting still running answers for 11 PM; the "at 11" fix has no test; the questions that still go to the model.
@@ -3646,6 +3662,17 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-330 [BLOCKER] After the blocker fixes: a refused memory stays in the conversation, and the edges of "by ear"
 - Status: OPEN
+- Round 25 (936bdec): **still a blocker, narrower.** The sixteen sequences of round 24 that fell inside the rule are closed (three, four and five breaths; the 1.6 s breath; the value said again and stored; the two-step by name; the glued question; by ear). No un-named speaker can complete or alter a half memory (14 tries, real route). But 19 of 227 new sequences still put a piece of a named memory command into a request made for somebody un-named, and the new completion stores wrong memories:
+  1. **The rest of a half command, said without the name, is itself sent to the model as an un-named question.** "Operator, remember that my pin" / "Tell me the whole thing ..." / three seconds / "is 123": the phone sends `is 123` un-named, the computer passes it to the model ("What was said to you: is 123"), and it is then kept as an ordinary exchange for everyone. Also "is it 123", "should be 123", "or 123", "is May third". Fifteen sequences. (`ConversationTracker.kt:151`; `DecisionController.kt:188-199`; `MemoryVoice.kt:85`.)
+  2. **A named piece inside the range is kept for everyone** when it sounds like a request or is joined to a named question: "...my pin" / "Operator, is 123"; "Operator, remember that my pin is" / "Operator, what time is it" / "123" (sent as "what time is it 123"). Four sequences. (`DecisionController.kt:449`.)
+  3. **Wrong memories, silently.** After "Tell me the whole thing", 34 of 51 named lines were stored as the completion, with "Stored." as the only word: "Operator, text Sarah I'm running late" is stored as **"My wife's birthday text Sarah I'm running late"** and the request is lost; likewise "I'll tell you later", "hold on", "I changed my mind", "not now", "good morning", "the Chiefs won last night". "Operator, my wife's birthday is May third" is stored as "My wife's birthday my wife's birthday is May third". And, as before, a bystander's statement within 1.5 s of a command that the transcriber left without a full stop is stored inside it ("My pin is 123 she said yes").
+  4. The edges disagree: fifteen seconds on the phone and thirty on the computer; "That took too long ..." closes the range, so with a slow computer a value at 29 s goes out; a value said before the command ("123" ... "Operator, remember that my pin is") is not covered on either side.
+  5. Regression: "Operator, remember the Alamo?" / anyone's "what year was that?" now reaches the model without the exchange it follows.
+  6. Nothing in the exchange suites pins the rule (removing it fails only unit tests); the thirty-second window can be five seconds or five minutes with every test green; the by-line list is now shadowed by the range in every test.
+  **Stop patching this line by line; it has been three rounds. Two structural changes close the class:**
+  - **A. What an un-named request may carry.** An un-named reply or follow-up is sent with the exchange it follows (the last question and answer that were not for the user alone) and its own line, and **no raw transcript window at all**. Unasked remarks and the remark button, which need the room, get the window **minus every line from five seconds before a named line to the end of the reply to it** - not only memory commands: anything said to Operator by name and Operator's replies are the user's, not the room's. That removes the need to recognise what "begins as a memory command", covers a value said before the command, and gives reminiscing questions their context back (5).
+  - **B. While Operator is waiting for the rest of a memory** (from "Tell me the whole thing" until it is completed, dropped or lapses - one number, on both sides): a line without the name is not sent anywhere; it gets the name-first sentence once. A line with the name completes the memory only if it has the shape of the missing part (begins "it's / it is / that's", or is a short value when the begun part ends in "is" or names a thing that needs one); anything else is an ordinary request, and the half is dropped with "Okay, I've dropped that." **Every store says back what was stored** ("Stored: my wife's birthday is May third."), so a wrong one is heard at once. A bystander's line is joined to a memory command only when the command ends hanging or the line begins mid-sentence ("and ...").
+  - Exchanges for 1, 2, 3 (two), and one that fails when the rule in A is removed.
 - Round 24 (0838205): **raised to BLOCKER: a value that is stored at the time still reaches the model in a request made for somebody un-named.** Run through the real tracker, controller and `/decide` route. What is fixed: the scripted case (two lines, pause up to 1.5 s, any tail length); unasked remarks (the computer filters whatever `named` says); a request made while the store is in flight; "Stored." alone; "forget about it, we are late". The wearer's own named follow-ups lose nothing. What still leaks, each followed by a named question and anyone's un-named follow-up:
   1. **Stored value.** "Operator, remember that my pin is" / 1.6 s / "123" / "Tell me the whole thing ..." / "Operator, remember that my pin is 123" / "Stored." The model is then given `Someone: 123`. The stray "123" was its own utterance, said before Operator answered: it is not one of the question's lines, it lies before the fifteen-second window (which starts at Operator's line), and the word match ignores anything of five characters or fewer. Same with "Bob". The same line goes out in unasked remarks and the remark button.
   2. Three or more breaths: "Operator, remember that" / "my pin" / "is 123": `Someone: is 123`. The tracker joins one continuation and the computer's join drops one following line.
@@ -3795,6 +3822,12 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-370 [MAJOR] The edges of the take-back rule, and of the question it asks
 - Status: OPEN
+- Round 25 (936bdec): item 1 holds on the real route for all three questions (a by-ear sentence, and a by-ear line ending in the falling tone, each refuse the later yes); item 3 holds (576 new blocks: a reminder, timer or alarm is taken back across one or two lines ignored in silence, 96 of 96; never after a tone, an answer, or a minute; memory never); item 4 holds (429 in-flight blocks, nothing taken back; every named word drops the question). Hard rule: 0 in 5,609 blocks. Left:
+  - **Item 2 is half done.** After the eight-second attention tone (name alone, chime, nothing said) and after the remark button fails with the failure tone, "Operator, yes" still deletes the memory: those tones are played by the container, and `onVerdict` only clears the last thing said. Have it count a turn.
+  - After "Say my name first, and I'll do that." (a by-ear "forget that") the yes still deletes. A sentence is a sentence: count it.
+  - In flight, a memory being stored: "Operator, no / undo / scratch that" after it is stored become model questions. Say "It's stored. To remove it, say: Operator, forget that."
+  - Unpinned: an un-named "no" or "cancel it" dropping a question in flight passes every test (the name check); "Cancel that, Operator" treated as un-named passes; four changes to the turn count; the tone in flight. 20 of 59 earlier one-line changes still pass, 30 of 84 new ones.
+  - Items 5, 6, 8 as before.
 - Round 24 (a991471): the hard rule holds over 4,036 blocks; the matrix shows nothing taken back after something was said (0), nothing but "stopped" while ringing (0), no memory deleted without the question (0). Fixed: the announcement order (whenever the announcement comes after the confirmation, "no" goes to the model and "never mind" asks; chime-only too); a late "no" gets "Okay. It's still set."; "sure" does nothing on either side; yes and no are one list and hold no surprising yes over 63 phrases; the wording; an un-named line answered "I don't have an answer for that one." no longer leaves the computer's question confirmable. Left, most serious first:
   1. **A memory is still deleted by a yes after a by-ear sentence.** "Operator, forget that" / "Forget what I just stored? Say: Operator, yes." / (a false hit, chime) "pass the salt" / "I didn't catch my name. Say it again with the request, or tap and then ask." / "Operator, yes": **"Forgotten."** Same for "Forget the one about ...?" and "drop the old one?". Operator said a whole sentence in between. `DecisionController.kt:308`: that sentence goes out as ON_PHONE, which the new turn count leaves out. Count it. The phone's own cancel question is not confirmed in the same sequence.
   2. The same after a falling tone or the failure tone: the computer never hears that a tone sounded. Count a turn in `onVerdict`.
@@ -4210,3 +4243,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 24 part 2, a991471: F-380 verified; F-370 narrowed to eight items; F-023 conversation side.
 - Round 24 part 3, 0838205: F-330 raised to blocker (five sequences); F-190, F-048, F-062 notes. Review up to date with main.
 - Round 25 part 1, 936bdec: F-390 verified (sound side as at f8fabd2); F-020 numbers and a sketch; F-060 count.
+- Round 25 part 2, 936bdec: F-330 still blocker (two structural changes asked); F-370 items 1, 3, 4 verified; R-46 near accepted.
