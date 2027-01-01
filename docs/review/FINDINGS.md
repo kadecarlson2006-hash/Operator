@@ -1,10 +1,20 @@
 # Review findings
 
-Reviewed up to: 0be9c30 (db09d4a, the three other blocker fixes, is still being checked)
+Reviewed up to: 0be9c30 (32e7c51 is being checked)
 Verdict: CHANGES NEEDED
 Round: 16
 
-Open: 3 BLOCKER, 37 MAJOR, 13 MINOR. Verified: 78. Plus the build requirements in Part 2.
+Open: 2 BLOCKER, 37 MAJOR, 13 MINOR. Verified: 80. Plus the build requirements in Part 2.
+
+## Round 16, part 2 (db09d4a): the three blocker fixes
+
+- **F-260 closed** (48 scenarios). **F-270 closed** for a name the transcript does not show
+  (126 scenarios through the real route).
+- **F-280 reopened on one case:** with unasked remarks switched on, a remark can start in the
+  paid voice 3.5 s after Stop, with no control left.
+- **F-310, new:** the word "operator" anywhere in the clip clears the by-ear mark ("Smooth
+  operator. Look at that." takes a photo), and a false hit inside a real window extends it.
+- **Open blockers: F-280, F-310.**
 
 ## Round 16, part 1 (0be9c30)
 
@@ -2660,6 +2670,7 @@ pictures. Nothing was built or run; on-device behaviour is inference and marked 
 
 ### F-231 [MAJOR] Controls that strand, mislead or surprise
 - Status: OPEN
+- Round 16 (db09d4a): Diagnostics: the first touch shows the warning, the second opens. The warning appears above the button, so the button moves from under the finger.
 - Round 15 (4975ec0): the permission change: a microphone refused for good is recognised only when Android answers in under 400 ms. (a) The second "Don't allow" makes it permanent, but the user took longer than 400 ms, so "Allow" is still shown and it takes a third tap: one more than before this change. (b) On a phone that takes 400 ms or more to answer without a dialog, "Allow" does nothing on every tap; the old fallback was deleted. (c) The microphone, Bluetooth and notifications are asked together, so with the microphone refused and the Bluetooth question dismissed each time, the user sees a Bluetooth question on the microphone step without end. The exact test is the rationale flag going from true before the request to false after it with no grant; use that, keep the clock as a second way, and ask for the microphone alone first. The rule's test pins the threshold only between 61 and 1,999 ms and passes with the rationale check removed.
 - Round 14 (6160378): fixed: the caption keeps its minute by the clock and survives a silent decision; a tap while thinking means never mind. Wrong: the Diagnostics warning is inverted. In a release build it is shown before any touch, the first touch hides it and does nothing, the second opens Diagnostics. Two quick taps on the orb now mean ask, then never mind. The emulator test lost its only check that an orb tap reaches "asking".
 - Round 14 (4ce4247): fixed: a visible Stop that ends the session and the service; opening the app no longer opens the microphone (only the "Tap to start again" notification resumes); the orb retries in trouble; the words follow the microphone and the computer; a reason under "Hear it"; light status icons. Left at this commit: first-run step 3 has no Stop; tile, widget and headset key in microphone trouble still chime and show "Listening..." for 8 s; a permanently refused permission needs two taps before the settings link shows, and two dismissals still read as blocked; while speaking, the words say "Tap to stop" (the voice) beside a button "Stop" (the session): call it "Stop listening". The caption minute and Diagnostics are answered in 85a78b6, being checked.
@@ -2817,6 +2828,7 @@ exported, and the tile is bound by the system only.
 
 ### F-241 [MAJOR] The chime (R-31, R-32): it can promise what the engine then refuses, and a tap deafens the first word
 - Status: OPEN
+- Round 16 (db09d4a): the thinking tick is fixed (modelled: sounds when the answer is not ready 1.5 s after the last word, silent when it is). The falling tone for "it was not for Operator" is not what happens in the main case: after a false hit, "pass the salt" goes to the model and its answer is spoken, or "I don't have an answer for that one." For a by-ear line, end in the falling tone instead.
 - Round 14 (6160378): fixed and run: the five spellings are answered after the promise; no go-ahead after a long lead or with the name last; the falling tone on a lapse; user-floor chimes do not deafen. Not fixed: the thinking tick. It is armed before the question is asked, on a dispatcher that runs in place, so when transcription takes 0.8 s or more the check runs before "answering" is true and the tick never sounds: silence until the answer or "Still looking." at 8 s. And the fix went too far: F-270.
 - Commit: ede8a4b   File: app/.../di/OperatorContainer.kt:232,270-273,423; app/.../audio/CuePlayer.kt:86-163;
   app/.../transcription/ListenController.kt:220-235
@@ -2944,7 +2956,8 @@ transcription calls cost money: get the owner's yes first.
 ### AA. Round 14, part 3 (f6555a3): the name rule, replayed
 
 ### F-260 [BLOCKER] A named command said in two breaths deletes the reminder set just before it
-- Status: OPEN
+- Status: VERIFIED
+- Round 16 (db09d4a): 48 scenarios through the real controller in both orderings: no earlier reminder was lost; a two-breath reminder is still one reminder with its words; "never mind" to a half-said timer keeps the reminder before it. Pinned by unit tests; the two new exchange lines pass with or without the fix.
 - Commit: f6555a3   File: app/.../tools/LocalTools.kt (`before = latest?.takeIf { continues && named && within 15 s }`)
 - What goes wrong (run): "Operator, remind me at five to call Dana", four seconds later "Operator,
   set a timer" ... "for ten minutes" (the second half arriving as a continuation). Spoken: "10
@@ -3005,7 +3018,8 @@ transcription calls cost money: get the owner's yes first.
 ### AB. Round 14, part 4 (85a78b6, 6160378): the chime's promise, and the exchange suite
 
 ### F-270 [BLOCKER] After the phone thinks it heard the name, the next thing anyone says is fully named
-- Status: OPEN
+- Status: VERIFIED
+- Round 16 (db09d4a): 126 scenarios from the phone through the real `/decide` route. For a name the transcript does not show ("The opera tonight.", "Oprah.", "Hey.", never transcribed, transcribed late) nothing was photographed, set, stored, deleted, read from the calendar or muted; the computer is sent `named=false` and withholds memories; continuations and second questions stay un-named; a stale older name cannot unlock anything. What is left is F-310.
 - Commit: 6160378   File: app/.../di/OperatorContainer.kt:324-329; core/.../conversation/ConversationTracker.kt:105,139-143
 - What goes wrong (run, and the same inputs run on 4ce4247 for comparison): the room says "The
   opera tonight." and the on-phone spotter takes it for the name, with a short pause after it.
@@ -3030,6 +3044,7 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-271 [MAJOR] "A line that opens or ends with somebody's name is not for Operator" drops real answers and follow-ups
 - Status: OPEN
+- Round 16 (db09d4a): now a list of 376 given names and address words, never applied while a reply is awaited; the place replies work again and nine of the ten named room lines are dropped. Run on 267 lines. Still dropped though they are follow-ups: one-word ones ("and John?", "Mom?"), a closing name after a comma ("who wrote it, Stephen?", "what about his wife, Michelle?"), names that are also words or towns, which the reply says were left out ("Roger that. And tomorrow?", "Tyler, Texas?", "Eugene, Oregon?", "Jack, how do I change a tire with one?", "Robin, what kind of bird is it?"), titles ("Peter the Great, when did he rule?", "Adam and Eve...", "Tom and Jerry..."), surnames in small letters ("taylor swift, when does she tour?"). Still answered though for somebody else: "Dr. Patel, when is the appointment?", "What do you think Sarah?", "Mike I need to know, what time is it?" (a capital "I" passes for a surname), "Google, what's the weather?". Three that were dropped before are answered again: "Dude, what was that?", "Kids, who wants pizza?". The exemption while a reply is awaited is untested. This rule costs more than it saves when it errs on a follow-up; when in doubt, keep the line: the model is already told to stay silent on talk that is not for it.
 - Commit: 6160378   File: core/.../conversation/ConversationTracker.kt:122,274-280
 - What goes wrong (run): the rule goes by capital letters and commas, with a list of about 70
   words that are not names.
@@ -3052,7 +3067,8 @@ transcription calls cost money: get the owner's yes first.
 ### AC. Round 14, part 5 (3eb6427, d159e22, dd43267): the calendar, the logs, the emulator
 
 ### F-280 [BLOCKER] Stop listening does not stop Operator talking, and afterwards nothing can
-- Status: OPEN
+- Status: REOPENED
+- Round 16 (db09d4a): for a session that was answering or asking: fixed and run. Stop from the notification, the screen or the long-press ends the paid voice, the phone's voice, the question in flight, "Still looking." and the kept dropped-question line; an alarm still rings after Stop. **One case left, run:** with "Sometimes" or "Talkative" on, somebody says a line, Stop is pressed within 2.5 s, and 3.5 s after Stop the paid voice **starts** an unasked remark ("By the way, the opera starts at eight.") with the session off and no control left: the notification is gone, a press does nothing, and the orb is asleep so a tap starts a session. Stop cancels the decision in flight but not the one still settling (`AmbientDecider.kt:131-139`), and neither `ambient.decide` nor `speak` asks whether there is a session. The reply says `speak` now requires a session; it does not, and the new test asserts that it works without one. Also: "I dropped your question" and "That's still set" launched just before Stop are still said; a reminder cut by any stop is counted as told and never said again; Stop then Start within 8 s begins inside a follow-up window; swiping the app away does not end the session. Fix: one gate, "is there a session", in front of every voice, and end the settling decision with the rest. `StartTest` presses Stop after the answer has started, so its check is already true.
 - Commit: dd43267   File: app/.../transcription/TranscriptionService.kt:56-58,155-157;
   app/.../audio/GlassesAudioCoordinator.kt:51-55; app/.../di/OperatorContainer.kt:324,606; app/.../front/Front.kt:39,83
 - What goes wrong (read; to hear it is HW): "Operator, what's on my calendar today"; the reading
@@ -3171,6 +3187,45 @@ transcription calls cost money: get the owner's yes first.
   "Android isn't letting me hear. Check the microphone switch."; two seconds of exact zeros
   counts as taken on the phone's own microphone, and on the glasses log zero-runs for the first
   session and decide then.
+
+
+### AF. Round 16, part 2 (db09d4a): what is left of the misheard name
+
+### F-310 [BLOCKER] The word "operator" anywhere in the clip gives full powers, and a false hit inside a real window is trusted
+- Status: OPEN
+- Commit: db09d4a   File: core/.../conversation/ConversationTracker.kt:91,94,100,150
+- What goes wrong (run through the real route):
+  - The by-ear mark is dropped when the name "is written down", and that is tested as the word
+    appearing anywhere in the clip, which passes over `WakeWord`'s own "talked about" rule. With
+    the spotter hitting on it:
+    - "I told the operator. Remember that the code is 4412.": **stored**.
+    - "Okay, remember that the operator code is 4412.": **stored**.
+    - "Smooth operator. Look at that.": **a photo is taken**. One commit ago a same-breath
+      question was always by ear.
+    - "Call the operator." / "I'm the operator." / "Smooth operator.", a pause, and the next
+      line from anyone: timer set, memory stored, photo taken.
+  - A false hit inside a real window counts as sure and extends it: "Hey Operator." with nothing
+    asked, a false hit 5 s later, "set a timer" 5 s after that, about 12 s after the name: set.
+    After a tap, three false hits 5 s apart carry the window to 20 s: "remember that the code is
+    4412": stored.
+  - A memory said this session is in the prompt for an un-named question for ten minutes: the
+    kept exchange carries "the gate code is 4412" verbatim whatever `named` is
+    (`DecisionController.kt:225,357`). Retrieval withholds it; the conversation hands it over.
+  - The other side of the same rule, for a user who did say the name: when the name clip is
+    written "Hey.", "Oprah.", "Operate her." or comes back empty, the command after it is
+    refused: "Say my name first, and I'll do that." once, and on a second try within a minute
+    **only the falling tone**. "Mute" by ear is neither done nor refused; it goes to the model.
+    Two of the five spellings in the repo's own test now refuse. How often a bare "Hey Operator"
+    is written without the word is HW, and it decides whether this is rare or daily.
+  - Unpinned: withholding memories for un-named questions on the model path can be switched off
+    with all 314 backend tests and both exchange suites green; so can the camera by ear, the
+    same-breath mark, and "a second false hit is not sure".
+- Suggested fix: the name is written down only when the clip is the name alone (with a greeting
+  or an article), or opens with it, and never when `WakeWord` says it was talked about; "sure"
+  ends at the old limit and a hit inside it does not extend it; a memory exchange is kept as a
+  placeholder, as the calendar is, and no conversation is sent with an un-named question; the
+  refusal is said every time, in words that help ("Say 'Operator' and the request together");
+  mute by ear gets the same sentence. Exchanges for each, through both halves.
 
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
@@ -3437,3 +3492,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 15 part 2, 4975ec0: F-290 (blocker) and F-291 opened; F-231, F-242, F-250 annotated.
 - Round 15 part 3, 475e924: Phase 4 (weather) accepted off the hardware; F-220 open on one item.
 - Round 16 part 1, 0be9c30: F-290 verified; F-300 opened; F-220, F-291, F-242 narrowed.
+- Round 16 part 2, db09d4a: F-260 and F-270 verified; F-280 reopened; F-310 (blocker) opened; F-271, F-241, F-231 narrowed.
