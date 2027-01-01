@@ -1,8 +1,8 @@
 # Review findings
 
-Reviewed up to: 079ddab (fe72591, b005c8c and f8fabd2 are being checked)
+Reviewed up to: f8fabd2 (fe72591, the exchange suite, is still being re-counted)
 Verdict: CHANGES NEEDED
-Round: 22
+Round: 23
 
 Open: 1 BLOCKER, 25 MAJOR, 18 MINOR. Verified: 95. Plus the build requirements in Part 2.
 
@@ -17,11 +17,20 @@ Open: 1 BLOCKER, 25 MAJOR, 18 MINOR. Verified: 95. Plus the build requirements i
 | 7 Conversation | Not accepted: F-380 (blocker), F-370, F-261, F-330, F-190 (four faults), F-212 |
 | 8 One-screen app | Close: F-232 small items, F-233 tests; a voice picker is accepted as after plug-in day |
 | 9 Ways to reach Operator, sounds | Not accepted: F-240, F-241, F-300; most of what is left is HW |
-| 10 Security, spending, supervision | Spending limit accepted; F-242, F-250 open; F-291 away from home: **the owner chose Tailscale**, six items to do |
+| 10 Security, spending, supervision | Spending limit accepted; F-242, F-250 open; F-291 away from home: Tailscale is built and nothing unsafe found; six items left, then the real tunnel decides |
 | 6 Freeze | Not started |
 
 Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
 "ready for review". Please bring it in line with this one.
+
+## Round 23, part 1 (b005c8c, f8fabd2): away from home
+
+- The Tailscale support is built and **safe as far as it can be checked here**: nothing
+  exposed, no cleartext in release, the token still required, no secret asked for or printed.
+- Six items are left in F-291. The two that could bite on the day: a length rule that would
+  refuse the phone's own audio if the tunnel re-chunks it, and the glasses still saying "I can't
+  reach your computer" when the reason is that Tailscale is off.
+- No release build exists; the page and the app must keep saying "debug build".
 
 ## Round 22, part 2: every old finding checked again at 079ddab
 
@@ -2677,6 +2686,7 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-211 [MAJOR] Words for the ear (R-44): ranges of money and temperature are garbled, and "go on" is ignored
 - Status: OPEN
+- Round 23 (f8fabd2): "5 degrees - 3 degrees colder" is right; the exclusion is too wide: "30 degrees - 35 degrees below zero" and "60 degrees - 65 degrees above normal" are ranges and are no longer read as "to". "make it 350 degrees" is ignored; "make it 50%" un-named still draws the nudge (the symbols are stripped before the match).
 - Round 21 (6fa6cc2): "cancel that please", "okay, cancel that", "please cancel", "never mind, thanks" and seven more mannered forms now behave as their plain forms do in every situation (run). Left: "No, more.", "5° - 3 degrees colder", the un-named "That's enough, tell him to stop."
 - Round 19 (27058dc): the listed strings are right now ("5 to 10 million dollars", "5 to 10 percent", "5 dollars per month", "20 dollars, 5 left", "5 euros and 50 cents"); the earlier input files show only improvements. Left (run): **"Operator, cancel that please"**, "Operator, okay, cancel that", "Operator, please cancel", "Operator, never mind, thanks" are now dismissals: the falling tone plays and the reminder stays set, because the politeness words are stripped for "is it a dismissal" and not for "does it take something back" (c3b30a5 may have changed this; being checked). "No, more." is now a dismissal (the comma is removed). A spaced dash before a percentage joins unrelated numbers: "High 45, low 15 - 60% chance of snow." is "low 15 to 60 percent chance". Still wrong: "$3.19-10 cents less", "It is 5° - 3 degrees colder", "$5-7pm", "$20-30 minutes". Un-named "That's enough, tell him to stop." is now sent as a question.
 - Round 15 (4ede81d): thirteen outputs changed, all for the better; spaced dashes are ranges only between two prices or two temperatures. Still wrong (run): "$1.00 million" is "1.00 million dollars"; "€5,50" is "5 euros,50"; "US$5" is "US5 dollars"; "a 5-10% chance" and "5 - 10%" keep the dash; "$5/month" is "5 dollars/month"; "$5 to $10 million" is "5 dollars to 10 million dollars"; "75°F—20% chance" (unspaced dash) is "75 degrees to 20 percent chance"; "$20-5 left" is "20 dollars to 5 dollars left"; "It was $3-2 at the half." is "3 dollars to 2 dollars"; "$0.50 tip" is "50 cents tip". "No more." and "That's enough." are dismissals now, but not "Enough!", "That is enough.", "Okay, that's enough.", "No more, thanks."; and "that's enough about that, what about tomorrow" loses the follow-up. None of the `AsksForMore` or dismissal changes has a test (six of seven changes pass).
@@ -2705,6 +2715,7 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-212 [MAJOR] The calendar (R-42): holidays crowd out appointments, titles can reach the model, and a reading cannot be stopped
 - Status: OPEN
+- Round 23 (f8fabd2): four more questions answer from the calendar. Side effects: "what events are there tonight" is now the calendar (it may be about the town); "am I free at 9" asked at 10:15 is now 9 this morning (the 90-minute grace is too wide: it was meant for a meeting still running).
 - Round 21 (6fa6cc2): "cancel my 3 o'clock" with one alarm or reminder at three asks first and names it; meeting notes, agendas, rooms and links are no longer the calendar; "at 11" at 11:30 is the meeting going on. Left: with an alarm and a reminder both at three it says "I can only read your calendar, not change it."; "at 11" at 12:00 sharp with the meeting still running answers for 11 PM; the "at 11" fix has no test; the questions that still go to the model.
 - Round 19 (27058dc): the privacy of all four answer kinds is tested now (removing the flag from any one fails); "an appointment", "a call tomorrow" parse; an overnight event reads "until 6:00 AM"; find says how many more; 12 a.m., 12 p.m. and minute 99 are tested; no reminder request is eaten by the calendar. Left: the "I can only read your calendar, not change it." sentence takes requests that are not about the calendar ("put the meeting notes in my memory", "create a meeting agenda for Monday", "add a meeting note"; and with a 3 o'clock alarm set, "cancel my 3 o'clock"); "what do I have at 11" asked at 11:30 during an 11 to 12 meeting answers for 11 PM; still to the model: "am I available tomorrow", "what are my meetings", "how many meetings do I have today", "am I free now"; un-named "When is my flight?" in the room draws a spoken "Say my name first"; 42 earlier one-line changes and 9 new ones still pass. (5) the phone's voice: HW.
 - Round 14 (dd43267): the privacy half is fixed and run: a calendar answer is marked private where it is made and reached neither the paid voice, the transcript, the next question's context nor a rating on any path tried; the earlier race is gone; appointments come before all-day entries ("Today: Dentist at 2:30 PM; Review at 4:10 PM; and 4 all-day."); the un-named gate covers the new handlers. Left: (1) F-280; (2) only the day reading's privacy is tested: removing `private = true` from the "at three", "found appointment" or "next" answers passes every test and would send titles to the paid voice, the transcript and the database; (3) still to the model, which knows nothing of the calendar and may invent: "do I have an appointment today" (the pattern lacks "an"), "do I have a call tomorrow", "what time is my meeting", "when is my flight", "do I have anything after 5", "am I free", "how does my week look", and "cancel my 3 o'clock" / "add a meeting at 3" / "move my dentist appointment": a named question about my appointment, meeting, calendar or schedule that does not parse should get the phone's "I can only read your calendar, one day at a time"; (4) wrong readings: an event that spans midnight is read under the next day with yesterday's time; at 3 PM "am I free at 9" answers for 9 AM today; find says nothing of a second match and searches "job" for "my job interview"; (5) the phone's voice is whatever text-to-speech engine the phone has, and if that voice needs the network the titles go to its vendor: choose one that does not, or do not read aloud (HW); (6) 53 of 89 one-line changes pass, including "12 p.m." becoming hour 24 and minute 99, which would crash.
@@ -3092,6 +3103,7 @@ exported, and the tile is bound by the system only.
 
 ### F-242 [MAJOR] The log test (R-52) covers one class
 - Status: OPEN
+- Round 23 (f8fabd2): JSON of unstated length is refused with 411 and a wrong content type with 415 (run on the real server); a wrong model id in `.env` now logs as "...", because the maker list is short (x-ai, moonshotai, perplexity and others missing); all-digit parts after a maker prefix pass. See F-291 item 2 for the cost of the 411.
 - Round 19 (27058dc): 15 of the 18 log breakages are caught (10 before), the three that would have leaked among them. The 256 KB limit applies to JSON only: a 640 KB clip to `/transcribe` and a picture to `/look` pass (their own limits are 10 MB and 6 MB), run on a real server; the phone answers a 413 with the failure tone and does not retry. Left: an unparseable model or vision reply is still logged whole (two sites), and the weather failure message, uncaught; JSON without a length is read at any size (60 MB was); "openai/dana-biopsy2" passes the model-name filter; `voice_not_found` is dropped; a wrong content type gives 500 where 415 is meant.
 - Round 16 (0be9c30): `/look` with no question or a garbled one is refused with 400, tested, the old `?question=` included. The phone then says "I took a picture but couldn't make it out. Try again.", which cannot help; say the app and the computer are different versions. The three unguarded log sites stand.
 - Round 15 (4975ec0): the question for `/look` is now in a header, encoded the same way at both ends, under the size limit, and not logged. Left: a missing or garbled header, or an older phone, gets a confident answer to "What is in front of me?" with status 200; answer 400 instead, and test both. Plus the three unguarded log sites above.
@@ -3389,6 +3401,14 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-291 [MAJOR] Away from home (R-50c): the tunnel as proposed would not "just work"
 - Status: OPEN
+- Round 23 (f8fabd2): the Tailscale support is in (b005c8c) and **nothing unsafe was found**: the backend is not exposed, no cleartext is allowed in release (the main manifest adds only network-state; the one cleartext flag is the old debug manifest), the system trust store is used with no pinning or verifier override, the token is still required behind the proxy (401 without it, run), and neither the script nor the page asks for or prints a key. Conditions 2 to 6 are met; the start script runs only `tailscale status --json` and `tailscale serve status` and changes nothing. Left, before this closes off the hardware:
+  1. **"Tried first" is still not pinned.** In the new test the address in use already equals the typed one, so the order cannot matter; the same two order changes pass all twelve tests. Make the address differ first (typed fails, another is found), then bring typed back and assert it is tried and used.
+  2. **The new 411 rule leans on every hop keeping Content-Length.** The phone sends audio as `application/octet-stream`; the exemption is for `audio/*` and `image/*`. A chunked octet-stream to `/transcribe` is refused with 411 (run; it was 200), and so is a bodiless chunked POST. Direct from the phone the lengths are fixed (run for the body types). If `tailscale serve` ever re-chunks, everything fails away from home with "Say how long it is." The 411 adds nothing there: those routes have their own size caps. Apply it to JSON only, and test that chunked audio to `/transcribe` is accepted.
+  3. **Through the glasses the owner never hears why.** The spoken line is still "I can't reach your computer." The Tailscale reason is on the screen of a phone that is in a pocket. Say "Tailscale is off on your phone."
+  4. **The first Save can fail while the certificate is issued** (from memory of how `tailscale serve` works; HW): the app then falls back to the home address and shows "Using 192.168... for now", which looks like success. Add to the page: open the https link once in a browser on the computer; if Operator says "Using ... for now", wait a minute and press Save again.
+  5. Smaller: a trouble line can stick after a missed probe while questions still work (mark connected on any good reply); only `onAvailable` is handled, so Wi-Fi to mobile data under an always-on VPN may fire nothing; any VPN counts as Tailscale, and airplane mode says "Tailscale is off" (say "may be off"); a trailing dot on the name (as `tailscale status` prints it) becomes plain HTTP on port 8080; "https//desk..." is accepted as a host called "https"; with Funnel on the script prints FAIL and then an "ok: Away from home" line; the page omits that the phone's own Tailscale sign-in also expires, Samsung's battery limit for the Tailscale app, and turning always-on off in the undo steps; the bounds of 100.64/10 and the ".ts.net" suffix are barely tested (21 of 37 one-line changes pass).
+  6. A release build: nothing needs cleartext on the tunnel path now, but no release build is made, signed or tested, the pairing token is still compiled in at build time, and a release build would refuse the home address. Keep saying "debug build" until one exists.
+  Thirteen rows for the phone, the PC and a real tailnet are in the reviewer's notes; the page already has the main one (row 26).
 - Round 22: **the owner has chosen, in this review session, in their own words: "Go with
   Tailscale".** That is option 1 of this finding, and it accepts ADR-070 on these terms. Build
   agent, what it takes for R-50(c) to be met off the hardware:
@@ -4024,3 +4044,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 22: the owner chose Tailscale for away-from-home use; F-291 says what that takes.
 - Round 22 part 1, 079ddab: F-380 (blocker) opened; F-370 narrowed.
 - Round 22 part 2: stock-take of 33 old findings: 8 closed, 7 lowered to minor with one item each, 18 still open with a short list.
+- Round 23 part 1, f8fabd2: Tailscale support reviewed, nothing unsafe; F-291 six items; F-242, F-212, F-211 notes.
