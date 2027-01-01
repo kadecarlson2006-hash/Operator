@@ -4,7 +4,18 @@ Reviewed up to: ede8a4b; 8f6de1a for weather; f6555a3 to 6160378 are being check
 Verdict: CHANGES NEEDED
 Round: 14
 
-Open: 3 BLOCKER, 32 MAJOR, 13 MINOR. Verified: 74. Plus the build requirements in Part 2.
+Open: 2 BLOCKER, 33 MAJOR, 13 MINOR. Verified: 75. Plus the build requirements in Part 2.
+
+## Round 14, part 2 (d04b079, 4ce4247): the glasses-off pause and the reworked screens
+
+- **F-230, the loudspeaker blocker, is closed off the hardware.** The microphone really closes
+  when the glasses leave, and the screen, the notification and the tile say so.
+- The 26 pictures are a clear step up: a visible Stop, an asleep orb that looks like a control,
+  bars when speaking, step dots, values and chevrons in Settings. Nine smaller things are listed
+  under F-232; the first is that the first-run orb changes height on every step.
+- New: F-250 (the screen states the intended sound route, not the real one; the pause has no
+  debounce). Speech wording has a new fault: a price followed by a dash and a number.
+- CI failed at d04b079 and 4ce4247 (screens, then the emulator step) and is green from 85a78b6.
 
 ## Round 14, part 1 (8f6de1a): weather
 
@@ -2369,6 +2380,7 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-211 [MAJOR] Words for the ear (R-44): ranges of money and temperature are garbled, and "go on" is ignored
 - Status: OPEN
+- Round 14 (4ce4247): run on about 240 strings: every earlier case is right or unchanged, "go on" and its kin are follow-ups, and room lines that start the same way are not. New faults: the price range now eats the next number: "Gas is $3.19 - 10 cents less than last week." is spoken "19 cents to 10 dollars cents less"; "Tickets are $20 - 5 left." is "20 dollars to 5 dollars left."; "$1.5-$2 million" is "1.5 dollars to 2 million dollars"; "$3.50 tip" is "3 dollar and 50 cents tip"; "High of 75° — 20% chance of rain." is "75 degrees to 20 percent chance". "No more." after an answer is now a request for more and earns six sentences; so are "Go ahead.", "Carry on.", "then". A range only when unspaced or when both ends carry the sign; "no more" is a dismissal.
 - Commit: e77b910   File: core/.../tts/SpeakableText.kt:34-72; core/.../conversation/ConversationTracker.kt:169-175;
   core/.../decision/AsksForMore.kt
 - What goes wrong (run):
@@ -2524,7 +2536,8 @@ A sub-review read every file behind the new screens at ede8a4b and looked at all
 pictures. Nothing was built or run; on-device behaviour is inference and marked HW.
 
 ### F-230 [BLOCKER] The screen says the glasses are in use when they are not, and with no glasses Operator speaks out loud
-- Status: OPEN
+- Status: VERIFIED
+- Round 14 (4ce4247): the blocker is closed off the hardware. When the glasses leave, the microphone is really closed, uploads are cancelled, the answer is cut, and the screen, notification and tile say "waiting for glasses"; carrying on with the phone is a tap; nothing unasked is said on the phone; a car kit or earbuds are no longer named as the glasses; "Use the phone for now" says answers are out loud. What is left is F-250.
 - Commit: ede8a4b   File: app/.../ui/OperatorUiState.kt:61; core/.../audio/HeadsetChoice.kt:11,20;
   app/.../audio/ContinuousMicrophone.kt:47; app/.../audio/AndroidStreamingSpeechPlayer.kt:52; app/.../di/OperatorContainer.kt:583-588
 - What goes wrong (read; routing itself is HW):
@@ -2546,6 +2559,7 @@ pictures. Nothing was built or run; on-device behaviour is inference and marked 
 
 ### F-231 [MAJOR] Controls that strand, mislead or surprise
 - Status: OPEN
+- Round 14 (4ce4247): fixed: a visible Stop that ends the session and the service; opening the app no longer opens the microphone (only the "Tap to start again" notification resumes); the orb retries in trouble; the words follow the microphone and the computer; a reason under "Hear it"; light status icons. Left at this commit: first-run step 3 has no Stop; tile, widget and headset key in microphone trouble still chime and show "Listening..." for 8 s; a permanently refused permission needs two taps before the settings link shows, and two dismissals still read as blocked; while speaking, the words say "Tap to stop" (the voice) beside a button "Stop" (the session): call it "Stop listening". The caption minute and Diagnostics are answered in 85a78b6, being checked.
 - Commit: ede8a4b   File: app/.../ui/HomeScreen.kt:86-158; app/.../front/Front.kt:52-74; app/.../MainActivity.kt:49,121-138;
   app/.../ui/OperatorViewModel.kt:156-210; app/.../decision/DecisionController.kt:344; app/.../di/OperatorContainer.kt:235-241
 - What goes wrong (read):
@@ -2585,6 +2599,7 @@ pictures. Nothing was built or run; on-device behaviour is inference and marked 
 
 ### F-232 [MAJOR] The look: close on the home screen, not there on first run and Settings
 - Status: OPEN
+- Round 14 (4ce4247): done: ringed asleep orb, bars when speaking, step dots, pinned buttons, values and chevrons, titled privacy pairs, dim Diagnostics, line height. Left: (1) the first-run orb and dots change height on every step, because the column spaces dots, orb and text evenly: pin the dots and the orb and let only the text move; (2) Voice is still not a choice and says "the one in Operator's settings file on your computer"; (3) the on-a-call screen shows the muted orb beside a button that says "Mute": give a call its own face and hide the button; (4) the address field's floated label is still monospace (`bodySmall`); (5) at 200 % the sentence "answers out loud" is the one below the fold on step 2, with nothing to show it scrolls; (6) the Memory row is blank while loading and on error; (7) step 2 with glasses connected draws the live listening orb while the microphone is closed; (8) the chevron and the caption do not use the one curve; (9) "paired" and "Install the app again from this computer" still reach the Memory row from the backend's 401 text.
 - Commit: ede8a4b   File: app/.../ui/{HomeScreen,Orb,FirstRun,SettingsSheet}.kt; ui/theme/OperatorTheme.kt;
   app/src/test/snapshots/*.png
 - The owner asked for something that "looks absolutely incredible", where "every button, every
@@ -2656,6 +2671,7 @@ exported, and the tile is bound by the system only.
 
 ### F-240 [MAJOR] Ways to reach Operator (R-30): what is wrong in the ones that were built
 - Status: OPEN
+- Round 14 (4ce4247): fixed and run: a press counts from when it was made (a line begun before the press is room talk, in the tracker and the gate); Ask while speaking survives; the shortcut is ignored when launched from history. The media-session items are answered in 85a78b6, being checked.
 - Commit: ede8a4b   File: core/.../conversation/ConversationTracker.kt:94; core/.../wake/NameGate.kt:103;
   app/.../di/OperatorContainer.kt:235-252,559-560,584-589; app/.../MainActivity.kt:51,121; app/.../reach/{Ask,HeadsetButton,OperatorTile,AskWidget}.kt
 - What goes wrong:
@@ -2770,6 +2786,40 @@ transcription calls cost money: get the owner's yes first.
 10. A phone call in and out (F-210). Mute and unmute from the notification on the lock screen.
 11. Thirty seconds of silence and a phone buzz: nothing uploaded (the counters).
 12. One hour of ordinary use: battery, cost, missed questions, things said that nobody asked for.
+
+
+### Z. Round 14, part 2 (d04b079, 4ce4247): waiting for the glasses, and the reworked screens
+
+### F-250 [MAJOR] What the screen says about the sound is the plan, not the fact; and the pause has rough edges
+- Status: OPEN
+- Commit: 4ce4247   File: app/.../ui/OperatorUiState.kt:63; app/.../di/OperatorContainer.kt:176,364,548-549,599-607;
+  app/.../front/Front.kt:76; app/.../reach/OperatorTile.kt:40; app/.../ui/FirstRun.kt:63-68
+- What goes wrong (read; the platform behaviour is HW):
+  - The chip and the words come from the route Operator would ask for, not the one in use. With
+    earbuds or a car on media audio and no glasses, the screen says "Using the phone. Answers are
+    out loud." and the answers play in the earbuds or the car. With glasses connected but their
+    voice link not up within 4 s, capture goes wherever Android sends it while the chip names the
+    glasses and unasked remarks are allowed.
+  - The pause has no debounce. If Android drops and re-adds the glasses' voice device while they
+    stay on (a codec change, a car taking the hands-free link), the answer is cut and the
+    conversation forgotten, and the screen says "Glasses disconnected" while they are on the
+    user's face. HW.
+  - Any route chosen in Diagnostics counts as "wearing glasses"; going back to the default with no
+    glasses then pauses with "Glasses disconnected" when there never were any.
+  - A timer that fires while waiting for the glasses shows a notification, is counted as told, and
+    is never said when they come back. Mute keeps it for later; this does not.
+  - Unmuting while waiting plays the rising tone though the microphone stays closed. One tap on a
+    tile that reads "Waiting for glasses" moves to the phone's microphone and loudspeaker without
+    saying so.
+  - First-run step 3 keeps the title "Say 'Hey Operator, can you hear me?'" while the microphone
+    is closed (waiting for glasses, reconnecting, muted, on a call); the line under it says the
+    opposite.
+  - Not one test covers the wiring: the pause, "nothing unasked on the phone" and "reminders stay
+    off the loudspeaker" can each be deleted with every test green.
+- Suggested fix: the chip, the words and "wearing" from what the recorder and the player report;
+  keep the immediate stop of speech but hold the reset 700 ms and skip it if the glasses are
+  back; a reminder waits as it does under mute; the step-3 title follows the orb's state; a test
+  at the container for each of the three rules.
 
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
@@ -3028,3 +3078,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 13 part 1, ede8a4b: the new screens reviewed in code and pictures; F-230 (blocker), F-231, F-232, F-233 opened.
 - Round 13 part 2, ede8a4b: activation paths, chime and log test reviewed; F-240 to F-242 opened; plug-in list added (section Y).
 - Round 14 part 1, 8f6de1a: weather bar met on the listed 158; F-220 reopened for a new wrong answer and 39 needless searches; sentence list committed.
+- Round 14 part 2, 4ce4247: F-230 verified; F-250 opened; F-231, F-232, F-240, F-211 narrowed.
