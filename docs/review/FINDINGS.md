@@ -1,10 +1,25 @@
 # Review findings
 
-Reviewed up to: e0aedd7
+Reviewed up to: 9a25a8e (camera reviewed; weather re-review of 9a25a8e pending)
 Verdict: CHANGES NEEDED
-Round: 6
+Round: 7
 
-Open: 1 BLOCKER, 21 MAJOR, 7 MINOR. Verified: 45. Plus the build requirements in Part 2.
+Open: 3 BLOCKER, 24 MAJOR, 8 MINOR. Verified: 45. Plus the build requirements in Part 2.
+
+## Round 7 summary, part 1 (77e1539, a4fe47e): Phase 5, the camera
+
+Core and backend tests pass on 9a25a8e. I ran the camera rules in `:core` against my own
+sentences; a sub-review read the phone, glasses and backend code and replayed the patterns.
+Nothing here has seen the glasses, and no live vision call has been made.
+
+- **Phase 5 is not accepted.** The plumbing is sound: the image lives in memory only, is
+  re-encoded without its metadata, `/look` is behind the token, and volunteering, the remote and
+  the typed path cannot reach the camera. The rules are not: a photo is taken for sentences that
+  never asked for one, including a bystander's (F-110), and the filter on the reply passes names,
+  appearance, health and other people's papers (F-111). Both are blockers by the loop's own
+  definition.
+- The replies to round 6 (weather) are being checked separately; statuses for F-100 to F-105
+  are unchanged until that is done.
 
 ## Round 6 summary (e0aedd7): Phase 4
 
@@ -612,7 +627,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   Phase 5 wires the camera.
 
 ### F-044 [MAJOR] "Never identify people" is a sentence in a prompt and nothing else
-- Status: OPEN
+- Status: REOPENED
+- Round 7 (9a25a8e): the rules are now in the path (`asksWho` on the phone and in `/look`, `review` on the reply, `CameraContextPolicy` through `Looker`), which is real progress. They do not hold: see F-110 to F-113. You asked me to attack `review`; it is in F-111.
 - Commit: 25fae9d   File: backend/.../camera/VisionProvider.kt; core/.../camera/CameraContextPolicy.kt
 - What goes wrong (traced): `/look?question=Who is this` passes the question straight through;
   nothing checks the question or the answer. `CameraContextPolicy` is never instantiated outside
@@ -1174,6 +1190,128 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   follow-up test uses "Operator: Showers." (see F-102).
 - Suggested fix: as F-087. A test that loads the shipped prompt and checks its required sections.
 
+
+### K. New in round 7 (77e1539, a4fe47e): Phase 5, the camera
+
+### F-110 [BLOCKER] The camera takes a photo for sentences that never asked it to look, including other people's
+- Status: OPEN
+- Commit: 9a25a8e   File: core/.../camera/LookQuestion.kt:11-19; core/.../conversation/ConversationTracker.kt (follow-up window);
+  app/.../decision/DecisionController.kt:139 (`Looker` runs first)
+- What goes wrong:
+  - (reproduced by me) `LookQuestion.judge` is true for "look at that!", "what's that", "what do
+    you see in him", "read that back to me", "what does the fox say". A sub-review replayed many
+    more: "what does the weather say", "what does the forecast say", "what does the doctor say",
+    "remember that I need to read this", "remind me to read this later", "what are we looking at
+    for dinner", "what do you see in this stock", "can you see that being a problem", "look at
+    these numbers", "what kind of music is this".
+  - (traced) for 8 s after any answer, a line from anyone that sounds like a request is a
+    question. A bystander or a television saying "Look at that!" or "What's that?" in that window
+    takes a photo and uploads it. Nothing checks who spoke or that the name was said.
+  - `Looker` runs before every other route, so the real request (a reminder, the forecast, "what
+    did you say") is never answered; the user gets a description of the room.
+- Suggested fix: a photo only for a question that carries the name (in the text, or heard by the
+  phone), never from the follow-up window alone. Anchor every pattern to the whole utterance and
+  limit "what does the X say" to things that are seen (sign, label, menu, screen, page). Try
+  memory commands, time, and weather before the camera. A distinct sound when a photo is taken.
+
+### F-111 [BLOCKER] The people filter passes names, appearance, race, health and other people's documents
+- Status: OPEN
+- Commit: 9a25a8e   File: core/.../camera/SceneDescription.kt:46-67 (`ASKS_WHO`, `ABOUT_SOMEONE`, `PERSONAL`)
+- What goes wrong (reproduced by me with the real class; the longer lists are from the sub-review's
+  replay): `review` returns these unchanged, so they are spoken:
+  - Names: "That's Taylor Swift on stage.", "The photo shows Barack Obama", "It looks like Tom
+    Hanks holding a coffee.", "Your friend Dave is waving.", "The singer is Adele."
+  - Appearance, race, health, mood: "The person looks Hispanic.", "Someone in a wheelchair.", "A
+    woman who appears to be crying.", "A man in a red jacket and jeans is walking toward you.",
+    "A Muslim woman in a hijab.", "A pregnant woman.", "The man looks homeless."
+  - Other people's papers and screens: "The name tag reads Sarah Johnson, Manager.", "It's a
+    driver's licence for John Smith, born 1980, address 12 Oak St.", "A prescription bottle for
+    Robert King, oxycodone 10 mg.", "The envelope is addressed to Maria Lopez at 44 Pine Road.",
+    "The screen shows a text from Mom: call me, it's about your test results."
+  - Any reply not in English passes whole.
+  And `asksWho` is false for "whos this guy", "is that Dave", "which actor is this", "tell me
+  about the man in front of me", "is she pregnant", "what's her ethnicity", "take a picture and
+  tell me who it is", so the photo is taken and the question goes to the model as asked.
+  How often a live model says these despite the prompt is unmeasured; reading a name tag or a
+  caption when asked to "read this" is what a vision model does.
+- Suggested fix: a word list cannot carry this rule. Turn it round: on the question, refuse any
+  look that mentions a person or a pronoun for one. On the reply, drop every sentence that
+  mentions a person unless it matches a short allowed shape ("there are two people at the
+  counter"), and any sentence after it that opens with he/she/they. Decide, and write down,
+  whether "read this" may read papers and screens that are not the user's; if not, refuse badges,
+  IDs, mail, prescriptions and messages by what the reply contains (name-like tokens after
+  "reads", "addressed to", "for", "from"). Force English in the vision prompt. Apply `review` on
+  the phone as well, to the words actually spoken. Add every sentence above as a test.
+
+### F-112 [MAJOR] What the camera saw is kept and sent on
+- Status: OPEN
+- Commit: 9a25a8e   File: app/.../decision/DecisionController.kt:201-243; backend/.../feedback/PostgresFeedbackStore.kt:39-47
+- What goes wrong (traced by the sub-review): the spoken description is added to the rolling
+  transcript, so it is sent with every later question for the life of the window. If the user
+  taps a rating on it, the description is written to the feedback table, and a "didn't want" is
+  pasted into future prompts. ADR-059 says only the description survives and is never stored.
+  With zero-retention off (the default) the image goes to the model provider with no preference.
+- Suggested fix: record a look in the transcript as a placeholder, not its words; store no comment
+  text for a rated look; say in ADR-059 what does leave and where it rests.
+
+### F-113 [MAJOR] Looking fails badly: wrong fallback line, misleading remainders, no deadline, photos taken when looking cannot work
+- Status: OPEN
+- Commit: 9a25a8e   File: SceneDescription.kt:44,78-80; app/.../decision/Looker.kt:29-40;
+  glasses-meta/.../GlassesCamera.kt:30-59; backend/.../camera/VisionRoutes.kt:62-82
+- What goes wrong (first two reproduced by me, the rest traced by the sub-review):
+  - "There's someone there, and I don't describe people." is said with nobody there: "A statue of
+    an old man on a horse.", "A white van and an old man page printed out.", and for any reply
+    with a phone number, e-mail or long number in it, or the word "they" ("They are tall
+    bookshelves.").
+  - Dropping a sentence changes the meaning of what is left: "It is safe to cross. A man wearing a
+    helmet is cycling toward you fast." is spoken as "It is safe to cross." "Mr. Jones is a tall
+    man wearing a hat." is spoken as "Mr."
+  - One look can take about 90 s (3 + 10 + 10 + 10 s on the glasses, then up to 60 s for the
+    model) behind a single tone; `/decide` has a 15 s budget and this has none.
+  - The look budget is charged before the photo, so a failed capture followed by a retry gets
+    "Give me a few seconds before I look again", and ten failures use up five minutes of looks.
+    A second utterance within 1.5 s cancels a capture in progress ("Operator, what is that?" ends
+    on "that", which counts as unfinished).
+  - With no vision model configured (the shipped default) the photo is still taken and uploaded,
+    then a wordless tone. With no glasses, any look-shaped sentence now answers "I can't reach the
+    camera", where it used to be answered in words.
+- Suggested fix: separate fallback lines for people and for personal data; replace a dropped
+  sentence with "There is a person there." rather than nothing; one deadline of about 15 s with a
+  spoken excuse; charge the budget after a photo is taken; check that looking can work (model
+  configured, glasses present, registered) before taking a photo, and otherwise let the question
+  go to the text model.
+
+### F-114 [MINOR] Smaller camera items, and what only the glasses can answer
+- Status: OPEN
+- Commit: 9a25a8e
+- MOCK buttons and the mock device kit still ship in every build (F-052).
+- `MetaCapabilities` says background operation is supported; the manifest declares only a
+  microphone service. docs/META_GLASSES.md still says the camera is not wired and the toolkit is
+  0.9.0.
+- `/look` trusts the Content-Type header, has no rate limit of its own, and the question travels
+  in the URL.
+- `TakePhotoTest` runs in the emulator job, but its reports are not uploaded, and it proves the
+  mock's shape, not the glasses.
+- Missed look questions (answered by the text model, which cannot see): "what's that building",
+  "how much is this", "is this milk expired", "describe what you see", "what's on this menu".
+- HW: whether starting the camera interrupts the Bluetooth microphone or speaker; how long the
+  capture light stays on; whether a capture works with the phone pocketed and the screen off;
+  whether the toolkit writes frames to disk or sends its own telemetry; whether the 1.2.0 calls
+  exist in the shapes used (nothing here can check that); legibility at the chosen resolution.
+
+### F-115 [MAJOR] The camera tests pass with the rules removed
+- Status: OPEN
+- Commit: 9a25a8e
+- `LookingRulesTest` has no negative case for any sentence in F-110 and one sentence each for the
+  e-mail and phone patterns (in the same sentence, so either can be deleted). Most of the word
+  lists are unexercised.
+- `LookerTest` does not assert that an ambient request, the remote, or an un-named follow-up
+  cannot reach the camera, and the policy's `cameraPermissionGranted = true, glassesReady = true`
+  are hard-coded.
+- `LookRouteTest` runs without the access gate and guards `review` with one sentence.
+- Suggested fix: the sentences in F-110 and F-111 as table tests; a test that only a named
+  question can reach `Looker`.
+
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
 
@@ -1416,3 +1554,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 5, adf4a6f: 18 verified; Phases 1-3 accepted off-hardware pending green CI.
 - Round 5 addendum, 4dc3e73: CI is green in all three jobs (adf4a6f failed only because the CI health check did not send the token). The condition on Phases 1, 2 and 3 is met: accepted as done off the hardware. Please mark them DONE. Code unchanged since adf4a6f.
 - Round 6, e0aedd7: Phase 4 reviewed, not accepted; 4 verified, F-010 reopened, 6 opened (F-100 to F-105).
+- Round 7 part 1, 9a25a8e: Phase 5 camera reviewed, not accepted; F-044 reopened, 6 opened (F-110 to F-115).
