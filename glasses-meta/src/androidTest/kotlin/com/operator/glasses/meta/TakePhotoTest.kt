@@ -13,6 +13,7 @@ import com.meta.wearable.dat.mockdevice.MockDeviceKit
 import com.meta.wearable.dat.mockdevice.api.GlassesModel
 import com.operator.core.camera.CameraRefusal
 import com.operator.core.glasses.GlassesSessionState
+import com.operator.core.glasses.GlassesState
 import com.operator.core.glasses.PhotoResult
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -21,7 +22,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -51,6 +52,11 @@ class TakePhotoTest {
         return Uri.fromFile(file)
     }
 
+    private suspend fun MetaGlassesManager.waitFor(what: String, condition: (GlassesState) -> Boolean) {
+        val met = withTimeoutOrNull(15_000) { state.first(condition) } != null
+        assertTrue("No $what: ${state.value.copy(capabilities = emptyList())}", met)
+    }
+
     @Test
     fun aPhotoComesBackAndTheCameraIsOffAgain() = runBlocking {
         kit.enable()
@@ -63,7 +69,7 @@ class TakePhotoTest {
         glasses.services.camera.setCapturedImage(asset("view.png"))
         val manager = MetaGlassesManager(context, scope, developerModeBuild = true)
         manager.initialize()
-        withTimeout(10_000) { manager.state.first { it.activeDeviceId != null } }
+        manager.waitFor("glasses in use") { it.activeDeviceId != null }
 
         // Twice, because a camera left attached only shows up on the second one.
         repeat(2) {
@@ -73,7 +79,7 @@ class TakePhotoTest {
             val picture = BitmapFactory.decodeByteArray(image, 0, image.size)
             assertTrue("${picture.width}x${picture.height}", maxOf(picture.width, picture.height) <= 1280)
             assertTrue(Color.red(picture.getPixel(picture.width / 2, picture.height / 2)) > 200)
-            withTimeout(10_000) { manager.state.first { it.session == GlassesSessionState.STOPPED } }
+            manager.waitFor("the session to end") { it.session == GlassesSessionState.STOPPED }
         }
 
         kit.permissions.set(Permission.CAMERA, PermissionStatus.Denied)

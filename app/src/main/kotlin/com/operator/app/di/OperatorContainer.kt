@@ -386,8 +386,11 @@ class OperatorContainer(app: Application) {
         }
         // Operator answers to its name whenever it is listening. Volunteering stays opt-in.
         ambient.attend()
-        // Initialise the vendor SDK at process start, like Meta's samples do in Application.onCreate.
-        glasses.initialize()
+        // Meta's samples start the toolkit once Bluetooth is allowed, which on a first run is later.
+        appScope.launch {
+            bluetoothPermission.granted.first { it }
+            glasses.initialize()
+        }
         stateManager.state
             .map { !it.muted && it.isProcessing }
             .distinctUntilChanged()

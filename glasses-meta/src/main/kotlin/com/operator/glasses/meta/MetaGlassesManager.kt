@@ -87,8 +87,11 @@ class MetaGlassesManager(
         if (initialized) return
         var ok = true
         Wearables.initialize(context.applicationContext).onFailure { error, _ ->
-            ok = false
-            setError("Wearables.initialize failed: ${error.description}")
+            // The mock kit starts the toolkit itself. Already running is what was wanted.
+            if (!error.toString().contains("ALREADY_INITIALIZED")) {
+                ok = false
+                setError("Wearables.initialize failed: $error, ${error.description}")
+            }
         }
         if (!ok) return
         initialized = true
