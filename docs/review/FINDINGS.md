@@ -4303,6 +4303,48 @@ listening with the screen off (HW).
 
 ---
 
+### R-60 Knowing who is speaking (asked for by the owner on 2027-01-01; build it AFTER the first hardware run, not before the freeze)
+
+The owner's words: "is he going to be able to detect other people's voices? ... somebody new
+speaking, like, I give it a name, and then, like, when they're talking again, they recognize?
+... if it is [possible], it should be in there."
+
+Where things stand: Operator recognises nobody's voice today, the owner's included
+(`docs/RISKS_AND_UNKNOWNS.md` row 59). Every line is "Someone:", and the name rule stands in for
+knowing who spoke.
+
+It is possible, on the phone, with the library the app already ships for the name spotter
+(sherpa-onnx has speaker-embedding models). Build it in two steps, each useful alone:
+
+1. **The owner's own voice.** A short enrolment at first run ("say these three sentences").
+   Each clip gets a speaker score on the phone. Use it to label lines "You:" against "Someone:",
+   to make the name rule harder to trigger from a television or a bystander, and to let a
+   follow-up from the owner be told from one by somebody else. **It adds confidence; it never
+   replaces the name rule**: a voice match is not a lock, and nothing that today needs the
+   name may be done on a voice match alone.
+2. **People the owner names.** "Operator, this is Dana" while Dana is talking (or just after)
+   keeps a voice sample of Dana under that name; later lines that match are labelled "Dana:",
+   so "what did Dana just say about Friday?" can work.
+
+Rules, not negotiable:
+- **A voiceprint is biometric data of another person.** It is made only on the owner's spoken
+  command, one person at a time, never in the background, and never for anyone the owner has
+  not named. Operator says aloud what it did ("I'll recognise Dana's voice from now on.").
+- **It never leaves the phone**: computed on the phone, stored on the phone, not sent to the
+  computer, the model, or any provider, and not in logs. Only the label travels.
+- "Operator, forget Dana's voice" and "forget all voices" remove them at once; Settings lists
+  who is known and removes any of them; removing the app removes all.
+- A label is a guess: below a set confidence the line stays "Someone:". Operator never says
+  who somebody is to anyone but the owner, and never names a person from the camera (that rule
+  is unchanged).
+- The owner is told plainly, at enrolment, that recording another person's voice is regulated
+  in some places (Illinois and Texas among them) and that asking them first is theirs to do.
+- Tests: a wrong speaker is not labelled as a known one at the set threshold (give the
+  numbers on the model's own evaluation set, and on recordings from the real glasses once
+  they exist); nothing of a voiceprint appears in any request or log.
+- HW: how well it tells two people apart through the glasses' microphones, in a room and
+  outdoors, is unknown until tried.
+
 ## Part 3 - What only the phone and glasses can settle
 
 Keep these on the plug-in-day list; none may be reported as working before then.
@@ -4377,3 +4419,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 26 part 2, 9439464: F-190 verified (R-46 accepted); F-330 down to four holes; F-370 item 2 verified.
 - Round 26 part 3: stock-take of 16 newer findings: 7 closed, 8 lowered to minor, F-231 stays; F-400 opened for plug-in rows.
 - Round 27: F-291 script expectations checked against Tailscale's source on GitHub (the documentation cannot be opened from here).
+- Round 27: R-60 added (knowing who is speaking), asked for by the owner; for after the first hardware run.
