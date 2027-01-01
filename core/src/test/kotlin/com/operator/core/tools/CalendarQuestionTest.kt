@@ -15,6 +15,11 @@ class CalendarQuestionTest {
     private fun parse(said: String) = CalendarQuestion.parse(said, thursday)
 
     @Test
+    fun `meetings and appointments are the user's own`() = listOf("what appointments have I got on Monday", "what meetings are there tomorrow", "how many meetings").forEach {
+        kotlin.test.assertNotNull(CalendarQuestion.parse(it, thursday), it)
+    }
+
+    @Test
     fun `questions about the calendar`() = mapOf(
         "What's next on my calendar?" to Next, "when is my next meeting" to Next, "what's my next appointment" to Next, "what's coming up on my calendar" to Next,
         "what's on my calendar" to Day(thursday), "what's on my calendar today" to Day(thursday), "Read me my schedule for tomorrow, please." to Day(thursday.plusDays(1)),

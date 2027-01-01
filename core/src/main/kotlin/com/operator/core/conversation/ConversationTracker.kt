@@ -1,6 +1,7 @@
 package com.operator.core.conversation
 
 import com.operator.core.decision.AsksForMore
+import com.operator.core.memory.MemoryTalk
 import com.operator.core.wake.WakeWord
 
 /** What a heard line means for the conversation with Operator. */
@@ -116,6 +117,9 @@ class ConversationTracker(
             }
         }
 
+        // "Thanks, Operator."
+        if (attentive(startedAtMillis) || openQuestion != null) text.replace(Regex("""[,\s]+${Regex.escape(name)}\W*$""", RegexOption.IGNORE_CASE), "").let { if (it != text && isDismissal(it)) return dismiss(it, named = true) }
+
         if (WakeWord.isBareAddress(text, name)) {
             listenFrom(endedAtMillis)
             return Turn.Attention
@@ -131,7 +135,8 @@ class ConversationTracker(
             if (isDismissal(text)) return dismiss(text, named = false)
             // Once, and only if one half shows it belongs to the other. Taking whatever came next
             // let a table of people keep adding to a question, so the answer never started.
-            if (isUnfinished(open) || startsMidSentence(text)) {
+            // Nor is somebody's question the rest of what is to be remembered.
+            if ((isUnfinished(open) || startsMidSentence(text)) && !(MemoryTalk.begins(open) && asksSomething(text))) {
                 openQuestion = null
                 return Turn.Question("$open $text", continues = true, unnamed = openUnnamed, byEar = openByEar)
             }
@@ -326,7 +331,8 @@ class ConversationTracker(
             return if (greeted && found.size in 2..MANGLED_WORDS) "" else null
         }
 
-        private fun requestIn(text: String): String? =
+        /** Without the word that stands for the name, unless there is none: "remember that my pin is 123". */
+        private fun requestIn(text: String): String? = if (MemoryTalk.begins(text) && words(text).first().let { it !in GREETINGS && it !in CONNECTIVES }) text else
             WORD.findAll(text.lowercase().replace('’', '\'')).drop(1).take(MANGLED_WORDS).firstOrNull { it.value in REQUEST_OPENERS }?.let { text.substring(it.range.first) }
 
         /** "No, make it six", "cancel my timer": asks for something, without opening as most requests do. */
@@ -340,6 +346,9 @@ class ConversationTracker(
 
         private fun isUnfinished(text: String): Boolean =
             text.trimEnd().last() !in ".?!" || text.trimEnd().endsWith("...") || words(text).lastOrNull() in HANGING
+
+        private val ASKING = setOf("what", "who", "when", "where", "why", "how", "which", "do", "does", "did", "can", "could", "would", "should")
+        private fun asksSomething(text: String): Boolean = text.trimEnd().endsWith("?") || words(text).firstOrNull() in ASKING
 
         private fun startsMidSentence(text: String): Boolean = words(text).firstOrNull() in JOINING
 

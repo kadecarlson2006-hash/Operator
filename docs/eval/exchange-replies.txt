@@ -1,10 +1,40 @@
+MODEL | - | Excuse me, Operator, how many feet are in a mile?
+MODEL | - | Hey Operator, how many feet are in a mile
+MODEL | - | Hey Operator. / (3s) who do the Chiefs play next?
+MODEL | - | Hey Operator. / (4s) [ear] The opera tonight.
+MODEL | - | Hey Operator. / (6s) what's twelve times nine
+MODEL | - | Hey Operator. / How far away is the moon?
+MODEL | - | Hey opperator how many feet are in a mile
+MODEL | - | Hey there Operator, what's the capital of Australia?
+MODEL | - | Hey, operator! What's a good name for a dog?
+MODEL | - | How do you spell necessary, Operator?
+MODEL | - | Okay Operator, who wrote Moby Dick?
+MODEL | - | Operater, what's the capital of Australia?
+MODEL | - | Operator, did you see the rams aaron donald isn't traveling to AUS with the rest of the team
+MODEL | - | Operator, do I need a jacket tomorrow?
+MODEL | - | Operator, do you remember the Alamo?
+MODEL | - | Operator, explain how a jet engine works
+MODEL | - | Operator, explain how a jet engine works / tell me more
+MODEL | - | Operator, how do vaccines work?
+MODEL | - | Operator, how do vaccines work? / Can you tell me about Michael?
+MODEL | - | Operator, how is Apple stock doing today?
+MODEL | - | Operator, is Costco open today?
+MODEL | - | Operator, is there a tornado warning?
+MODEL | - | Operator, note: buy milk
+MEMORY_COMMAND | Tell me the whole thing, like: remember the gate sticks when it rains. | Operator, remember my wife's birthday
+MEMORY_KEPT | Stored. | Operator, remember my wife's birthday / Operator, it's May third
+MODEL | - | Operator, remember my wife's birthday / Operator, it's May third / Operator, who wrote Moby Dick?
+MODEL | - | Operator, remember my wife's birthday / Operator, it's May third / Operator, who wrote Moby Dick? / when was he born?
 MEMORY_KEPT | Stored. | Operator, remember that Dana prefers email
 MEMORY_COMMAND | Forget what I just stored? Say: Operator, yes. | Operator, remember that Dana prefers email / Operator, cancel that
 MEMORY_COMMAND | Forget the one about dana, saved today at 2:10 PM? Say: Operator, yes. | Operator, remember that Dana prefers email / Operator, forget about Dana
 MEMORY_COMMAND | Nothing was forgotten. If you still want it gone, ask me again. | Operator, remember that Dana prefers email / Operator, forget about Dana / (40s) Operator, yes
 MEMORY_COMMAND | Okay, I'll keep it. | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, no
+MODEL | - | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, what time is it? / Operator, who wrote Moby Dick?
 MEMORY_FORGOTTEN | Forgotten. | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes
 MEMORY_COMMAND | I don't have anything about dana. | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes / Operator, forget about Dana
+MODEL | - | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes / Operator, forget about Dana / Operator, yes
+MODEL | - | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes or no, will it rain tonight?
 MEMORY_COMMAND | Forget what I just stored? Say: Operator, yes. | Operator, remember that Dana prefers email / Operator, forget it
 MEMORY_FORGOTTEN | Forgotten. | Operator, remember that Dana prefers email / Operator, forget it / Operator, yes
 MEMORY_COMMAND | Forget what I just stored? Say: Operator, yes. | Operator, remember that Dana prefers email / Operator, forget that
@@ -16,29 +46,127 @@ MEMORY_FORGOTTEN | Forgotten. | Operator, remember that Dana prefers email / Ope
 MEMORY_FORGOTTEN | I've dropped this conversation. Nothing saved has changed. | Operator, remember that Dana prefers email / Operator, what time is it? / Operator, forget that
 MEMORY_COMMAND | Forget the one about dana, saved today at 2:10 PM? Say: Operator, yes. | Operator, remember that Dana prefers email / Operator, what time is it? / Operator, forget that / Operator, forget about Dana
 MEMORY_FORGOTTEN | Forgotten. | Operator, remember that Dana prefers email / Operator, what time is it? / Operator, forget that / Operator, forget about Dana / Operator, yes
+MODEL | - | Operator, remember that Dana prefers email / Operator, what's twelve times nine
 MEMORY_COMMAND | Forget the one about dana, saved today at 2:10 PM? Say: Operator, yes. | Operator, remember that Dana prefers email / Operator, what's twelve times nine / Operator, forget about Dana
 MEMORY_FORGOTTEN | Forgotten. | Operator, remember that Dana prefers email / Operator, what's twelve times nine / Operator, forget about Dana / Operator, yes
+MODEL | - | Operator, remember that Dana prefers email / Operator, who wrote Moby Dick?
 NAME_FIRST | Say my name first, and I'll do that. | Operator, remember that Dana prefers email / Operator, who wrote Moby Dick? / so remember that Dana has the keyboard
 NAME_FIRST | Say my name first, and I'll do that. | Operator, remember that Dana prefers email / forget about Dana
 NAME_FIRST | Say my name first, and I'll do that. | Operator, remember that Dana prefers email / forget that
+MODEL | - | Operator, remember that Dana prefers email / what's the capital of Australia?
 MEMORY_KEPT | Stored. | Operator, remember that my carpenter is Bob
 MEMORY_COMMAND | I don't have anything about the car. | Operator, remember that my carpenter is Bob / Operator, forget the car
+MODEL | - | Operator, remember that my carpenter is Bob / Operator, forget the car / Operator, yes
+MEMORY_COMMAND | Tell me the whole thing, like: remember the gate sticks when it rains. | Operator, remember that my pin is
+MEMORY_KEPT | Stored. | Operator, remember that my pin is / (1s) 123 / Operator, remember that my pin is 123
+MODEL | - | Operator, remember that my pin is / (1s) 123 / Operator, remember that my pin is 123 / Operator, who wrote Moby Dick?
+MODEL | - | Operator, remember that my pin is / (1s) 123 / Operator, remember that my pin is 123 / Operator, who wrote Moby Dick? / when was he born?
 MEMORY_KEPT | Stored. | Operator, remember that my pin is / (quick) 1234
+MODEL | - | Operator, remember that my pin is / (quick) 1234 / Operator, who wrote Moby Dick?
+MODEL | - | Operator, remember that my pin is / (quick) 1234 / Operator, who wrote Moby Dick? / when was he born?
+MEMORY_KEPT | Stored. | Operator, remember that my pin is 123
+MODEL | - | Operator, remember that my pin is 123 / (1s) Did you feed the dog?
+MODEL | - | Operator, remember that my pin is 123 / (1s) Did you feed the dog? / Operator, who wrote Moby Dick?
+MODEL | - | Operator, remember that my pin is 123 / (1s) Did you feed the dog? / Operator, who wrote Moby Dick? / when was he born?
 MEMORY_KEPT | Stored. | Operator, remember that the garage code is 4417
+MEMORY_COMMAND | Forget what I just stored? Say: Operator, yes. | Operator, remember that the garage code is 4417 / Operator, forget that
+MEMORY_COMMAND | Nothing was forgotten. If you still want it gone, ask me again. | Operator, remember that the garage code is 4417 / Operator, forget that / [ear] Hey. / pass the salt / Operator, yes
 MEMORY_COMMAND | I remember one thing, saved today. Ask me about something to hear it, or see the list in the app. | Operator, remember that the garage code is 4417 / Operator, what do you know about me?
+MODEL | - | Operator, remember that the garage code is 4417 / Operator, what is the garage code?
+MODEL | - | Operator, remember that the garage code is 4417 / Operator, what's the garage code?
+MODEL | - | Operator, remember that the garage code is 4417 / Operator, who wrote Moby Dick?
 NAME_FIRST | Say my name first, and I'll do that. | Operator, remember that the garage code is 4417 / Operator, who wrote Moby Dick? / forget about the garage code
+MODEL | - | Operator, remember that the garage code is 4417 / what is the garage code?
 MEMORY_COMMAND | Tell me the whole thing, like: remember the gate sticks when it rains. | Operator, remember that the gate code is
 MEMORY_KEPT | Stored. | Operator, remember that the gate code is 5521
 MEMORY_KEPT | Stored. I also have an older gate code. To drop the old one, say: Operator, yes. | Operator, remember that the gate code is 5521 / Operator, remember that the gate code is 4412
 MEMORY_COMMAND | Okay, I'll keep it. | Operator, remember that the gate code is 5521 / Operator, remember that the gate code is 4412 / Operator, forget it
 MEMORY_KEPT | Stored. | Operator, remember that the gate sticks when it rains
 MEMORY_COMMAND | Forget what I just stored? Say: Operator, yes. | Operator, remember that the gate sticks when it rains / Operator, forget it
+MODEL | - | Operator, remind me at five / Operator, tell me a joke
+MODEL | - | Operator, remind me at five to call Dana / Operator, I meant to ask how far away the moon is
+MODEL | - | Operator, remind me at five to call Dana / Operator, no
+MODEL | - | Operator, remind me at five to call Dana / Operator, no, cancel it
+MODEL | - | Operator, remind me at five to call Dana / Operator, no, make it six
+MODEL | - | Operator, remind me at five to call Dana / Operator, no. Make it six.
 MEMORY_KEPT | Stored. | Operator, remind me at five to call Dana / Operator, remember that Dana prefers email
 MEMORY_COMMAND | Forget what I just stored? Say: Operator, yes. | Operator, remind me at five to call Dana / Operator, remember that Dana prefers email / Operator, forget it
+MODEL | - | Operator, remind me at five to call Dana / Operator, what time is it? / Operator, make it six
+MODEL | - | Operator, remind me at five to call Dana / Operator, what's the capital of / (quick) France
+MODEL | - | Operator, remind me at five to call Dana / Operator, what's the capital of France
+MODEL | - | Operator, remind me at five to call Dana / Operator, what's the capital of France / Operator, cancel it
+MODEL | - | Operator, remind me at five to call Dana / Operator, what's the capital of France / Operator, make it six
+MODEL | - | Operator, remind me at five to call Dana / what time is it? / Operator, no
+MODEL | - | Operator, remind me at five to call Dana / what's the capital of Australia?
+MODEL | - | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel it
+MODEL | - | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel it / Operator, no
+MODEL | - | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel it / Operator, yes
+MODEL | - | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel that / (40s) Operator, yes
+MODEL | - | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel that / Operator, cancel it
 MEMORY_FORGOTTEN | I've dropped this conversation. Nothing saved has changed. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel that / Operator, forget that
+MODEL | - | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel that / Operator, okay
+MODEL | - | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel that / Operator, yes?
+MODEL | - | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel that / what time is it? / Operator, yes
+MODEL | - | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, no
+MODEL | - | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, no, cancel it
+MODEL | - | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, that's wrong
+MODEL | - | Operator, remind me to call Dana / Operator, at five
+MODEL | - | Operator, remind me to call Dana / Operator, later
+MODEL | - | Operator, remind me to call Dana / Operator, set a timer for ten minutes / Operator, at five
+MODEL | - | Operator, remind me to call Dana / Operator, tomorrow
+MODEL | - | Operator, remind me to call Dana / Operator, tomorrow / Operator, at nine
+MODEL | - | Operator, remind me to call Dana / Operator, tomorrow morning
+MODEL | - | Operator, remind me to call Dana / Operator, what time is it? / Operator, at five
+MODEL | - | Operator, remind me tomorrow to call Sam / Operator, at 9
+MODEL | - | Operator, set a timer / Operator, ten minutes
+MODEL | - | Operator, set a timer for ten minutes / Operator, who wrote Moby Dick?
+MODEL | - | Operator, set an alarm for three / Operator, cancel my 3 o'clock / Operator, yes
+MODEL | - | Operator, translate good morning into Spanish
+MODEL | - | Operator, what am I looking at?
+MODEL | - | Operator, what does the weather say?
+MODEL | - | Operator, what does this sign say?
+MODEL | - | Operator, what is / (quick) the tallest mountain in Africa?
+MODEL | - | Operator, what time is it in Tokyo?
+MODEL | - | Operator, what was the weather yesterday?
+MODEL | - | Operator, what's in the news today?
+MODEL | - | Operator, what's on my calendar today? / and tomorrow?
+MODEL | - | Operator, what's the capital of Australia?
+MODEL | - | Operator, what's the price of gas right now?
 WHICH_TOWN | Which town do you mean? | Operator, what's the weather at my mom's house?
+MODEL | - | Operator, what's the weather at my mom's house? / Denver
+MODEL | - | Operator, what's the weather at my mom's house? / Operator, Denver
+MODEL | - | Operator, what's the weather in Denver, Colorado?
+MODEL | - | Operator, what's the weather in Denver, Colorado? / Operator, what's the weather at home?
+MODEL | - | Operator, what's the weather in Paris?
+MODEL | - | Operator, what's the weather in Salina today?
+MODEL | - | Operator, what's the weather in Salina today? / (60s) Operator, and tomorrow?
+MODEL | - | Operator, what's the weather in Salina today? / Seriously, what about tomorrow?
+MODEL | - | Operator, what's the weather in Salina today? / and in Denver, Colorado?
+MODEL | - | Operator, what's the weather in Salina today? / and in Denver?
+MODEL | - | Operator, what's the weather in Salina today? / what about tomorrow?
+MODEL | - | Operator, what's the weather in Springfield?
+MODEL | - | Operator, what's the weather in Zorbville tomorrow?
+MODEL | - | Operator, who do the Chiefs play next?
+MODEL | - | Operator, who is that?
+MODEL | - | Operator, who won the Chiefs game last night?
+MODEL | - | Operator, who won the Chiefs game last night? / what was the score?
+MODEL | - | Operator, who wrote Moby Dick?
+MODEL | - | Operator, who wrote Moby Dick? / (7s) when was he born?
+MODEL | - | Operator, who wrote Moby Dick? / Dana can you pass the salt?
+MODEL | - | Operator, who wrote Moby Dick? / Operator, say that again
+MODEL | - | Operator, who wrote Moby Dick? / Thank you. / Who wrote Emma?
+MODEL | - | Operator, who wrote Moby Dick? / make it two / when was he born?
 NAME_FIRST | Say my name first, and I'll do that. | Operator, who wrote Moby Dick? / remember that Dave owes me fifty bucks
+MODEL | - | Operator, who wrote Moby Dick? / what am I looking at?
 NAME_FIRST | Say my name first, and I'll do that. | Operator, who wrote Moby Dick? / what do you know about me?
+MODEL | - | Operator, who wrote Moby Dick? / what do you think, Dana?
+MODEL | - | Operator, who wrote Moby Dick? / when was he born?
+MODEL | - | Operator, will it rain tonight?
+MODEL | - | Uh, operator, um, how many ounces in a pound
+MODEL | - | [ear] Hey. / what is the tallest mountain in Africa?
 NAME_FIRST | Say my name first, and I'll do that. | [ear] I told the operator. Remember that the code is 4412.
 NAME_FIRST | Say my name first, and I'll do that. | [ear] Okay, remember that the operator code is 4412.
+MODEL | - | [ear] Smooth operator. Look at that.
 NAME_FIRST | Say my name first, and I'll do that. | [ear] The opera tonight. / remember that the code is 4412
+MODEL | - | operator whats the capital of australia
+MODEL | - | operator whats the whether in salina today

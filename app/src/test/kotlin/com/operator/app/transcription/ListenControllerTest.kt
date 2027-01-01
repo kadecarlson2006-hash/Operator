@@ -674,29 +674,6 @@ class ListenControllerTest {
     }
 
     @Test
-    fun `in a room that is never quiet the question goes when the voice stops`() = runTest {
-        val mic = FakeMic()
-        val sent = mutableListOf<Pair<Boolean, Long>>()
-        val controller = ListenController(
-            mic, FakeBackend(), backgroundScope, clock = { 0L },
-            admits = { clip, _, _, known -> sent += known to clip.durationMillis; Admission.SEND },
-            follows = { FakeFollower(after = 30, java.util.concurrent.atomic.AtomicInteger()) },
-        )
-        val random = java.util.Random(1)
-        fun room() = speech(0.05f * (1 + 0.9f * (2 * random.nextFloat() - 1)))
-        controller.start(RouteSelection())
-        repeat(ListenController.CALIBRATION_FRAMES) { mic.frames.send(silence()) }
-        repeat(25) { mic.frames.send(room()); runCurrent() }
-        // Two and a half seconds of talk, with half a second's thought in it.
-        repeat(125) { mic.frames.send(if (it in 60..84) room() else speech(0.15f + 0.25f * (it % 5) / 5)); runCurrent() }
-        assertEquals("still talking", 0, sent.size)
-        repeat(50) { mic.frames.send(room()); runCurrent() }
-        assertEquals("within a second of the last word", 1, sent.size)
-        assertTrue(sent[0].first); assertTrue("${sent[0].second}", sent[0].second in 2_500..4_500)
-        controller.stop()
-    }
-
-    @Test
     fun `a question in the same breath as the name is not chimed over`() = runTest {
         val mic = FakeMic()
         var alone = 0

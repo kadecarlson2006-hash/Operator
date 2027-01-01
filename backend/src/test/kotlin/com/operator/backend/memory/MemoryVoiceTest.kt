@@ -22,11 +22,28 @@ class MemoryVoiceTest {
     private val ask = "Forget the one about the garage code, saved today? Say: Operator, yes."
 
     @Test
+    fun `the other half completes a memory, if the user says it and soon`() = runTest {
+        val whole = "Tell me the whole thing, like: remember the gate sticks when it rains."
+        assertEquals(whole, say("remember my wife's birthday"))
+        assertNull(say("it's May third", named = false))
+        assertTrue(say("it's May third")!!.let { said -> MemoryWriteEngine.CONFIRMATIONS.any(said::startsWith) })
+        assertEquals(whole, say("remember that my pin is"))
+        say("4417")
+        assertEquals(2, kept().size); assertTrue(kept().any { "birthday is May third" in it } && kept().any { "pin is 4417" in it }, "${kept()}")
+        say("remember my dentist's number"); assertNull(say("what time is it in Paris"))
+        say("remember my dentist's number"); now += 31_000; assertNull(say("it's 5551234"))
+        say("remember my dentist's number"); assertNull(say("no"))
+        assertEquals(2, kept().size)
+    }
+
+    @Test
     fun `what was said about memory is left out, in one breath or two`() {
         fun left(vararg lines: String) = voice.withoutMemory(lines.toList())
         assertEquals(listOf("Someone: nice day"), left("Someone: Operator, remember that my pin is", "Someone: 123", "Operator: Stored.", "Someone: nice day"))
         assertEquals(listOf("Someone: nice day"), left("Someone: Operator, remember that the garage code is 4417", "Operator: Stored.", "Someone: nice day"))
         assertEquals(listOf("Someone: nice day"), left("Someone: Operator, forget the garage code", "Operator: Forget the one about the garage code?", "Someone: nice day"))
+        assertEquals(listOf("Someone: nice day"), left("Someone: Operator, remember that", "Someone: my pin", "Someone: is 123", "Operator: Stored.", "Someone: nice day"), "three")
+        assertEquals(listOf("Someone: nice day"), left("Someone: Operator, remember my wife's birthday", "Operator: Tell me the whole thing, like: remember the gate sticks when it rains.", "Someone: Operator, it's May third", "Operator: Stored.", "Someone: nice day"))
         val talk = listOf("Someone: forget about it, we are late", "Operator: It is ten past two.", "Someone: who wrote Moby Dick?", "Operator: Herman Melville.")
         assertEquals(talk, left(*talk.toTypedArray()), "and nothing else is")
     }

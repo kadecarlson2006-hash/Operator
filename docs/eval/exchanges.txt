@@ -2,7 +2,7 @@
 #
 # area | phone | computer | state | lines
 #
-# count: 209
+# count: 214
 #
 # Lines are separated by " / " and said two seconds after the one before, or after the answer to it.
 # "(20s)" before a line waits that long instead, and "(quick)" half a second. Only the last line is judged.
@@ -94,7 +94,7 @@ misheard | ASK | MODEL | sent=What's a good name for a dog? | Hey, operator! Wha
 misheard | ASK | WEATHER | sent=whats the whether in salina today; asked=whats the weather in salina today; for=Salina, Kansas | operator whats the whether in salina today
 room | SILENT | - | - | Operator said to hold.
 room | SILENT | - | - | Operators are standing by.
-room | SILENT | - | - | Operator, who wrote Moby Dick? / Thanks, Operator.
+room | STOP | - | - | Operator, who wrote Moby Dick? / Thanks, Operator.
 question | ASK | MODEL | sent=what's the capital of Australia? | Hey there Operator, what's the capital of Australia?
 question | ASK | MODEL | sent=how many feet are in a mile? | Excuse me, Operator, how many feet are in a mile?
 question | ASK | MODEL | sent=note: buy milk | Operator, note: buy milk
@@ -232,3 +232,8 @@ follow-up | ASK | MODEL | sent=Who wrote Emma?; no name; context=2 | Operator, w
 room | ASK | NAME | sent=so remember that Dana has the keyboard; no name; context=2; told=Say my name first, and I'll do that.; kept=Dana prefers email | Operator, remember that Dana prefers email / Operator, who wrote Moby Dick? / so remember that Dana has the keyboard
 ear | STOP | - | - | Operator, remember that Dana prefers email / [ear] okay forget it
 memory | ASK | MODEL | sent=when was he born?; no name; context=2; kept=My pin is 1234 | Operator, remember that my pin is / (quick) 1234 / Operator, who wrote Moby Dick? / when was he born?
+memory | ASK | MODEL | sent=when was he born?; no name; context=2; kept=My pin is 123 | Operator, remember that my pin is / (1s) 123 / Operator, remember that my pin is 123 / Operator, who wrote Moby Dick? / when was he born?
+memory | ASK | MODEL | sent=when was he born?; no name; context=4; kept=My pin is 123 | Operator, remember that my pin is 123 / (1s) Did you feed the dog? / Operator, who wrote Moby Dick? / when was he born?
+memory | ASK | MEMORY | sent=it's May third; context=2; kept=My wife's birthday is May third | Operator, remember my wife's birthday / Operator, it's May third
+memory | ASK | MODEL | sent=when was he born?; no name; context=2; kept=My wife's birthday is May third | Operator, remember my wife's birthday / Operator, it's May third / Operator, who wrote Moby Dick? / when was he born?
+memory | ASK | MEMORY | sent=yes; context=4; told=Nothing was forgotten. If you still want it gone, ask me again.; kept=The garage code is 4417 | Operator, remember that the garage code is 4417 / Operator, forget that / [ear] Hey. / pass the salt / Operator, yes

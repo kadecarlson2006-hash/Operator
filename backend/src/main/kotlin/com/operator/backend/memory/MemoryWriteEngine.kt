@@ -4,6 +4,7 @@ import com.operator.backend.ai.ProviderError
 import com.operator.core.wake.WakeWord
 import com.operator.backend.ai.AIProviderException
 import com.operator.backend.ai.EmbeddingProvider
+import com.operator.core.memory.MemoryTalk
 import com.operator.core.memory.MemoryType
 import com.operator.core.model.OperatorMode
 import org.slf4j.LoggerFactory
@@ -42,16 +43,19 @@ class MemoryWriteEngine(
     /** "Remember it", "note that down": a command with nothing in it worth keeping. */
     fun saysTooLittle(input: String): Boolean = read(input)?.let { !isWhole(it.content) } ?: false
 
+    /** Not even what it is about: "remember this for me". */
+    fun saysNothing(input: String): Boolean = read(input)?.let { NOTHING_SAID.containsMatchIn(it.content.trimEnd('.')) } ?: false
+
     private fun read(input: String): ExplicitMemoryCommand? {
         // "Remember: buy milk" looks like a speaker's label, and lost the very word that matters.
-        val said = input.trim().takeIf { i -> TRIGGERS.any { i.startsWith(it, ignoreCase = true) } } ?: WakeWord.stripAddress(input)
-        val politely = POLITELY.find(said)
+        val said = input.trim().takeIf { i -> MemoryTalk.TRIGGERS.any { i.startsWith(it, ignoreCase = true) } } ?: WakeWord.stripAddress(input)
+        val politely = MemoryTalk.POLITELY.find(said)
         // "Can you remember that the gate sticks?" is a request for all its question mark, but
         // "can you remember that guy's name?" is not.
         val trimmed = said.substring(politely?.range?.last?.plus(1) ?: 0)
             .let { if (politely != null && it.split(' ').size >= FEWEST_WORDS_IN_A_FACT) it.trimEnd('?', ' ') else it }
         val lower = trimmed.lowercase().replace('’', '\'')
-        val phrase = TRIGGERS.firstOrNull { lower.startsWith(it) } ?: return null
+        val phrase = MemoryTalk.TRIGGERS.firstOrNull { lower.startsWith(it) } ?: return null
         val rest = trimmed.substring(phrase.length)
         // "Remembering names is hard" opens with the letters of the command, not the word.
         if (rest.firstOrNull()?.isLetterOrDigit() == true) return null
@@ -166,7 +170,6 @@ class MemoryWriteEngine(
         val log = LoggerFactory.getLogger(MemoryWriteEngine::class.java)
         const val EXPLICIT_IMPORTANCE = 0.8f
         val QUESTION_AFTER_REMEMBER = Regex("""^\s+(when|what|who|where|why|how|if|whether)\b""", RegexOption.IGNORE_CASE)
-        val POLITELY = Regex("""^(?:(?:please|okay|ok|hey|and|so|now|also|(?:can|could|would|will) you(?: please)?|i (?:want|need) you to|i'd like you to),?\s+)+""", RegexOption.IGNORE_CASE)
         const val FEWEST_WORDS_IN_A_FACT = 5
 
         /** "Remember that time we went to Paris": a story starting, not a fact to keep. */
@@ -180,12 +183,6 @@ class MemoryWriteEngine(
         val NEEDS_A_VALUE = setOf("birthday", "anniversary", "code", "password", "pin", "number", "address", "appointment", "name", "size")
         const val EXPLICIT_CONFIDENCE = 0.95f
 
-        /** Longest first, so "remember that" wins over "remember". */
-        val TRIGGERS = listOf(
-            "don't let me forget that", "dont let me forget that", "don't let me forget", "dont let me forget",
-            "remember that", "remember this", "remember", "make a note that", "make a note of", "make a note",
-            "note that", "store this", "store that", "keep in mind that", "keep in mind", "keep that in mind", "keep this in mind", "don't forget that", "dont forget that",
-        ).sortedByDescending { it.length }
 
         val CONFIRMATIONS = listOf("Stored.", "Understood.", "Consider it remembered.", "Noted.")
         val COMMITMENT_CUES = listOf("promised", "i will", "i'll", "by friday", "by monday", "deadline", "owe", "due")

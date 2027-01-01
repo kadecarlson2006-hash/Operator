@@ -151,6 +151,8 @@ class ExchangesTest {
                 val named = !turn.unnamed && !turn.byEar
                 // The phone drops these before they are sent, and goes on listening.
                 if (!named && ConversationTracker.onlyForThePhone(turn.text)) { tracker.wasNotForUs(); got = "NOTHING" to ""; continue }
+                // To this the phone says that it did not catch the name, which counts as something said.
+                if (turn.byEar && !ConversationTracker.soundsLikeARequest(turn.text)) { turns++; got = "NOTHING" to ""; continue }
                 // Gone on with before an answer could start, and then asked again whole.
                 if (e.lines.getOrNull(i + 1)?.first?.let { it < 1_000 } == true) continue
                 given = null
@@ -174,7 +176,7 @@ class ExchangesTest {
                     if (reason == "NAME_FIRST" || reason == "NOT_A_REPLY" || reason == ModelDecisionEngine.WHICH_TOWN || reason.startsWith("MEMORY_")) {
                         // Which of the four it is goes by chance.
                         replies[e.upTo(i)] = "$reason | ${MemoryWriteEngine.CONFIRMATIONS.firstOrNull(said::startsWith)?.let { "Stored." + said.removePrefix(it) } ?: said.ifEmpty { "-" }}"
-                    }
+                    } else replies[e.upTo(i)] = "MODEL | -"
                     stored = said in MemoryWriteEngine.CONFIRMATIONS
                     wants = reason.takeIf { reply["expectsReply"]?.jsonPrimitive?.booleanOrNull == true }
                     got = when {

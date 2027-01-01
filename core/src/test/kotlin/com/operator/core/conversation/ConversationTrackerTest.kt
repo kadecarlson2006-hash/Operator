@@ -191,6 +191,29 @@ class ConversationTrackerTest {
     }
 
     @Test
+    fun `somebody's question is not the rest of a memory`() {
+        listOf("Did you feed the dog?" to false, "did you feed the dog" to false, "is 123" to true, "123" to true).forEach { (next, joined) ->
+            val t = ConversationTracker()
+            t.onHeard("Operator, remember that my pin", 0, 1_000)
+            assertEquals(if (joined) Turn.Question("remember that my pin $next", continues = true) else Turn.Ambient, t.onHeard(next, 1_500, 2_000), next)
+        }
+    }
+
+    @Test
+    fun `a memory heard by ear alone keeps its first word`() {
+        val t = ConversationTracker()
+        t.nameHeard(500)
+        assertEquals(Turn.Question("remember that my pin is 123", byEar = true), t.onHeard("remember that my pin is 123", 0, 1_000, named = true))
+    }
+
+    @Test
+    fun `thanks with the name after it ends the conversation`() = listOf("Thanks, Operator.", "thank you operator", "Stop, Operator!").forEach {
+        val t = ConversationTracker()
+        t.onOperatorFinished(0)
+        assertEquals(Turn.Dismissed, t.onHeard(it, 1_000, 1_500), it)
+    }
+
+    @Test
     fun `thanks does not take back what was asked`() = listOf("Never mind." to true, "cancel that" to true, "Operator, thank you." to false, "stop" to false).forEach { (said, back) ->
         val t = ConversationTracker()
         t.onHeard("Operator, set a timer for ten minutes", 0, 1_000)

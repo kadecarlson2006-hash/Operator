@@ -22,10 +22,10 @@ class NameGateTest {
     }
 
     @Test
-    fun `a loud room does not pass for the question after the name`() {
+    fun `a question in a loud room goes however long its clip became`() {
         val gate = NameGate(spotter, { false }, { false })
         gate.sends(named, 2_000, 3_000)
-        assertFalse(gate.sends(PcmClip(ShortArray(16_000 * 20), 16_000, 1), 4_000, 24_000))
+        assertTrue(gate.sends(PcmClip(ShortArray(16_000 * 20), 16_000, 1), 4_000, 24_000))
         assertTrue(gate.sends(PcmClip(ShortArray(16_000 * 12), 16_000, 1), 4_000, 16_000))
     }
 

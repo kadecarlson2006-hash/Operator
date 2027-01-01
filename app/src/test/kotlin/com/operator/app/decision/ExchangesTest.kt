@@ -75,7 +75,8 @@ class ExchangesTest {
                 // About as long as a real one, so that what is said meanwhile is said meanwhile.
                 delay(1_500)
                 // What the computer's own half of these really says.
-                val (reason, text) = replies[at] ?: return DecideResponse(shouldSpeak = true, response = ANSWER)
+                val (reason, text) = replies[at] ?: error("the computer was never asked this")
+                if (reason == "MODEL") return DecideResponse(shouldSpeak = true, response = ANSWER)
                 computerSaid = text.takeIf { it != "-" }
                 return DecideResponse(shouldSpeak = computerSaid != null, response = computerSaid, reasonCode = reason, expectsReply = reason == "WHICH_TOWN")
             }

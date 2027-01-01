@@ -3,6 +3,7 @@ package com.operator.app.decision
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.delay
+import com.operator.app.tools.LocalTools
 import com.operator.app.audio.SilentCues
 import com.operator.app.audio.Cues
 import com.operator.app.backend.AskResponse
@@ -743,6 +744,96 @@ class DecisionControllerTest {
     }
 
     @Test
+    fun `a memory said in any number of pieces is kept from others until it was replied to`() = runTest {
+        var now = 0L
+        var reply = DecideResponse(shouldSpeak = true, response = "Tell me the whole thing, like: remember the gate sticks when it rains.", reasonCode = "MEMORY_COMMAND")
+        var seen = emptyList<String>()
+        val backend = object : OperatorBackend by FakeBackend() {
+            override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean, turn: Long?): DecideResponse { seen = transcript + conversation; return reply }
+        }
+        val lines = RollingTranscript(clock = { now })
+        val c = DecisionController(backend, lines, this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) }, clock = { now })
+        fun others(): List<String> {
+            val was = reply
+            reply = DecideResponse(shouldSpeak = true, response = "In 1899.", reasonCode = "MODEL")
+            c.ask("when was he born?", named = false); advanceUntilIdle()
+            val un = seen
+            c.request("AMBIENT"); advanceUntilIdle()
+            reply = was
+            return un + seen
+        }
+        // The value is a line of its own, and comes before the reply.
+        lines.add("Operator, remember that my pin is"); c.ask("remember that my pin is"); lines.add("123"); advanceUntilIdle()
+        assertFalse("Someone: 123" in others())
+        now += 5_000
+        lines.add("Operator, remember that my pin is 123"); reply = DecideResponse(shouldSpeak = true, response = "Stored.", reasonCode = "MEMORY_KEPT")
+        c.ask("remember that my pin is 123"); advanceUntilIdle()
+        assertFalse("also when it was stored", others().any { "123" in it })
+        // Three pieces.
+        now += 20_000
+        lines.add("Operator, remember that"); c.ask("remember that"); lines.add("my tag"); c.ask("remember that my tag", replaces = true); lines.add("is 77"); advanceUntilIdle()
+        assertFalse(others().any { "77" in it || "my tag" in it })
+        // And then no more.
+        now += 1_000; lines.add("lovely day")
+        assertTrue("Someone: lovely day" in others())
+        // An answer to it that the computer made nothing of.
+        now += 40_000; reply = DecideResponse(shouldSpeak = true, response = "Tell me the whole thing, like: remember the gate sticks when it rains.", reasonCode = "MEMORY_COMMAND")
+        lines.add("Operator, remember my wife's birthday"); c.ask("remember my wife's birthday"); advanceUntilIdle()
+        now += 3_000; reply = DecideResponse(shouldSpeak = true, response = "What a day.", reasonCode = "MODEL")
+        lines.add("Operator, it's May third"); c.ask("it's May third"); advanceUntilIdle()
+        now += 20_000
+        assertFalse(others().any { "May third" in it })
+    }
+
+    @Test
+    fun `a sentence or a tone to somebody else counts as something said in between`() = runTest {
+        val turns = mutableListOf<Long?>()
+        val said = mutableListOf<String>()
+        var reply = speaks
+        val backend = object : OperatorBackend by FakeBackend() {
+            override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean, turn: Long?): DecideResponse { turns += turn; return reply }
+        }
+        val c = DecisionController(backend, RollingTranscript(), this, speak = { said += it; true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) }, sayOnPhone = { said += it; true }, clock = { 1_000_000L })
+        c.ask("one"); advanceUntilIdle()
+        c.ask("pass the salt", named = false, byEar = true); advanceUntilIdle()
+        assertEquals(LocalTools.TOGETHER, said.last())
+        c.ask("two"); advanceUntilIdle()
+        c.ask("it was a lovely day down at the beach", named = false, byEar = true); advanceUntilIdle()
+        c.ask("three"); advanceUntilIdle()
+        c.ask("who won", named = false); advanceUntilIdle()
+        c.ask("four"); advanceUntilIdle()
+        reply = DecideResponse(shouldSpeak = true, response = LocalTools.NAME_FIRST, reasonCode = "NAME_FIRST")
+        c.ask("forget that", named = false); advanceUntilIdle()
+        reply = speaks
+        c.ask("five"); advanceUntilIdle()
+        assertEquals("not after: say my name first", listOf<Long?>(1, 3, 5, 5, 7, 7, 8), turns)
+    }
+
+    @Test
+    fun `cancel it, while something is being worked out, is about that`() = runTest {
+        var asked = 0
+        val backend = object : OperatorBackend by FakeBackend() {
+            override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean, turn: Long?): DecideResponse { asked++; kotlinx.coroutines.delay(2_000); return speaks }
+        }
+        val said = mutableListOf<String>()
+        val c = DecisionController(backend, RollingTranscript(), this, speak = { said += it; true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) })
+        for (it in listOf("cancel it", "Undo.", "scratch that", "forget that", "no")) { c.ask("who won"); runCurrent(); c.ask(it); advanceUntilIdle() }
+        assertEquals(5 to 0, asked to said.size)
+        c.ask("remember that the gate sticks"); runCurrent(); c.ask("forget that"); advanceUntilIdle()
+        assertEquals("that may be stored by now", 7, asked)
+    }
+
+    @Test
+    fun `a line ignored in silence does not come between`() = runTest {
+        val c = DecisionController(FakeBackend(DecideResponse(reasonCode = "NOT_A_REPLY")), RollingTranscript(), this, speak = { true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) },
+            onPhone = { q, _, _ -> PhoneAnswer("Set.").takeIf { "timer" in q } }, sayOnPhone = { true })
+        c.ask("set a timer"); advanceUntilIdle()
+        c.ask("can you pass the salt", named = false); advanceUntilIdle()
+        c.ask("will you pass the salt", named = false); advanceUntilIdle()
+        assertTrue(c.cancelQuestion())
+    }
+
+    @Test
     fun `a memory said in two breaths is kept from others as the lines it was`() = runTest {
         var now = 0L
         val backend = FakeBackend(DecideResponse(shouldSpeak = true, response = "Stored.", reasonCode = "MEMORY_KEPT"))
@@ -787,6 +878,7 @@ class DecisionControllerTest {
         now = 14 * 60_000L
         assertFalse("nearly the whole time", sentWith("so remember that ann has the key", named = false))
         assertTrue("its own user may", sentWith("yes, remember that ann has the key", named = true))
+        assertTrue("whole words", sentWith("so remember that ann has the keyboard", named = false))
         assertTrue("other words are not it", sentWith("we planned to remember that annual key", named = false))
         now = 16 * 60_000L
         assertTrue("and then no longer", sentWith("oh, remember that ann has the key", named = false))

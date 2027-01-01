@@ -109,7 +109,11 @@ object SpeakableText {
         .replace(EACH, "$1 per ")
         .replace(CENTS) { "${it.groupValues[1]} ${if (it.groupValues[1] == "1") "cent" else "cents"}" }
         .replace(Regex("""(?<=\d)\s?%"""), " percent")
-        .replace(Regex("""(percent|degrees)(?:[-–]|\s[-–]\s)(?=[\d.]+ \1(?! (?:colder|cooler|warmer|hotter|higher|lower|more|less|up|down)\b))"""), "$1 to ")
+        .replace(Regex("""([\d.]+) (percent|degrees)(?:[-–]|\s[-–]\s)(?=([\d.]+) \2(?! (?:colder|cooler|warmer|hotter|higher|lower|more|less|up|down)\b)( (?:above|below)\b)?)""")) {
+            // "40 degrees - 8 degrees above average" says how much, and "30 degrees - 35 degrees below zero" from where to where.
+            val (from, unit, to, beside) = it.destructured
+            if (beside.isNotEmpty() && (to.toDoubleOrNull() ?: 0.0) < (from.toDoubleOrNull() ?: 0.0)) it.value else "$from $unit to "
+        }
 
     fun clean(text: String): String {
         val cleaned = text
