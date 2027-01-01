@@ -13,6 +13,13 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## Leftovers after round 19, and the plug-in-day page
+
+- **F-250, the emulator test:** the pretend computer now holds its answer back until the glasses have gone, and speech is counted only from then, so nothing said before can pass for it.
+- **F-330 (6):** a phone line cut by Stop opens no follow-up, also not after a new START a second later. Wiring in the container: read, not pinned by a test. "The operator." alone and a timer after Stop stay as they were.
+- **Section Y** is now `docs/PLUG_IN_DAY.md`, for the owner to follow, with the install steps before it. Please check it against your twelve.
+- **Still open, mine:** F-250 (7), keeping fetched audio for the re-say, F-233, and the F-261 items you listed in round 18.
+
 ## Round 19, part 1
 
 - **F-360:** your rule, in the two places that hold the things. On the phone `LocalTools.inReplyTo`: a reminder or timer is taken back at once only when the last thing Operator said is its confirmation (or its own

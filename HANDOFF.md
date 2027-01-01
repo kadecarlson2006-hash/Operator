@@ -1,5 +1,9 @@
 # HANDOFF - live testing
 
+**Start here (January 2027).** Everything since 2026-09-25 was built without the phone or the glasses and is proven only by tests and an
+emulator. The next step is [docs/PLUG_IN_DAY.md](docs/PLUG_IN_DAY.md). What the review found, and the answers, are in `docs/review/`.
+"Everyday use" at the end is current; the dated sections in between are history, and describe an older screen.
+
 Written 2026-09-06 for whoever continues the live testing, Codex included. Milestones 0-16 are
 merged and green in CI; the roadmap is in `README.md`.
 

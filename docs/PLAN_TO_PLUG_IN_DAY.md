@@ -80,28 +80,9 @@ work after this point.
 Order of sacrifice if something runs long: camera, then on-device wake word, then streaming.
 Phases 1-3 are not negotiable.
 
-## Plug-in day (in this order; stop and fix at the first failure)
+## Plug-in day
 
-0. In `.env` on the PC, set `OPERATOR_HOME_LOCATION` to your town and state, such as `Salina, Kansas`, so
-   "what's the weather" works with no place in it.
-
-1. Run `start-operator.ps1`, install, open, tap START with the glasses on.
-2. "Hey Operator, what's the weather in Salina today" in one breath.
-3. "Hey Operator" ... pause ... "who do the Chiefs play next?" Then a follow-up without the name.
-4. 30 s of silence: 0 uploads. Buzz the phone: 0 uploads.
-5. Compare the first word on the glasses mic over ten sentences.
-6. Screen off, phone in pocket, ask again.
-7. Take the glasses off and put them back on; ask again without touching the phone.
-8. In the glasses panel tap REGISTER WITH META AI, come back, tap ALLOW CAMERA, then ask "what am I
-   looking at?" Time it, and check the next question is still heard through the glasses.
-9. Say "Operator, remind me in two minutes to stretch", once with the glasses on and once with them off.
-   On: a chime and the words in your ear. Off: a notification only. Locked: it says "Reminder" and no more.
-   Then "Operator, set an alarm for" a few minutes ahead, screen off: is it loud enough?
-10. Take a phone call, then a call in an app such as WhatsApp, with Operator listening. Its notification should say
-   "Operator is waiting" and nothing should be heard from it. After hanging up, ask it something.
-11. "Operator, what's on my calendar?" It says it is not allowed yet. Open the app, allow it, ask again, and compare with
-   your calendar. Then read YOU WAITED in the decision panel after a few questions.
-12. One hour of normal use: battery, cost, missed questions, unwanted comments.
+The steps are in [PLUG_IN_DAY.md](PLUG_IN_DAY.md).
 
 ## What only the phone and glasses can answer
 

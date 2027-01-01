@@ -402,12 +402,16 @@ class OperatorContainer(app: Application) {
         audioAllowed = { !silenced() && stateManager.current.isProcessing },
         waiting = { calls.active.value && !stateManager.current.muted && stateManager.current.isProcessing },
         onEnded = {
+            stops++
             cues.stop()
             droppedByCall = false
             abandonConversation()
             localTools.reset()
         },
     )
+
+    /** How often the session was ended. A line cut off by that is not one to be answered, not even after a new START. */
+    @Volatile private var stops = 0
 
     /** Meta Wearables toolkit when compiled in, otherwise an honest no-op (ADR-004 / ADR-013). */
     val glasses: GlassesProvider = GlassesProviderLoader.load(app, appScope)
@@ -461,6 +465,7 @@ class OperatorContainer(app: Application) {
     /** What the phone did by itself is confirmed by itself. */
     private suspend fun sayOnPhone(text: String): Boolean {
         if (silenced()) return false
+        val before = stops
         val during = glassesAudio.session.value
         phoneVoice.prepare(listOf(text))
         withTimeoutOrNull(CONFIRMATION_WAIT_MILLIS + text.length * RECORDING_MILLIS_A_LETTER) { while (phoneVoice.line(text) == null) delay(50) }
@@ -471,7 +476,7 @@ class OperatorContainer(app: Application) {
         if (text == DecisionController.STILL_LOOKING) return cues.sayNow(text)
         conversation.onAnswering()
         firstWord(ResponseTimes.Kind.PHONE)
-        return cues.sayNow(text).also { phoneVoice.drop(text); if (it) lastSpoken = text; if (it && text != LocalTools.NAME_FIRST && text != LocalTools.TOGETHER && text != DROPPED_BY_CALL) conversation.onOperatorFinished(System.currentTimeMillis()) }
+        return cues.sayNow(text).also { phoneVoice.drop(text); if (it) lastSpoken = text; if (it && text != LocalTools.NAME_FIRST && text != LocalTools.TOGETHER && text != DROPPED_BY_CALL && stops == before) conversation.onOperatorFinished(System.currentTimeMillis()) }
     }
 
     /** Until whoever is talking stops, and what they said has come back as words. */

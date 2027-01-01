@@ -81,11 +81,15 @@ class GlassesPauseTest {
 
             // A question being answered when that happens still gets its answer.
             val asked = decisions()
-            val spoken = computer.asked.count { it.first == "/tts/synthesize" }
+            val thinking = java.util.concurrent.CountDownLatch(1).also { computer.thinking = it }
             app.runOnUiThread { container.transcript.add("Hey Operator, who painted the Mona Lisa?") }
             wait(15_000) { decisions() > asked }
             wear(false)
             wait(2_000) { container.glassesAway.value }
+            // Counted only now, with the answer still to come, so that nothing said before can pass for it.
+            val spoken = computer.asked.count { it.first == "/tts/synthesize" }
+            computer.thinking = null
+            thinking.countDown()
             wear(true)
             wait(15_000) { computer.asked.count { it.first == "/tts/synthesize" } > spoken }
 

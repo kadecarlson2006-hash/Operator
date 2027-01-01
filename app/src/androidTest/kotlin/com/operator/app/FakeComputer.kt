@@ -5,6 +5,8 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** The computer, as far as the phone can tell, on the phone itself. It gives one answer to everything and says it for [seconds]. */
@@ -13,6 +15,8 @@ class FakeComputer(private val answer: String, private val seconds: Int) : AutoC
 
     /** Each request's path and body, in order. */
     val asked: MutableList<Pair<String, String>> = Collections.synchronizedList(mutableListOf())
+    /** While set, no question is answered until it is counted down. */
+    @Volatile var thinking: CountDownLatch? = null
     val address = "127.0.0.1:${socket.localPort}"
 
     init {
@@ -35,6 +39,7 @@ class FakeComputer(private val answer: String, private val seconds: Int) : AutoC
         var read = 0
         while (read < length) { val n = input.read(body, read, length - read); if (n < 0) return; read += n }
         asked += path to body.decodeToString()
+        if (path == "/decide") thinking?.await(20, TimeUnit.SECONDS)
         val (type, reply) = when (path) {
             "/decide" -> "application/json" to """{"shouldSpeak":true,"category":"DIRECT_REQUEST","confidence":1.0,"relevance":1.0,"response":"$answer"}""".toByteArray()
             "/tts/synthesize" -> "audio/pcm" to ByteArray(RATE * 2 * seconds)
