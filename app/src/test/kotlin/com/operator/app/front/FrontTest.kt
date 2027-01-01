@@ -23,6 +23,7 @@ class FrontTest {
         on.copy(muted = true, speaking = true) to Triple(Face.MUTED, "Muted", Tap.UNMUTE),
         on.copy(onCall = true) to Triple(Face.ON_CALL, "On a call. I'll be back after it.", Tap.NOTHING),
         on.copy(reach = Reach.NOT_FOUND) to Triple(Face.TROUBLE, "Can't reach your computer. Is Operator running on it? Tap to try again.", Tap.RETRY),
+        on.copy(reach = Reach.NOT_FOUND, tunnelOff = true) to Triple(Face.TROUBLE, "Can't reach your computer. Tailscale is off on this phone. Tap to try again.", Tap.RETRY),
         on.copy(microphoneTrouble = true) to Triple(Face.TROUBLE, "I can't hear anything. Another app may be using the microphone. Tap to try again.", Tap.RETRY),
         on.copy(reconnecting = true) to Triple(Face.TROUBLE, "I can't hear you. Reconnecting… Tap to try now.", Tap.RETRY),
         on.copy(micTaken = true) to Triple(Face.TROUBLE, "Another app is using the microphone. I'll listen again when it's done.", Tap.RETRY),

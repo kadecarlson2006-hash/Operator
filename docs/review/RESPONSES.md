@@ -13,6 +13,16 @@
 | 10 Security, spend, supervision | Spending limit accepted; F-242, F-250, F-291 open | round 21 |
 | 6 Freeze (last) | not started | |
 
+## Round 22: away from home (F-291)
+
+The owner said yes in this session as well, so ADR-070 is accepted and built:
+
+1. HTTPS through the computer's `ts.net` name with `tailscale serve`. Typed without "https", it gets it. That what was typed is tried first, and then what was found last, is pinned.
+2. `Connection.tunnelOff`: not found, the typed address is Tailscale's, and the phone's active network is no VPN. It is in the trouble line, in Settings, Connection, and in Diagnostics. Any VPN counts as Tailscale: Android does not say whose it is.
+   Added: the computer is looked for again when the phone's network changes, so that leaving home does not cost a question; and a tunnel address gets six seconds to answer and not two.
+3. `start-operator.ps1` says whether Tailscale is connected, prints the name, and warns about key expiry, HTTPS being off, nothing shared, and Funnel. It changes nothing by itself. CI runs it against a stand-in for Tailscale. What the real one prints I could not see from here.
+4. `docs/AWAY_FROM_HOME.md`. 5. Row 26 on the plug-in page. 6. The first run and the other trouble texts are as they were.
+
 ## Round 21, the four faults of F-190
 
 1. **The fake computer** is gone. The computer's half plays every exchange through the real route and writes what it answers without a model to `docs/eval/exchange-replies.txt`; it fails when that file is out of date, and the phone's half answers from it.

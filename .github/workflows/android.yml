@@ -37,6 +37,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: The start script, with and without Tailscale
+        shell: pwsh
+        run: ./scripts/check-start-script.ps1
+
       - name: Core and backend tests (pure JVM)
         run: ./gradlew :core:test :backend:test -Poperator.skipAndroid=true --no-daemon
 

@@ -4,6 +4,9 @@ import com.operator.app.transcription.ListenStatus
 import com.operator.app.tools.ReminderNotifier
 import com.operator.app.tools.Reminder
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.app.Application
 import android.os.SystemClock
 import android.util.Log
@@ -209,7 +212,24 @@ class OperatorContainer(app: Application) {
         save = { settings.backendAddress = it },
         probe = { backendClient.probe(it) },
         discover = { port -> BackendLocator.askNetwork(BuildConfig.OPERATOR_ACCESS_TOKEN, port) },
+        tunnelUp = ::tunnelUp,
     )
+
+    private val connectivity: ConnectivityManager? = app.getSystemService(ConnectivityManager::class.java)
+
+    private fun tunnelUp(): Boolean = connectivity?.let { it.getNetworkCapabilities(it.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) } == true
+
+    /** Left home, came back, or Tailscale went on or off: the computer is looked for before the next question finds it gone. */
+    private fun watchNetwork() {
+        val changes = object : ConnectivityManager.NetworkCallback() {
+            private var known = false
+            override fun onAvailable(network: Network) {
+                if (known) lookAgain(afterChange = true)
+                known = true
+            }
+        }
+        runCatching { connectivity?.registerDefaultNetworkCallback(changes) }
+    }
 
     private fun lookAgain(afterChange: Boolean = false) { appScope.launch { locator.locate(afterChange) } }
 
@@ -711,13 +731,14 @@ class OperatorContainer(app: Application) {
                     when (c.reach) {
                         Reach.CONNECTED -> SubsystemStatus(SubsystemState.READY, c.address)
                         Reach.NOT_PAIRED -> SubsystemStatus(SubsystemState.ERROR, "This phone is not paired")
-                        Reach.NOT_FOUND -> SubsystemStatus(SubsystemState.ERROR, "Can't find the computer")
+                        Reach.NOT_FOUND -> SubsystemStatus(SubsystemState.ERROR, if (c.tunnelOff) "Tailscale is off on this phone" else "Can't find the computer")
                         Reach.LOOKING, Reach.UNKNOWN -> SubsystemStatus(SubsystemState.NOT_CONFIGURED, "Looking for the computer")
                     },
                 )
             }
             .launchIn(appScope)
         lookAgain()
+        watchNetwork()
         stateManager.state.map { it.mode }.distinctUntilChanged().drop(1).onEach { settings.mode = it }.launchIn(appScope)
         combine(glassesAudio.session, calls.active) { on, onCall -> on && !onCall }.distinctUntilChanged().onEach(headsetButton::hold).launchIn(appScope)
         stateManager.state.map { it.muted }.distinctUntilChanged().drop(1)

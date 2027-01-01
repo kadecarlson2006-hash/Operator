@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Milestone 3: Meta Wearables toolkit registration talks to Meta AI over the network. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Whether the network changed, and whether Tailscale is on (ADR-070). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Milestone 11: listening continues while the screen is off, which Android only allows from a
          foreground service. FOREGROUND_SERVICE_MICROPHONE is required from API 34. The ongoing
          notification is not merely a platform requirement: it is how the user can see, at a glance,

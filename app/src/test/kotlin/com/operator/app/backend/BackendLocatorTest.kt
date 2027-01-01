@@ -13,9 +13,11 @@ class BackendLocatorTest {
     private val alive = mutableMapOf<String, Reach>()
     private var answering: String? = null
     private var asked = 0
+    private var tunnel = true
+    private val tried = mutableListOf<String>()
 
     private fun locator(builtIn: String? = OLD) = BackendLocator(
-        builtIn, { saved }, { saved = it }, { alive[it] ?: Reach.NOT_FOUND }, { asked++; answering }, { typed }, { typed = it },
+        builtIn, { saved }, { saved = it }, { tried += it; alive[it] ?: Reach.NOT_FOUND }, { asked++; answering }, { typed }, { typed = it }, { tunnel },
     )
 
     @Test
@@ -88,10 +90,35 @@ class BackendLocatorTest {
         assertEquals(OLD, locator.address)
         assertEquals("http://10.0.0.2:9000", BackendLocator.normalize("10.0.0.2:9000/"))
         assertEquals("https://operator.example", BackendLocator.normalize("https://operator.example"))
+        listOf("desk.tail1234.ts.net", "Desk.tail1234.ts.net/", "http://desk.tail1234.ts.net:8080", TAILNET).forEach { assertEquals(it, TAILNET, BackendLocator.normalize(it)) }
         assertNull(BackendLocator.normalize("http://"))
     }
 
+    @Test
+    fun `what was typed is tried before anything else, and home still works without it`() = runTest {
+        typed = TAILNET; saved = NEW
+        alive[TAILNET] = Reach.CONNECTED; alive[NEW] = Reach.CONNECTED; alive[OLD] = Reach.CONNECTED
+        val locator = locator()
+        locator.locate()
+        assertEquals(listOf(TAILNET), tried); assertEquals(TAILNET, locator.address)
+        alive -= TAILNET; tried.clear()
+        locator.locate()
+        assertEquals("then the one found last", listOf(TAILNET, NEW), tried); assertEquals(NEW, locator.address)
+        assertEquals("and it is kept for next time", TAILNET, typed)
+    }
+
+    @Test
+    fun `it is said that Tailscale is off only when that may be why`() = runTest {
+        suspend fun off(address: String?, up: Boolean): Boolean { typed = address; tunnel = up; return locator().run { locate(); assertEquals(Reach.NOT_FOUND, state.value.reach); state.value.tunnelOff } }
+        assertTrue(off(TAILNET, up = false)); assertTrue(off(AWAY, up = false))
+        assertFalse(off(TAILNET, up = true)); assertFalse(off(OLD, up = false)); assertFalse(off(null, up = false))
+        assertFalse("an ordinary address", BackendLocator.isTunnel("http://100.20.1.1:8080"))
+        typed = TAILNET; alive[OLD] = Reach.CONNECTED
+        assertFalse("found at home", locator().run { locate(); state.value.tunnelOff })
+    }
+
     private companion object {
+        const val TAILNET = "https://desk.tail1234.ts.net"
         const val AWAY = "http://100.101.102.103:8080"
         const val OLD = "http://192.168.1.5:8080"
         const val NEW = "http://192.168.1.9:8080"

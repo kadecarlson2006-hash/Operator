@@ -33,6 +33,8 @@ data class Now(
     /** They were in use, and went away. Nothing is heard or said until they are back. */
     val glassesAway: Boolean = false,
     val reach: Reach = Reach.CONNECTED,
+    /** Not found, and the address needs Tailscale, which is off on this phone. */
+    val tunnelOff: Boolean = false,
     /** What is being listened and spoken through, by name. Null is the phone. */
     val glasses: String? = null,
     /** Without glasses, what answers come out of when it is not the phone: earbuds, or a car. */
@@ -61,6 +63,7 @@ data class Now(
             reconnecting -> "I can't hear you. Reconnecting… Tap to try now."
             microphoneTrouble -> "I can't hear anything. Another app may be using the microphone. Tap to try again."
             reach == Reach.NOT_PAIRED -> "This phone doesn't know your computer yet. Put the app on again from there."
+            reach == Reach.NOT_FOUND && tunnelOff -> "Can't reach your computer. Tailscale is off on this phone."
             reach == Reach.NOT_FOUND -> "Can't reach your computer. Is Operator running on it?"
             else -> null
         }

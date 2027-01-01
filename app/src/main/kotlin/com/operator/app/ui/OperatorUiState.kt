@@ -84,6 +84,7 @@ data class OperatorUiState(
         glassesAway = glassesAway,
         microphoneTrouble = listen.status == ListenStatus.ERROR,
         reach = connection.reach,
+        tunnelOff = connection.tunnelOff,
         glasses = headset,
         playsThrough = answersThrough,
         outLoud = routes.knowsWhereItPlays,

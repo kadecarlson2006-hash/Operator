@@ -186,6 +186,7 @@ internal fun Address(connection: Connection, onSave: (String) -> Boolean) {
         when (connection.reach) {
             Reach.CONNECTED -> "Connected to your computer."
             Reach.NOT_PAIRED -> "Your computer answered, but doesn't know this phone. Put the app on again from there."
+            Reach.NOT_FOUND if connection.tunnelOff -> "Tailscale is off on this phone. Turn it on to reach your computer away from home."
             else -> "Your computer is looked for by itself. If it isn't found, type the address it shows when Operator starts."
         },
     )

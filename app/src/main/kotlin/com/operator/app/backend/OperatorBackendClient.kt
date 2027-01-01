@@ -332,7 +332,7 @@ class OperatorBackendClient(
 
     /** Whether an Operator that knows this phone is at [at]. Quick, because several may be tried. */
     suspend fun probe(at: String): Reach = try {
-        withTimeout(PROBE_TIMEOUT_MILLIS) {
+        withTimeout(if (BackendLocator.isTunnel(at)) TUNNEL_TIMEOUT_MILLIS else PROBE_TIMEOUT_MILLIS) {
             val status = client.get("$at/paired") { authorize() }.status.value
             when (status) {
                 in 200..299 -> Reach.CONNECTED
@@ -504,6 +504,8 @@ class OperatorBackendClient(
         const val NOT_FOUND = 404
         const val LIST_TIMEOUT_MILLIS = 10_000L
         const val PROBE_TIMEOUT_MILLIS = 2_000L
+        /** Over mobile data, and the first time the tunnel is used in a while. */
+        const val TUNNEL_TIMEOUT_MILLIS = 6_000L
         const val PAYMENT_REQUIRED = 402
         const val TOO_MANY = 429
     }

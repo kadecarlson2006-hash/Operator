@@ -3,7 +3,7 @@
 One page, in order. Stop at the first thing that fails and write down what you saw; what comes after it usually depends on it.
 Nothing here has been seen to work on the phone and glasses since September 25, 2026. That is what the day is for.
 
-This is a test build, and it works on your home Wi-Fi only. Questions cost a little money, up to the daily limit in `.env`.
+This is a test build, and it works on your home Wi-Fi only until you have done [AWAY_FROM_HOME.md](AWAY_FROM_HOME.md), which can wait for another day. Questions cost a little money, up to the daily limit in `.env`.
 
 ## Before you plug in (on the PC)
 
@@ -53,6 +53,7 @@ The numbers below are under Settings, Diagnostics.
 | 23 | "Operator, remind me at five to call Dana", then "Operator, never mind". Then set it again, ask something else, and say "Operator, cancel it" | The first is cancelled at once. The second time it asks first |
 | 24 | "Operator, what's on my calendar?" once more, and listen to the voice | It is the phone's own voice and not the usual one. Write down how it sounds |
 | 25 | "Hey Operator", wait for the chime, then "weather tomorrow". Ten times | Write down how many are answered, and how many get "I didn't catch my name" |
+| 26 | Only after `AWAY_FROM_HOME.md`: Wi-Fi off, mobile data on, "Hey Operator, what time is it in Tokyo?" Then Tailscale off on the phone, and again | It is answered, and how long it took. Then the screen says Tailscale is off on this phone |
 
 ## The camera (only if the app was built with Meta's toolkit)
 

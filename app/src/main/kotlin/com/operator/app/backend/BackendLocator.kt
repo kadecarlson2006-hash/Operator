@@ -19,7 +19,7 @@ import java.security.SecureRandom
 
 enum class Reach { UNKNOWN, LOOKING, CONNECTED, NOT_PAIRED, NOT_FOUND }
 
-data class Connection(val address: String?, val reach: Reach = Reach.UNKNOWN, /** What the user typed, which need not be the one in use. */ val typed: String? = null)
+data class Connection(val address: String?, val reach: Reach = Reach.UNKNOWN, /** What the user typed, which need not be the one in use. */ val typed: String? = null, /** The typed address needs Tailscale, and it is off on this phone. */ val tunnelOff: Boolean = false)
 
 /**
  * Knows where the Operator computer is, and finds it again when it has moved (ADR-057).
@@ -37,6 +37,8 @@ class BackendLocator(
     /** What the user typed is kept apart and tried first: away from home it is the only one that can work, and one missed answer must not lose it. */
     private val loadTyped: () -> String? = { null },
     private val saveTyped: (String?) -> Unit = {},
+    /** Whether this phone is on a private tunnel now (ADR-070). */
+    private val tunnelUp: () -> Boolean = { true },
 ) {
     private val _state = MutableStateFlow(Connection(loadTyped() ?: load() ?: builtIn?.takeIf { it.isNotBlank() }, typed = loadTyped()))
     val state: StateFlow<Connection> = _state.asStateFlow()
@@ -51,7 +53,7 @@ class BackendLocator(
     suspend fun locate(afterChange: Boolean = false) {
         if (afterChange) looking.lock() else if (!looking.tryLock()) return
         try {
-            _state.update { it.copy(reach = Reach.LOOKING) }
+            _state.update { it.copy(reach = Reach.LOOKING, tunnelOff = false) }
             var unpaired: String? = null
             for (candidate in listOfNotNull(loadTyped(), address, load(), builtIn?.takeIf { it.isNotBlank() }).distinct()) {
                 when (probe(candidate)) {
@@ -62,7 +64,7 @@ class BackendLocator(
             }
             val port = address?.let { runCatching { URI(it).port }.getOrNull() }?.takeIf { it > 0 }
             discover(port)?.let { if (probe(it) == Reach.CONNECTED) return found(it) }
-            _state.update { if (unpaired != null) Connection(unpaired, Reach.NOT_PAIRED, loadTyped()) else it.copy(reach = Reach.NOT_FOUND) }
+            _state.update { if (unpaired != null) Connection(unpaired, Reach.NOT_PAIRED, loadTyped()) else it.copy(reach = Reach.NOT_FOUND, tunnelOff = loadTyped()?.let(::isTunnel) == true && !tunnelUp()) }
         } finally {
             // Cancelled part way through: nothing was learned.
             _state.update { if (it.reach == Reach.LOOKING) it.copy(reach = Reach.UNKNOWN) else it }
@@ -92,10 +94,21 @@ class BackendLocator(
         fun normalize(typed: String): String? {
             val text = typed.trim()
             val uri = runCatching { URI(if ("://" in text) text else "http://$text") }.getOrNull() ?: return null
+            // Tailscale's own names answer over HTTPS only, and nobody types that.
+            if (uri.host?.lowercase()?.endsWith(TAILSCALE) == true) return "https://${uri.host.lowercase()}"
             if (uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) return null
             val port = if (uri.port > 0) uri.port else if (uri.scheme == "http") USUAL_PORT else return "https://${uri.host}"
             return "${uri.scheme}://${uri.host}:$port"
         }
+
+        /** A Tailscale name, or one of its addresses (100.64.0.0/10), which only work while it is on. */
+        fun isTunnel(address: String): Boolean {
+            val host = runCatching { URI(address).host }.getOrNull()?.lowercase() ?: return false
+            val parts = host.split('.').map { it.toIntOrNull() }
+            return host.endsWith(TAILSCALE) || parts.size == 4 && parts[0] == 100 && parts[1] in 64..127
+        }
+
+        private const val TAILSCALE = ".ts.net"
 
         /** Asks every home network this phone is on, and believes only a signed answer. */
         suspend fun askNetwork(token: String, extraPort: Int?): String? = withContext(Dispatchers.IO) {

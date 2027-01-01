@@ -84,6 +84,41 @@ if ($addresses) {
 } else {
     Warn "This computer does not seem to be on a network."
 }
+
+# --- Away from home (docs/AWAY_FROM_HOME.md). Only looked at; nothing is changed here. ---
+$tailscale = Get-Command tailscale -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+if (-not $tailscale -and $env:ProgramFiles) {
+    $usual = Join-Path $env:ProgramFiles "Tailscale\tailscale.exe"
+    if (Test-Path $usual) { $tailscale = $usual }
+}
+if (-not $tailscale) {
+    Write-Host "         This works on your home Wi-Fi. To use Operator elsewhere, see docs\AWAY_FROM_HOME.md."
+} else {
+    $ErrorActionPreference = "Continue"
+    $tail = $null
+    try { $tail = (& $tailscale status --json 2>$null | Out-String) | ConvertFrom-Json } catch { }
+    $shared = (& $tailscale serve status 2>$null | Out-String)
+    $ErrorActionPreference = "Stop"
+    if (-not $tail -or $tail.BackendState -ne "Running") {
+        Warn "Tailscale is not connected on this computer. Open it and sign in, or Operator works at home only."
+    } else {
+        $name = "$($tail.Self.DNSName)".TrimEnd(".")
+        if ($shared -match "Funnel on") {
+            Bad "Tailscale Funnel is on, which opens a door to the whole internet. Turn it off: tailscale funnel reset"
+        }
+        if (-not $tail.CertDomains) {
+            Warn "HTTPS is not switched on in Tailscale yet. See step 3 in docs\AWAY_FROM_HOME.md."
+        } elseif ($shared -match ":$port\b") {
+            Ok "Away from home: https://$name"
+            Write-Host "         Type that once in Operator on the phone: Settings, Connection."
+        } else {
+            Warn "Operator is not shared through Tailscale yet. Run this once: tailscale serve --bg $port"
+        }
+        if ($tail.Self.KeyExpiry) {
+            Warn "This computer's Tailscale sign-in will run out, and Operator with it. Step 2 in docs\AWAY_FROM_HOME.md stops that."
+        }
+    }
+}
 Write-Host "         If Windows asks whether to allow Java on private networks, choose Allow."
 
 if ($CheckOnly) { exit 0 }

@@ -1016,7 +1016,7 @@ the model cannot load, everything is sent as before, because a name that does no
 
 ## ADR-070: Away from home, a private tunnel to the computer
 
-**Status:** Proposed (2027-01-01). It needs the user to install something, so it is theirs to accept.
+**Status:** Accepted by the owner (2027-01-01). Built, and never yet run through a real tunnel. How to set it up: [AWAY_FROM_HOME.md](AWAY_FROM_HOME.md).
 
 Operator reaches its computer over home Wi-Fi in plain HTTP. That must not cross anybody else's network.
 
@@ -1027,4 +1027,8 @@ Operator reaches its computer over home Wi-Fi in plain HTTP. That must not cross
   prompts and the memory store, and puts provider keys on the phone, which ADR-005 rules out today. That is a project and not a step before the first day of use.
 - **Not chosen: opening a port at home.** The traffic would be readable and the door public.
 
-UNKNOWN TO VERIFY: the tunnel beside the glasses for a day (battery), how much it adds to an answer over mobile data, and whether Android keeps it up with the screen off.
+How it is built: the computer shares port 8080 inside the tunnel with `tailscale serve`, which gives it HTTPS on its own `ts.net` name, so no build needs plain HTTP for it. That name goes into a public list of
+certificates, as every HTTPS name does; the address behind it still answers only the owner's own devices. Funnel, which is public, is never used, and the start script warns when it is on. The app looks for the computer again
+whenever the phone's network changes, and says when Tailscale is off on the phone.
+
+UNKNOWN TO VERIFY: what `tailscale serve status` prints exactly (the start script looks for the port and for "Funnel on" in it); the tunnel beside the glasses for a day (battery), how much it adds to an answer over mobile data, and whether Android keeps it up with the screen off.
