@@ -1,10 +1,10 @@
 # Review findings
 
-Reviewed up to: 6fa6cc2 (the three commits after it change only the emulator test; CI is green at 69accca)
+Reviewed up to: 079ddab (fe72591, b005c8c and f8fabd2 are being checked)
 Verdict: CHANGES NEEDED
-Round: 21
+Round: 22
 
-Open: 0 BLOCKER, 38 MAJOR, 13 MINOR. Verified: 87. Plus the build requirements in Part 2.
+Open: 1 BLOCKER, 38 MAJOR, 13 MINOR. Verified: 87. Plus the build requirements in Part 2.
 
 
 ## Where each phase stands (round 21)
@@ -14,7 +14,7 @@ Open: 0 BLOCKER, 38 MAJOR, 13 MINOR. Verified: 87. Plus the build requirements i
 | 1 "Hey Operator", 2 Hearing, 3 One START button | Accepted off the hardware (round 5) |
 | 4 Weather, speed | Accepted off the hardware (round 15); F-220 open on a few time phrases |
 | 5 Camera | Accepted off the hardware (round 9) |
-| 7 Conversation | No blocker. Not accepted yet: F-370, F-261, F-330, F-190 (four faults), F-212 |
+| 7 Conversation | Not accepted: F-380 (blocker), F-370, F-261, F-330, F-190 (four faults), F-212 |
 | 8 One-screen app | Close: F-232 small items, F-233 tests; a voice picker is accepted as after plug-in day |
 | 9 Ways to reach Operator, sounds | Not accepted: F-240, F-241, F-300; most of what is left is HW |
 | 10 Security, spending, supervision | Spending limit accepted; F-242, F-250 open; F-291 away from home: **the owner chose Tailscale**, six items to do |
@@ -22,6 +22,13 @@ Open: 0 BLOCKER, 38 MAJOR, 13 MINOR. Verified: 87. Plus the build requirements i
 
 Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
 "ready for review". Please bring it in line with this one.
+
+## Round 22, part 1 (69eaf0b, 079ddab): one blocker again
+
+- The take-back grid is clean again, and most of F-370 is fixed.
+- **F-380, new blocker, from 69eaf0b:** "Operator, never mind" said to drop a question that is
+  still being answered cancels the reminder, timer or alarm set before it.
+- The owner chose Tailscale (F-291); b005c8c builds it and is being checked.
 
 ## Round 21, part 2 (6fa6cc2): no blocker is open
 
@@ -3617,6 +3624,16 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-370 [MAJOR] The edges of the take-back rule, and of the question it asks
 - Status: OPEN
+- Round 22 (079ddab): the hard rule holds over 2,415 blocks; the matrix again shows nothing taken back after something was said (0), nothing but "stopped" while ringing (0), no memory deleted without the question (0); the attention chime does not block a direct reply. By item: 1 fixed ("cancel it" after a named question asks; after a minute "Nothing recent to cancel. Say: Operator, cancel the reminder."); 4, 5, 6, 7 fixed; 9 (the page) fixed but for three rows; the by-ear sentence is once a minute. Left:
+  - F-380.
+  - 2, the race: still cancels when the timer comes due 1.25 to 2.25 s before the confirmation's first word (`tell()` checks the voice is free, waits for the notification sound, and does not check again), and when the announcement was a chime only (HW for the widths).
+  - 3: the computer's question is still confirmed after a tone or another sentence. "Forget what I just stored?" / room: "what about tomorrow" / "I don't have an answer for that one." / "Operator, yes": "Forgotten." The phone's own question correctly does nothing in the same sequence. Tell the computer that something was said or sounded.
+  - The two sides accept different words: "sure" deletes a memory and only repeats the phone's question; "okay, yes", "correct", "go for it" confirm on the computer and go to the model on the phone; "don't", "keep it", "wait" are a no on the computer only. One list.
+  - "okay" to the question repeats it without limit. A late "no" goes to the model where "never mind" says "Okay. It's still set."
+  - "Tell me which one to cancel." has no state: "Operator, the alarm", "the reminder", "both" go to the model, and "never mind" there asks "Cancel the reminder ...?".
+  - Wording: "A reminder came in between" is said for a timer, and with nothing pending; "Nothing recent to cancel" is said six seconds after setting when a calendar question came between; it names the soonest thing, not the last set.
+  - Page: row 21 should say the sentence is said each time for a real request; row 25 "or only a falling tone"; row 23 should name the in-between question ("who wrote Moby Dick").
+  - Unpinned: "cancel that" to a lapsed question cancelling at once; an un-named "never mind" after "Stored." becoming a named "forget that"; the two-things-at-three path; the give-back after a dropped line; once a minute by ear. 22 of 54 one-line changes pass. `weather-sentences.tsv` is not declared as a test input.
 - Commit: 6fa6cc2   File: app/.../tools/LocalTools.kt:157,284-291,459; app/.../di/OperatorContainer.kt:441,482;
   backend/.../memory/MemoryVoice.kt:94; app/.../decision/DecisionController.kt:163,295; docs/PLUG_IN_DAY.md
 - What goes wrong (run, container wiring read):
@@ -3654,6 +3671,29 @@ transcription calls cost money: get the owner's yes first.
      rows 1 and 20 say "says" for words that are only on the screen; row 6's counter is hidden
      until it is above zero; row 8 and row 21 should say what will be heard (the model decides
      row 8; row 21 says "I didn't catch my name" aloud).
+
+
+### AM. Round 22 (69eaf0b, 079ddab)
+
+### F-380 [BLOCKER] "Never mind" to a question still being answered cancels the reminder set before it
+- Status: OPEN
+- Commit: 079ddab   File: app/.../decision/DecisionController.kt:226; app/.../tools/LocalTools.kt:190,323-329;
+  app/.../di/OperatorContainer.kt:486
+- What goes wrong (run, container wiring read; not dependent on hardware): "Operator, remind me
+  at five to call Dana" / "I'll remind you in 1 hour, at 5:00 PM: call Dana." / "Operator, what
+  is the capital of Australia" (the computer takes nine seconds) / four seconds in, "Operator,
+  never mind": **"Cancelled the reminder for 5:00 PM: call Dana."** The user was dropping the
+  question. Same with "forget it", "cancel", "cancel that"; with a timer or an alarm; forty
+  seconds after setting; with a tap question; and after Operator has said "Still looking."
+  New for named questions in 69eaf0b: one commit earlier this gave the tone and the reminder
+  stayed. Three causes meet: the phone counts itself as having answered as soon as it is
+  consulted, even when it had nothing to say; the new line that keeps the last thing across a
+  named question; and "the last thing said" is still the confirmation, because nothing has been
+  spoken yet and "Still looking." is not recorded.
+- Suggested fix: count the phone as having answered only when it did (`onPhone(...)?.let { ... }`:
+  tried, all ten in-flight cases then give the tone only and every test still passes, so nothing
+  pins that line either); record "Still looking." as something said; a word that arrives while a
+  question is in flight is about that question and nothing else. An exchange for the sequence.
 
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
@@ -3932,3 +3972,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 21 part 1, c3b30a5: exchange suite re-counted (24 alone, 2 with unit tests); R-46 measure changed and four faults named; phase table added.
 - Round 21 part 2, 6fa6cc2: F-350 verified; no blocker open; F-370 opened.
 - Round 22: the owner chose Tailscale for away-from-home use; F-291 says what that takes.
+- Round 22 part 1, 079ddab: F-380 (blocker) opened; F-370 narrowed.
