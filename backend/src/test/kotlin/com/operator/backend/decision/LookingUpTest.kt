@@ -226,7 +226,26 @@ class LookingUpTest {
             sent.clear()
             return engine(home = "Salina, Kansas") { speaks }.decide(ask(question, before)).response!!.startsWith("In Salina: ")
         }
-        listOf("what's the weather at the lake of the ozarks", "will it rain at the state fair tomorrow", "what's the weather on the outer banks", "will it rain at six flags", "what's the weather there", "what's the weather across the river", "weather at easter island", "what's the weather at sunset point", "what's the weather at the summer house", "will it rain at the fall festival", "what's the weather at lunch creek").forEach { assertTrue(told(it), it) }
-        listOf("what's the weather today", "will it rain on Friday", "how hot will it be at 5", "will it rain in the morning", "what's the weather in Salina", "what's the weather at home", "will it rain in an hour", "is it cold outside", "will it rain on Christmas Day", "will it snow in December", "any rain in the forecast", "will it rain on us", "will it be windy at kickoff", "will it rain on the fourth of July", "will it rain at midday", "is it cold at recess", "will it rain on trash day", "will it rain at Easter", "will it snow this winter", "will it rain at lunch tomorrow", "will it rain on New Year's Eve").forEach { assertFalse(told(it), it) }
+        listOf("what's the weather at the lake of the ozarks", "will it rain at the state fair tomorrow", "what's the weather on the outer banks", "will it rain at six flags", "what's the weather there", "what's the weather across the river", "weather at easter island", "what's the weather at sunset point", "what's the weather at the summer house", "will it rain at the fall festival", "what's the weather at lunch creek",
+            "weather at first landing state park", "will it rain at the general store", "what's the weather at the bed and breakfast", "is it windy at the work site", "what's the weather at the weather station", "is it hot on the patio").forEach { assertTrue(told(it), it) }
+        listOf("what's the weather today", "will it rain on Friday", "how hot will it be at 5", "will it rain in the morning", "what's the weather in Salina", "what's the weather at home", "will it rain in an hour", "is it cold outside", "will it rain on Christmas Day", "will it snow in December", "any rain in the forecast", "will it rain on us", "will it be windy at kickoff", "will it rain on the fourth of July", "will it rain at midday", "is it cold at recess", "will it rain on trash day", "will it rain at Easter", "will it snow this winter", "will it rain at lunch tomorrow", "will it rain on New Year's Eve",
+            "weather on Easter Sunday", "will it snow over the Christmas holidays", "how hot is it in the summer months", "will it rain at practice", "will it rain at pickup", "what's the weather on the news", "will it warm up by noon").forEach { assertFalse(told(it), it) }
+    }
+
+    @Test
+    fun `a word that is also the town does not pass for its name`(): Unit = runBlocking {
+        suspend fun says(answer: String) = engine(home = "Normal, Illinois") { HttpStatusCode.OK to """{"shouldSpeak":true,"category":"DIRECT_REQUEST","response":"$answer"}""" }
+            .decide(ask("what's the weather at the lake")).response
+        assertEquals("In Normal: Normal highs near 79.", says("Normal highs near 79."))
+        assertEquals("In Normal it will rain.", says("In Normal it will rain."))
+    }
+
+    @Test
+    fun `only what was said without the name may be left unanswered`(): Unit = runBlocking {
+        val engine = engine { HttpStatusCode.OK to """{"shouldSpeak":false,"category":"NO_RESPONSE","response":null,"reasonCode":"NOT_A_REPLY"}""" }
+        assertEquals("NOT_A_REPLY", engine.decide(ask("can you pass the salt Dana").copy(named = false)).reasonCode)
+        assertTrue("plainly said to somebody else" in sent.last().replace("\\n", " "))
+        assertEquals("NO_ANSWER", engine.decide(ask("can you pass the salt Dana")).reasonCode)
+        assertTrue("plainly said to somebody else" !in sent.last())
     }
 }

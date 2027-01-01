@@ -36,7 +36,9 @@ class MemoryVoiceTest {
     @Test
     fun `forget that forgets what was just stored, and only straight after`() = runTest {
         say("remember that the garage code is 4417")
-        val done = voice.answer("Forget that.", OperatorMode.STANDBY)!!
+        assertEquals("Forget what I just stored? Say: Operator, yes.", say("Forget that."))
+        assertEquals(listOf(code), kept(), "never without asking")
+        val done = voice.answer("yes", OperatorMode.STANDBY)!!
         assertEquals(MemoryReply("Forgotten.", forgot = true), done)
         assertEquals(emptyList(), kept())
 
@@ -138,7 +140,7 @@ class MemoryVoiceTest {
         listOf("remember that the gate code is", "remember that the gate code is the", "will you remember that for me", "note that down", "remember it", "remember that the vet", "remember my wife's birthday", "make a note", "keep that in mind").forEach { assertTrue("whole thing" in say(it)!!, it) }
         listOf("remember that guy from the bar", "remember the time we got lost", "remember to call Dana", "don't let me forget to call Dana").forEach { assertNull(say(it), it) }
         assertEquals(emptyList(), kept())
-        say("don't forget that Dana likes tulips"); say("forget that")
+        say("don't forget that Dana likes tulips"); say("forget that"); say("yes")
         say("Remember, the garage code is 4417."); say("Okay remember that my PIN is 1234")
         assertEquals(listOf("My PIN is 1234", code), kept())
     }
@@ -165,7 +167,8 @@ class MemoryVoiceTest {
         assertEquals(ask, at(7, "forget the garage code"))
         assertEquals("Forgotten.", at(8, "yes"))
         at(9, "remember that the garage code is 4417")
-        assertEquals("Forgotten.", at(10, "forget that"))
+        assertEquals("Forget what I just stored? Say: Operator, yes.", at(10, "forget that"))
+        assertEquals("Forgotten.", at(11, "yes"))
     }
 
     @Test

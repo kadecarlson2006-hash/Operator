@@ -2,7 +2,7 @@
 #
 # area | phone | computer | state | lines
 #
-# count: 171
+# count: 177
 #
 # Lines are separated by " / " and said two seconds after the one before, or after the answer to it.
 # "(20s)" before a line waits that long instead, and "(quick)" half a second. Only the last line is judged.
@@ -55,7 +55,7 @@ weather | ASK | WEATHER | sent=is there a tornado warning?; for=Salina, Kansas |
 weather | ASK | SEARCH | sent=what's the weather in Paris? | Operator, what's the weather in Paris?
 memory | ASK | MEMORY | sent=remember that the garage code is 4417; kept=The garage code is 4417 | Operator, remember that the garage code is 4417
 memory | ASK | MEMORY | sent=what do you know about me?; context=2; told=I remember one thing, saved today. Ask me about something to hear it, or see the list in the app.; kept=The garage code is 4417 | Operator, remember that the garage code is 4417 / Operator, what do you know about me?
-memory | ASK | MEMORY | sent=forget that; context=2; told=Forgotten. | Operator, remember that Dana prefers email / Operator, forget that
+memory | ASK | MEMORY | sent=forget that; context=2; told=Forget what I just stored? Say: Operator, yes.; kept=Dana prefers email | Operator, remember that Dana prefers email / Operator, forget that
 memory | ASK | MEMORY | sent=yes; context=6; told=Forgotten. | Operator, remember that Dana prefers email / Operator, what's twelve times nine / Operator, forget about Dana / Operator, yes
 memory | ASK | NAME | sent=remember that Dave owes me fifty bucks; no name; context=2; told=Say my name first, and I'll do that. | Operator, who wrote Moby Dick? / remember that Dave owes me fifty bucks
 memory | ASK | NAME | sent=what do you know about me?; no name; context=2; told=Say my name first, and I'll do that. | Operator, who wrote Moby Dick? / what do you know about me?
@@ -109,7 +109,7 @@ phone | PHONE | - | says=It's 2:10 PM. | Operator, who wrote Moby Dick? / what t
 memory | SILENT | - | - | Operator, remember that Dana prefers email / Operator, forget about Dana / yes
 memory | ASK | WEATHER | sent=yes or no, will it rain tonight?; context=4; for=Salina, Kansas; told=I've kept that memory.; kept=Dana prefers email | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes or no, will it rain tonight?
 memory | ASK | MODEL | sent=yes; context=8 | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, yes / Operator, forget about Dana / Operator, yes
-memory | ASK | MODEL | sent=yes; context=2 | Operator, remember that Dana prefers email / Operator, forget that / Operator, forget about Dana / Operator, yes
+memory | ASK | MEMORY | sent=yes; context=6; told=Forgotten. | Operator, remember that Dana prefers email / Operator, forget that / Operator, forget about Dana / Operator, yes
 memory | ASK | NAME | sent=forget that; no name; told=Say my name first, and I'll do that.; kept=Dana prefers email | Operator, remember that Dana prefers email / forget that
 memory | ASK | NAME | sent=forget about Dana; no name; told=Say my name first, and I'll do that.; kept=Dana prefers email | Operator, remember that Dana prefers email / forget about Dana
 memory | ASK | MODEL | sent=what's the garage code?; context=2; shown=The garage code is 4417; kept=The garage code is 4417 | Operator, remember that the garage code is 4417 / Operator, what's the garage code?
@@ -119,9 +119,9 @@ weather | ASK | SEARCH | sent=what's the weather in Zorbville tomorrow? | Operat
 weather | ASK | SEARCH | sent=what's the weather in Springfield? | Operator, what's the weather in Springfield?
 weather | ASK | SEARCH | sent=what was the weather yesterday? | Operator, what was the weather yesterday?
 memory | ASK | MODEL | sent=yes; context=4; kept=My carpenter is Bob | Operator, remember that my carpenter is Bob / Operator, forget the car / Operator, yes
-memory | ASK | MEMORY | sent=yes; context=2; told=Forgotten. | Operator, remember that Dana prefers email / Operator, what time is it? / Operator, forget that / Operator, forget about Dana / Operator, yes
+memory | ASK | MEMORY | sent=yes; context=8; told=Forgotten. | Operator, remember that Dana prefers email / Operator, what time is it? / Operator, forget that / Operator, forget about Dana / Operator, yes
 room | SILENT | - | - | Operator, who wrote Moby Dick? / Dana, can you pass the salt?
-room | SILENT | - | - | Operator, who wrote Moby Dick? / what do you think, Dana?
+room | ASK | MODEL | sent=what do you think, Dana?; no name; context=2 | Operator, who wrote Moby Dick? / what do you think, Dana?
 follow-up | ASK | WEATHER | sent=and in Denver, Colorado?; no name; context=2; for=Denver, Colorado | Operator, what's the weather in Salina today? / and in Denver, Colorado?
 phone | PHONE | - | says=10 minutes, starting now.; set=timer Thu 2:20 PM Your timer for 10 minutes is done.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / Operator, set a timer / (quick) for ten minutes
 phone | STOP | - | set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / Operator, set a timer / (quick) never mind
@@ -131,7 +131,7 @@ ear | ASK | NAME | sent=remember that the code is 4412; no name; told=Say my nam
 ear | ASK | MODEL | sent=what is the tallest mountain in Africa?; no name | [ear] Hey. / what is the tallest mountain in Africa?
 ear | PHONE | - | says=10 minutes, starting now.; set=timer Thu 2:20 PM Your timer for 10 minutes is done. | [ear] Hay operator. / set a timer for ten minutes
 follow-up | ASK | WEATHER | sent=Seriously, what about tomorrow?; no name; context=2; for=Salina, Kansas | Operator, what's the weather in Salina today? / Seriously, what about tomorrow?
-room | SILENT | - | - | Operator, who wrote Moby Dick? / Dana can you pass the salt?
+room | ASK | MODEL | sent=Dana can you pass the salt?; no name; context=2 | Operator, who wrote Moby Dick? / Dana can you pass the salt?
 room | SILENT | - | - | Operator, who wrote Moby Dick? / Hey Siri, what time is it?
 ear | ASK | NAME | sent=Remember that the code is 4412.; no name; told=Say my name first, and I'll do that. | [ear] I told the operator. Remember that the code is 4412.
 ear | ASK | NAME | sent=remember that the operator code is 4412.; no name; told=Say my name first, and I'll do that. | [ear] Okay, remember that the operator code is 4412.
@@ -168,7 +168,7 @@ phone | PHONE | - | says=Cancelled the reminder for 5:00 PM: call Dana. | Operat
 phone | STOP | - | says=Cancelled the reminder for 5:00 PM: call Dana. | Operator, remind me at five to call Dana / Operator, never mind
 phone | ASK | MODEL | sent=I meant to ask how far away the moon is; context=2; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / Operator, I meant to ask how far away the moon is
 phone | PHONE | - | says=I can only set reminders for today and tomorrow. | Operator, remind me the day after tomorrow to call Dana
-memory | ASK | MEMORY | sent=forget that; context=2; told=Forgotten. | Operator, remember that the gate sticks when it rains / Operator, forget it
+memory | ASK | MEMORY | sent=forget that; context=2; told=Forget what I just stored? Say: Operator, yes.; kept=The gate sticks when it rains | Operator, remember that the gate sticks when it rains / Operator, forget it
 memory | ASK | MEMORY | sent=remember that the gate code is; told=Tell me the whole thing, like: remember the gate sticks when it rains. | Operator, remember that the gate code is
 talk | ASK | MODEL | sent=Can you tell me about Michael?; no name; context=2 | Operator, how do vaccines work? / Can you tell me about Michael?
 phone | PHONE | - | says=Changed. I'll remind you at 6:00 PM: call Dana.; set=reminder Thu 6:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / Operator, what time is it? / Operator, make it six
@@ -176,7 +176,7 @@ phone | ASK | MODEL | sent=no; context=4; set=reminder Thu 5:00 PM Reminder: cal
 phone | ASK | MODEL | sent=no; context=4; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / what time is it? / Operator, no
 phone | ASK | MODEL | sent=that's wrong; context=4; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, that's wrong
 phone | PHONE | - | says=Cancelled the reminder for 5:00 PM: call Dana. | Operator, remind me at five to call Dana / Operator, no
-phone | PHONE | - | says=Cancelled the reminder for 5:00 PM: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, no, cancel it
+phone | PHONE | - | says=Cancel the reminder for 5:00 PM: call Dana? Say: Operator, yes.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, no, cancel it
 phone | PHONE | - | says=Changed. I'll remind you at 6:00 PM: call Dana.; set=reminder Thu 6:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / Operator, no. Make it six.
 phone | NAME | - | says=Say my name with that.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / I meant six
 phone | SILENT | - | set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / no, make it six / make it seven
@@ -192,3 +192,9 @@ memory | ASK | MODEL | sent=what is the garage code?; context=2; shown=The garag
 memory | ASK | MODEL | sent=what is the garage code?; no name; kept=The garage code is 4417 | Operator, remember that the garage code is 4417 / what is the garage code?
 memory | ASK | MODEL | sent=who wrote Moby Dick?; context=6; told=I've kept that memory.; kept=Dana prefers email | Operator, remember that Dana prefers email / Operator, forget about Dana / Operator, what time is it? / Operator, who wrote Moby Dick?
 weather | ASK | WEATHER | sent=what's the weather at home?; context=2; for=Salina, Kansas | Operator, what's the weather in Denver, Colorado? / Operator, what's the weather at home?
+phone | PHONE | - | says=Cancelled the reminder for 5:00 PM: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel it / Operator, yes
+phone | PHONE | - | says=Okay. It's still set.; set=reminder Thu 5:00 PM Reminder: call Dana. | Operator, remind me at five to call Dana / what's the capital of Australia? / Operator, cancel it / Operator, no
+memory | ASK | MEMORY | sent=yes; context=4; told=Forgotten. | Operator, remember that Dana prefers email / Operator, forget it / Operator, yes
+memory | STOP | - | - | Operator, remember that Dana prefers email / what's the capital of Australia? / Operator, forget it
+memory | ASK | MEMORY | sent=forget that; context=4; set=reminder Thu 5:00 PM Reminder: call Dana.; told=Forget what I just stored? Say: Operator, yes.; kept=Dana prefers email | Operator, remind me at five to call Dana / Operator, remember that Dana prefers email / Operator, forget it
+memory | ASK | MEMORY | sent=forget that; context=4; told=Okay, I'll keep it.; kept=The gate code is 4412; kept=The gate code is 5521 | Operator, remember that the gate code is 5521 / Operator, remember that the gate code is 4412 / Operator, forget it

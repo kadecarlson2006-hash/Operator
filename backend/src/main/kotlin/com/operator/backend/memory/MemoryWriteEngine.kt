@@ -69,7 +69,9 @@ class MemoryWriteEngine(
     private fun isWhole(content: String): Boolean {
         val words = content.lowercase().split(' ')
         // "The gate code is", and then a pause. The code alone would come next, as a line of its own.
-        if (words.last().trimEnd('.', ',') in LEFT_HANGING) return false
+        val last = words.last().trimEnd('.', ',')
+        // "Where the car is" and "vitamin A" are whole.
+        if (last in LEFT_HANGING && !(last == "is" && WH.containsMatchIn(content)) && !content.trimEnd('.').endsWith(" A")) return false
         if (words.last() in NEEDS_A_VALUE && !IS.containsMatchIn(content)) return false
         return !NOTHING_SAID.containsMatchIn(content) && (words.size > 2 || words.size == 2 && words[0] !in setOf("the", "a", "my", "our", "that", "this"))
     }
@@ -173,7 +175,8 @@ class MemoryWriteEngine(
         val TO_DO = Regex("""^,?\s+to\s""", RegexOption.IGNORE_CASE)
         val NOTHING_SAID = Regex("""^(for (me|us|later|next time)|down|it|this|that|me|everything|all of (it|that))( please| for me| down| later)*$""", RegexOption.IGNORE_CASE)
         /** "My wife's birthday" says nothing until it says when. */
-        val LEFT_HANGING = setOf("is", "the", "a", "an", "my", "our", "of", "and", "or", "because")
+        val WH = Regex("""\b(?:where|what|who|when|how|which)\b""", RegexOption.IGNORE_CASE)
+        val LEFT_HANGING = setOf("is", "was", "were", "at", "the", "a", "an", "my", "our", "of", "and", "or", "because")
         val NEEDS_A_VALUE = setOf("birthday", "anniversary", "code", "password", "pin", "number", "address", "appointment", "name", "size")
         const val EXPLICIT_CONFIDENCE = 0.95f
 

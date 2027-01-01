@@ -73,7 +73,7 @@ class ExchangesTest {
                     "my mom's house" in q -> "WHICH_TOWN"
                     !named -> null
                     q.startsWith("remember that") -> "MEMORY_KEPT"
-                    q == "forget that" -> "MEMORY_FORGOTTEN"
+                    q == "forget that" -> "MEMORY_COMMAND"
                     q.startsWith("forget about") || q.startsWith("what do you know about me") -> "MEMORY_COMMAND"
                     else -> null
                 }
@@ -100,7 +100,7 @@ class ExchangesTest {
         fun finished() { conversation.onAnswering(); conversation.onOperatorFinished(now()) }
         val decision = DecisionController(
             backend, transcript, this, speak = { lastSpoken = it; if (it != ANSWER) says = it; finished(); true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) },
-            onAsked = conversation::expectReply, onKept = { conversation.onKept(now()) }, cues = cues, changes = tools::changes,
+            onAsked = conversation::expectReply, onKept = { conversation.onKept(now()); tools.somethingElseKept() }, cues = cues, changes = tools::changes,
             onPhone = { q, more, named -> tools.respond(q, more, named)?.also { did = if (it.text == LocalTools.NAME_FIRST || it.text == LocalTools.WITH_NAME) "NAME" else "PHONE" } },
             look = { q, mode, muted, more -> looker.answer(q, mode, muted, more)?.also { did = if (photos > 0) "CAMERA" else "PHONE" } }, onDropped = looker::stop, onNotMeant = conversation::wasNotForUs, clock = now,
             // Nothing is done or said while somebody is still talking, and a pause this short is not noticed as one.

@@ -143,6 +143,7 @@ class ExchangesTest {
                 given = null
                 sent = turn.text
                 if (named) turns++
+                var kept = false
                 val replyTo = wants.takeIf { turn.reply }
                 wants = null
                 // What the phone does by itself never gets here.
@@ -168,10 +169,12 @@ class ExchangesTest {
                         reply["modelCalled"]?.jsonPrimitive?.booleanOrNull == true -> "MODEL"
                         else -> "SILENT"
                     } to said
-                    if (reason == "MEMORY_KEPT") tracker.onKept(now)
+                    kept = reason == "MEMORY_KEPT"
                     conversation += listOf("Someone: ${turn.text}", "Operator: $said")
                 }
+                // In this order, as the phone does.
                 tracker.onAnswering()
+                if (kept) tracker.onKept(now)
                 if (wants != null) tracker.expectReply()
                 tracker.onOperatorFinished(now)
             }

@@ -91,14 +91,15 @@ class MemoryVoice(
         justStored = null
         if (waiting != null) {
             // The whole of it has to be a yes: "right now, what's the temperature" is not one.
-            if (YES.matches(q) && !question.trim().endsWith("?")) return if (waiting.outdated) setAside(waiting.memory) else forget(waiting.memory)
-            if (NO.matches(q)) return MemoryReply("Okay, I'll keep it.")
+            if (isYes(q, question) && !question.trim().endsWith("?")) return if (waiting.outdated) setAside(waiting.memory) else forget(waiting.memory)
+            // To "drop the old one?", "forget it" is a no.
+            if (NO.matches(q) || waiting.outdated && THAT.matches(q)) return MemoryReply("Okay, I'll keep it.")
             left = !waiting.outdated
-        } else if (asked != null && YES.matches(q)) {
+        } else if (asked != null && isYes(q, question)) {
             return MemoryReply(if (asked.outdated) "Nothing was dropped. I have both." else "Nothing was forgotten. If you still want it gone, ask me again.")
         }
         if (EVERYTHING.matches(q)) return MemoryReply("I've dropped this conversation. Saved memories I only forget one at a time. Tell me which.", forgot = true)
-        if (THAT.matches(q)) return if (stored != null) forget(stored) else MemoryReply("I've dropped this conversation. Nothing saved has changed.", forgot = true)
+        if (THAT.matches(q)) return if (stored != null) { pending = Held(stored, clock() + ANSWER_MILLIS); MemoryReply("Forget what I just stored? Say: Operator, yes.") } else MemoryReply("I've dropped this conversation. Nothing saved has changed.", forgot = true)
         ABOUT.matchEntire(q)?.groupValues?.get(1)?.let { subject ->
             val words = words(subject).ifEmpty { return null }
             val found = find(words, mode)
@@ -189,6 +190,9 @@ class MemoryVoice(
         }
     }
 
+    /** "Please do" is a yes. "Do" by itself is half a sentence, and nothing is deleted for that. */
+    private fun isYes(q: String, question: String): Boolean = YES.matches(q) || q == "do" && question.contains("please", ignoreCase = true)
+
     private fun scopes(mode: OperatorMode) = MemoryScopePolicy.allowedScopes(mode, RetrievalTrigger.DIRECT_REQUEST)
 
     private fun words(text: String): List<String> = text.lowercase().split(Regex("[^\\p{L}\\p{N}']+"))
@@ -208,7 +212,7 @@ class MemoryVoice(
         val ES = Regex("(?:s|x|z|ch|sh)$")
         val POLITE = Regex("""^(?:(?:please|can you|could you|would you|okay|ok|and|now|i want you to),? )+""")
         val AFTERTHOUGHT = Regex(""",? (?:please|okay|ok|will you|would you)$""")
-        val YES = Regex("""(?:okay|ok),? (?:yes|do it|go ahead|please do)|(?:yes|yeah|yep|yup|sure)(?:,? (?:do it|do that|forget it|drop it|delete it|go ahead|go for it|please do|please|that's right|drop the old one))?|do it|do|go ahead|go for it|correct|that's right""")
+        val YES = Regex("""(?:okay|ok),? (?:yes|do it|go ahead|please do)|(?:yes|yeah|yep|yup|sure)(?:,? (?:do it|do that|forget it|drop it|delete it|go ahead|go for it|please do|please|that's right|drop the old one))?|do it|go ahead|go for it|correct|that's right""")
         val NO = Regex("""(?:no|nope)(?:,? (?:don't|keep it|keep both|thanks|leave it))?|don't|keep it|keep both|wait|not that(?: one)?|leave it""")
         val DATE = Regex("""\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}\b|\b\d{1,2}(?:st|nd|rd|th)?(?: of)? (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|^(?:next |this )?(?:mon|tues|wednes|thurs|fri|satur|sun)day\b""", RegexOption.IGNORE_CASE)
         val EVERYTHING = Regex("""(?:forget|delete|erase) (?:everything|all of it|it all|all (?:my |the |your )?memor(?:y|ies))(?: .*)?""")

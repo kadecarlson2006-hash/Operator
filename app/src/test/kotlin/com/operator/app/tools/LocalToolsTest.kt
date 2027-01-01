@@ -195,7 +195,8 @@ class LocalToolsTest {
         assertNull("about something else", t.answer("make it stop raining"))
         t.answer("remind me at six to call Dana")
         assertEquals("I've left that set as it was.", t.answer("make it half"))
-        t.answer("undo")
+        assertEquals("Cancel the reminder for 6:00 PM: call Dana? Say: Operator, yes.", t.answer("undo"))
+        t.answer("yes")
         t.answer("remind me tomorrow at nine to call Sam")
         assertEquals("Changed. I'll remind you tomorrow at 10:00 AM: call Sam.", t.answer("actually make that ten"))
         t.answer("set a timer for ten minutes")
@@ -391,7 +392,7 @@ class LocalToolsTest {
     @Test
     fun `no answers the last thing said, and what is ringing is stopped before anything is cancelled`() = runTest {
         val kept = reminders(); var ringing = false; var said: String? = null
-        val t = LocalTools(kept, clock = { start + currentTime }, stopRinging = { ringing.also { ringing = false } }, lastSaid = { said })
+        val t = LocalTools(kept, clock = { start + currentTime }, zone = { ZoneId.of("America/Chicago") }, stopRinging = { ringing.also { ringing = false } }, lastSaid = { said })
         for (word in listOf("cancel it", "no", "undo", "scratch that", "turn it off")) {
             said = t.answer("remind me at five to call Dana"); ringing = true
             assertEquals(word, "Stopped.", t.answer(word))
@@ -400,6 +401,16 @@ class LocalToolsTest {
         said = "Do you want the extended forecast?"
         listOf("no", "wrong", "that's wrong").forEach { assertNull(it, t.answer(it)) }
         assertEquals(1, kept.all().size)
+        said = t.answer("cancel it")
+        assertEquals("Cancel the reminder for 5:00 PM: call Dana? Say: Operator, yes.", said)
+        said = "It's 4:00 PM."
+        assertNull("the time came in between", t.answer("yes")); assertEquals(1, kept.all().size)
+        said = t.answer("remind me at five to call Dana"); said = "An answer."; said = t.answer("undo")
+        assertNull("anybody", t.answer("yes", named = false))
+        assertEquals("Okay. It's still set.", t.answer("no")); said = "An answer."; said = t.answer("undo")
+        assertEquals("Cancelled the reminder for 5:00 PM: call Dana.", t.answer("yes"))
+        said = t.answer("remind me at six to call Dana"); t.somethingElseKept()
+        assertNull("that is about what was kept since", t.answer("forget that"))
         said = t.answer("remind me at six to call Dana")
         assertTrue(t.answer("no")!!.startsWith("Cancelled"))
         t.answer("set an alarm"); ringing = true

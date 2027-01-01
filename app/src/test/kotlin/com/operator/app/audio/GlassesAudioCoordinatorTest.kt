@@ -74,6 +74,7 @@ class GlassesAudioCoordinatorTest {
         assertTrue("said from the beginning", coordinator.sayAgain())
         assertFalse("and once", coordinator.sayAgain())
         coordinator.hold()
+        assertFalse("nor after a second dropout", coordinator.willSayAgain)
         coordinator.mute()
         assertEquals(1, listening.stops)
         assertFalse("not after a mute", coordinator.sayAgain())

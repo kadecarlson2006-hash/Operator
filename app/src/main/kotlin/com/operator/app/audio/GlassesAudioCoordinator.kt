@@ -42,6 +42,8 @@ class GlassesAudioCoordinator(
 
     /** What was being said when the glasses dropped out a moment ago. */
     private var cutOff: String? = null
+    /** Said again once already. Each time is paid for, and glasses that keep dropping out would have it begin for ever. */
+    private var saidAgain: String? = null
     val willSayAgain: Boolean @Synchronized get() = cutOff != null
 
     /** Begins a session. False when Operator is muted or off. During a call it begins without the microphone, which [unmute] opens after it. */
@@ -69,6 +71,8 @@ class GlassesAudioCoordinator(
     @Synchronized
     fun speak(text: String): Boolean {
         if (!audioAllowed() || speaking.state.value.busy) return false
+        cutOff = null
+        if (text != saidAgain) saidAgain = null
         // Paused, not stopped: a question asked over the last answer has been heard and must arrive.
         listening.pause()
         val started = speaking.speak(text)
@@ -82,11 +86,16 @@ class GlassesAudioCoordinator(
         speaking.cancel()
     }
 
+    /** The user has gone on to something else: what was cut off stays unsaid. */
+    @Synchronized
+    fun sayNoMore() { cutOff = null }
+
     /** From the beginning, what [hold] cut off. False when that was nothing, or it cannot be said. */
     @Synchronized
     fun sayAgain(): Boolean {
         val text = cutOff ?: return false
         cutOff = null
+        saidAgain = text
         return speak(text)
     }
 
@@ -104,7 +113,7 @@ class GlassesAudioCoordinator(
     fun hold() {
         resumeJob?.cancel()
         listening.pause()
-        speaking.state.value.takeIf { it.busy && !it.cancelled }?.text?.let { cutOff = it }
+        speaking.state.value.takeIf { it.busy && !it.cancelled }?.text?.let { cutOff = it.takeIf { text -> text != saidAgain } }
         speaking.cancel()
     }
 

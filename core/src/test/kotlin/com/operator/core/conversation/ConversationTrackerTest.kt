@@ -277,6 +277,10 @@ class ConversationTrackerTest {
         assertEquals(Turn.Question("forget that"), after("Operator, forget it."))
         assertEquals(Turn.Dismissed, after("Operator, forget it.", kept = false))
         assertEquals(Turn.Dismissed, after("forget it"), "anybody")
+        ConversationTracker().let { t ->
+            t.onKept(0); t.onAnswering(); t.onOperatorFinished(1_000)
+            assertEquals(Turn.Dismissed, t.onHeard("Operator, forget it.", 2_000, 2_500), "something else was said since")
+        }
         assertEquals(Turn.Dismissed, after("Operator, never mind"), "only the word for it")
         assertEquals(Turn.Dismissed, after("Operator, forget it", atMillis = 60_000), "a minute later it is about something else")
     }
@@ -285,10 +289,11 @@ class ConversationTrackerTest {
     fun `a follow-up is for somebody else only when it is somebody it is said to`() {
         fun after(line: String, asked: Boolean = false) = ConversationTracker().apply { if (asked) expectReply(); onOperatorFinished(0) }.onHeard(line, 1_000, 2_000)
         listOf(
-            "Dana, can you pass the salt?", "Dana can you pass the salt?", "Sarah! What time is it?", "What do you think, sarah?", "Hey Mike, what time is the game?",
-            "So, Dana, what did you think?", "Hey Siri, what time is it?", "Hey Google, what time is it?", "mom, where are my shoes?", "What do you think Sarah?", "Mike I need to know, what time is it?", "Google, what's the weather?",
+            "Dana, can you pass the salt?", "Sarah! What time is it?", "Hey Mike, what time is the game?",
+            "So, Dana, what did you think?", "Hey Siri, what time is it?", "Hey Google, what time is it?", "mom, where are my shoes?", "Alexa, play some music", "Google, what's the weather?",
         ).forEach { assertEquals(Turn.Ambient, after(it), it) }
         listOf(
+            "what do you think, Dana?", "Dana can you pass the salt?", "can you hear me Dad", // For the model to stay silent on.
             "Seriously, what about tomorrow?", "Honestly, will it rain?", "Again, what was that?", "Good, and tomorrow?", "Denver, then?", "who wrote it, Melville?",
             "what about the capital, Topeka?", "how about next month, April?", "And in denver, Colorado?", "Will it rain?", "Taylor Swift, when does she tour?", "what about Dana?", "and John?", "Mom?", "who wrote it, Stephen?", "taylor swift, when does she tour?", "Peter the Great, when did he rule?", "Adam and Eve, who were they?", "Jack, how do I change a tire with one?", "Robin, what kind of bird is it?",
             "Can you tell me about Michael?", "What do you know about Taylor?", "how do you spell Eleanor", "could you remind me to call Mom", "can you call Dad",

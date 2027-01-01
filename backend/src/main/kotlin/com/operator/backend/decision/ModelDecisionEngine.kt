@@ -368,9 +368,12 @@ class ModelDecisionEngine(
 
         // Which town is not left to the model to mention: a wrong guess about the place has to be heard.
         val reviewed = policy.review(parsed, request).let { r ->
+            // Nobody who used the name is left without a word.
+            if (!r.shouldSpeak && request.named && r.reasonCode == NOT_A_REPLY) r.copy(reasonCode = "NO_ANSWER") else r
+        }.let { r ->
             val said = r.response
             // A town may be called Normal or Mobile, so as a name and not as a word. No forecast, no town.
-            val town = report?.takeIf { it.place.isNotEmpty() }?.assumed?.takeIf { r.shouldSpeak && said != null && !Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(said) }
+            val town = report?.takeIf { it.place.isNotEmpty() }?.assumed?.takeIf { r.shouldSpeak && said != null && !names(said, it) }
             if (town == null) r else r.copy(response = "In $town: $said")
         }
         if (reviewed.shouldSpeak) policy.recordSpoken(clock())
@@ -545,7 +548,7 @@ class ModelDecisionEngine(
             // "if you have anything worth saying" read as permission to decline, and the model
             // took it: a live session got silence on a plain question it could certainly answer.
             DecisionTrigger.COMMENT_NOW -> appendLine("The user pressed COMMENT NOW. They have asked to hear from you. Answer them unless you genuinely do not know or it would be harmful.")
-            DecisionTrigger.DIRECT_ADDRESS -> appendLine("Operator was addressed directly. Answer the question.")
+            DecisionTrigger.DIRECT_ADDRESS -> appendLine(if (request.named) "Operator was addressed directly. Answer the question." else UNNAMED)
             DecisionTrigger.AMBIENT -> appendLine("Nobody asked. Say nothing unless it clearly earns its place.")
         }
 
@@ -729,6 +732,15 @@ class ModelDecisionEngine(
         /** A bystander must not be able to ask what the user has told Operator. */
         private const val NAME_FOR_MEMORY = "This was asked without your name, so you have not been shown anything the user told you to remember. If it needs that, say only that they should ask again with your name."
         const val WHICH_TOWN = "WHICH_TOWN"
+        /** The phone plays nothing for it, where any other silence is owned up to. */
+        const val NOT_A_REPLY = "NOT_A_REPLY"
+        private const val UNNAMED = "This came just after you spoke, without your name. Answer it as a question to you. Only if it is plainly said to " +
+            "somebody else in the room, like \"can you pass the salt, Dana\", set shouldSpeak false and reasonCode $NOT_A_REPLY."
+
+        /** As a name, and not the word: "Normal highs near 79" does not say the town of Normal. */
+        private fun names(said: String, town: String): Boolean = Regex.escape(town).let { t ->
+            Regex("\\b(?:[Ii]n|[Ff]or|[Aa]t|[Aa]round|[Nn]ear|[Oo]ver|[Aa]cross) $t\\b|\\b$t(?:[,:]|['’]s\\b| (?:is|will|has|gets|looks|can|should|stays)\\b)").containsMatchIn(said)
+        }
         private const val ASSUMED = "The user mentioned a place that was not recognised, so this is for their home town."
         private val ASK_WHICH = WeatherReport("", "")
         private const val TOWN_WANTED_MILLIS = 60_000L

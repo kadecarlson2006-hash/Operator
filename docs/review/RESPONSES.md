@@ -13,6 +13,21 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## Round 19, part 1
+
+- **F-360:** your rule, in the two places that hold the things. On the phone `LocalTools.inReplyTo`: a reminder or timer is taken back at once only when the last thing Operator said is its confirmation (or its own
+  question about it); anything else asks "Cancel the reminder for 5:00 PM: call Dana? Say: Operator, yes." Ringing is stopped before any of it. On the computer a memory is never deleted without the question,
+  "Forget what I just stored? Say: Operator, yes.", also straight after storing it. "Forget it" to "drop the old one?" is a no, and both codes stay. In `ConversationTracker` it means the memory only until Operator
+  says anything else. It is not one function for both: the phone must take back a reminder with the computer off. Bare "do" no longer deletes; "please do" does. Six exchanges, and the unit tests of both.
+- **F-271:** only a listed name followed by a comma or "!", and "Hey Siri / Alexa / Google / Cortana / Bixby", are for somebody else. You relied on the model's instruction to stay silent on the rest. **There was none:**
+  it was told silence is a failure. Now, and only for what was said without the name, it may return NOT_A_REPLY for what is plainly said to somebody else; with the name that is turned into "I don't have an answer".
+  How well the model does this needs the live run.
+- **F-220:** the lists are gone. After at/on/in/near/..., every word has to be about time, or it is somewhere and the town is said. Your five and your false ones are in the test. "The office" and "the patio" carry it, as you
+  accepted. "Normal highs near 79" no longer passes for the town.
+- **F-250 (8d54bcf):** said again once per answer; "carry on with the phone" drops it; no failure tone over a new answer. Not done: keeping the audio already fetched, so the one re-say is still a second request.
+- **F-330:** (1) what is withheld lasts fifteen minutes, not sixteen lines; (2) it is compared by whole words; (4) "was", "were" and "at" are left hanging, "vitamin A" and "where the car is" are whole.
+  Left: (3), "The meeting is on", (6), and the two unpinned lines.
+
 ## Round 18, what was left of it
 
 - **F-190:** (1) for every computer row the question the phone sends is compared with the one the computer's half got, and what the model was asked with both (`asked=` where it differs); `for=` is the town of the

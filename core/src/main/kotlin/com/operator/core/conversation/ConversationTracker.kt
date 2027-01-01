@@ -210,6 +210,8 @@ class ConversationTracker(
     fun onAnswering() {
         openQuestion = null
         awaitingReply = false
+        // "Forget it" is about what is said last.
+        keptUntil = Long.MIN_VALUE
     }
 
     @Synchronized
@@ -280,8 +282,6 @@ class ConversationTracker(
         private const val FRAGMENT_WORDS = 3
         private const val REPLY_WORDS = 5
 
-        private val ENDS_WITHOUT_AN_OBJECT = setOf("think", "want", "say", "mean", "doing", "going", "coming", "ready", "done", "you", "here", "there", "today", "tonight", "tomorrow", "now", "later", "up", "agree")
-
         private val GREETINGS = setOf("hey", "hi", "hello", "ok", "okay", "yo")
         private const val MANGLED_WORDS = 4
 
@@ -329,8 +329,8 @@ class ConversationTracker(
         private fun isFragment(text: String): Boolean = startsMidSentence(text) && words(text).size in 2..FRAGMENT_WORDS
 
         /**
-         * "Dana, can you pass the salt?" and "what do you think, Dana?". Goes by names people have: going by capital letters and commas
-         * dropped "Denver, then?" and "Seriously, what about tomorrow?".
+         * "Dana, can you pass the salt?" and "Hey Siri, what time is it?": only what is certain. Every finer rule was wrong as often as
+         * it was right, both ways, so the rest goes to the model, which is told to stay silent on talk that is not for it.
          */
         private fun isForSomebodyElse(text: String): Boolean {
             val found = WORD.findAll(text).toList()
@@ -338,18 +338,12 @@ class ConversationTracker(
             val opening = found.takeWhile { said(it) in GREETINGS || said(it) in CONNECTIVES }.size
             val first = found.getOrNull(opening) ?: return false
             // "Mom?" by itself asks about her.
-            val next = found.getOrNull(opening + 1) ?: return false
-            val touching = text.substring(first.range.last + 1, next.range.first).isBlank()
-            // "Taylor Swift, when does she tour?" and "Adam and Eve" are about somebody, and not to them.
-            val about = touching && (next.value.first().isUpperCase() && next.value != "I" || said(next) in setOf("the", "and", "or") || text.getOrNull(next.range.last + 1) == ',')
-            if (said(first) in People.NAMES && !about) return true
-            if (said(first) == "google" && (opening > 0 || !touching)) return true
-            // "Who wrote it, Stephen?" is a guess. "What do you think, Dana?" is put to her.
-            // Without the comma it takes a word a name is not the object of: "can you tell me about Michael?" is about him.
-            val before = found.getOrNull(found.size - 2) ?: return false
-            val put = text.substring(before.range.last + 1, found.last().range.first).any { it in ",.!?" } || said(before) in ENDS_WITHOUT_AN_OBJECT
-            return put && said(found.last()) in People.NAMES && found.any { said(it) == "you" }
+            if (found.size == opening + 1) return false
+            val called = text.getOrNull(first.range.last + 1)?.let { it in ",!" } == true
+            return said(first) in People.NAMES && called || said(first) in ASSISTANTS && (opening > 0 || called)
         }
+
+        private val ASSISTANTS = setOf("siri", "alexa", "google", "cortana", "bixby")
 
         fun isDismissal(text: String): Boolean =
             text.lowercase().replace('’', '\'').replace(",", "").trim { !it.isLetterOrDigit() }.let { it in DISMISSALS || it.replace(AROUND_A_DISMISSAL, "") in DISMISSALS }

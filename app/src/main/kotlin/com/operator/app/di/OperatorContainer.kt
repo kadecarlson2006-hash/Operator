@@ -149,7 +149,11 @@ class OperatorContainer(app: Application) {
     /** The glasses were in use and are gone. It waits for them rather than answer the room from the phone. */
     val glassesAway: StateFlow<Boolean> = wearing.away
 
-    fun carryOnWithPhone() = wearing.carryOn()
+    fun carryOnWithPhone() {
+        // What was being said into the glasses is not for the room.
+        glassesAudio.sayNoMore()
+        wearing.carryOn()
+    }
 
     private fun silenced(): Boolean = stateManager.current.muted || calls.active.value || glassesAway.value
 
@@ -528,7 +532,7 @@ class OperatorContainer(app: Application) {
         awaitSpeechFree = ::speechFree,
         audible = ::heard,
         onAsked = conversation::expectReply,
-        onKept = { conversation.onKept(System.currentTimeMillis()) },
+        onKept = { conversation.onKept(System.currentTimeMillis()); localTools.somethingElseKept() },
         cues = cues,
         onPhone = localTools::respond,
         sayOnPhone = ::sayOnPhone,
@@ -604,7 +608,8 @@ class OperatorContainer(app: Application) {
             delay(ROUTE_SETTLE_MILLIS)
             // They heard half of it, or none, and would wait for the rest.
             if (glassesAudio.session.value && !silenced()) {
-                if (!glassesAudio.sayAgain() && owesTone) cues.failed()
+                // Nor over a new answer, which is its own sign that the old one is done with.
+                if (!glassesAudio.sayAgain() && owesTone && !talking()) cues.failed()
                 owesTone = false
             }
             reminders.check()?.join()

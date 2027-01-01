@@ -137,7 +137,7 @@ class DecisionController(
     private var chain = 0
     private var phoneHadChain = -1
     /** What was said to and about memory lately, by the user and back to them. */
-    private val forUser = ArrayDeque<String>()
+    private val forUser = ArrayDeque<Pair<Long, String>>()
     private var nudgedAt = Long.MIN_VALUE / 2
     private var nudgedWithAt = Long.MIN_VALUE / 2
 
@@ -204,7 +204,7 @@ class DecisionController(
         }
         val (mode, wit, muted) = stateSupplier()
         // What the user had remembered is not handed to whoever speaks next without the name.
-        val window = transcript.entries().filter { e -> asked?.named == true || forUser.none { it in e.text || e.text.length > 3 && e.text in it } }
+        val window = transcript.entries().filter { e -> asked?.named == true || forUser.none { (_, kept) -> sameWords(kept, e.text) } }
         answeringQuestion = question != null
         _state.update { it.copy(inFlight = true, answering = wanted, error = null) }
         lateinit var started: Job
@@ -366,6 +366,8 @@ class DecisionController(
         val actuallySpoke = text != null && (saidHere || speak(listOfNotNull(text, decision.notice).joinToString(" ")))
         // What the camera saw is said once. Kept here it would go out again with every later question.
         val looked = decision.reasonCode == Looker.LOOKED
+        // "Never mind" is about what was said last, and that was not the phone's doing.
+        if (actuallySpoke && decision.reasonCode != ON_PHONE && decision.reasonCode != PRIVATE) phoneHadChain = -1
         if (actuallySpoke) scope.launch {
             // Nothing that was not heard is remembered as said.
             if (!saidHere && !audible()) return@launch _state.update { if (it.spoken == text) it.copy(spoken = null, said = null, error = "The voice failed.") else it }
@@ -377,8 +379,10 @@ class DecisionController(
             // What was refused for want of the name may be the same secret. It is asked for again, whole.
             val refused = text in REFUSALS
             if (memory || refused) {
-                forUser += listOfNotNull(question, kept)
-                while (forUser.size > FOR_USER) forUser.removeFirst()
+                val now = clock()
+                forUser += listOfNotNull(question, kept).map { now to it }
+                // For as long as the line itself is kept, and not by how many have come since.
+                while (forUser.first().first < now - FOR_USER_MILLIS) forUser.removeFirst()
             }
             if (question != null && !refused && decision.reasonCode != "MEMORY_FORGOTTEN") transcript.keepExchange(question, kept, forUser = memory)
             if (decision.notice == null) return@launch
@@ -421,7 +425,14 @@ class DecisionController(
         private const val MEMORY_KEPT = "MEMORY_KEPT"
         private val REFUSALS = setOf(LocalTools.NAME_FIRST, LocalTools.TOGETHER)
         const val STILL_LOOKING = "Still looking."
-        private const val FOR_USER = 16
+        private const val FOR_USER_MILLIS = 15 * 60_000L
+
+        /** One has the other in it, by whole words: a refused "mute" has nothing to do with somebody's commute. */
+        private fun sameWords(a: String, b: String): Boolean {
+            fun plain(text: String) = Regex("[\\p{L}\\p{N}']+").findAll(text.lowercase()).joinToString(" ", " ", " ") { it.value }
+            val (x, y) = plain(a) to plain(b)
+            return y.isNotBlank() && (x in y || y in x && y.length > 5)
+        }
         private val FAILED = setOf(TOO_SLOW, "MODEL_UNAVAILABLE", "UNREADABLE_DECISION", "MUTED", "MODE_OFF")
         private const val NUDGE_MILLIS = 60_000L
         const val ON_PHONE = "ON_PHONE"

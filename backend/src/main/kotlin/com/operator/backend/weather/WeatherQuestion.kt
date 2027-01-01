@@ -52,17 +52,34 @@ object WeatherQuestion {
         return ABOUT_WEATHER.any { it.containsMatchIn(q) }
     }
 
-    /** "At the lake", "on maui": a place of some kind, as opposed to "on Friday" or "in the morning". Broad, because all it costs is hearing the town's name. */
-    fun saysSomewhere(question: String): Boolean = question.lowercase().let { SOMEWHERE.containsMatchIn(it) || THERE.containsMatchIn(it) }
+    /**
+     * "At the lake", "on maui": somewhere, as opposed to "on Friday" or "in the morning". Whatever follows the preposition is somewhere
+     * unless every word of it is about time, which is said so much more often that it has to be known. Broad on purpose: all a wrong
+     * guess costs is hearing the town's name.
+     */
+    fun saysSomewhere(question: String): Boolean {
+        val said = question.lowercase().replace('’', '\'')
+        if (THERE.containsMatchIn(said)) return true
+        return PLACED.findAll(said).any { m ->
+            val words = WORD.findAll(said.substring(m.range.last + 1).takeWhile { it !in ",.?!;" }).map { it.value }.takeWhile { it !in ENDS_IT }.toList()
+            words.any { it !in SMALL && !isTime(it) } && words.last() != "day"
+        }
+    }
 
-    /** "At Easter" and "on trash day", but not "at Easter Island" or "at the summer house". */
-    private const val A_TIME =
-        """(?:the |this |my |an |a )?(?:noon|midday|recess|lunch|dinner|breakfast|supper|dawn|dusk|sunrise|sunset|christmas|thanksgiving|easter|halloween|new year\S*|valentine\S*|spring|summer|fall|autumn|winter|[\w'’]+ day)""" +
-            """(?: ?time)?(?: (?:day|eve|break|night|morning|afternoon|evening|weekend))?(?=\W*$|[,.?!]| (?:today|tonight|tomorrow|this|next|on|at|in|for|and|or|if|when|with|here|there|outside|be|is|will)\b)"""
+    private fun isTime(word: String): Boolean = word[0].isDigit() || word.removeSuffix("'s").let { it in TIMES || it.removeSuffix("s") in TIMES } || word.endsWith("teenth") || word.startsWith("twent") || word.startsWith("thirt")
 
-    private val SOMEWHERE = Regex(
-        """\b(at|on|in|near|around|by|over|up|down)\s+(?!$A_TIME)(?!(?:the |this |my |an |a )?(?:\d|one\b|two\b|three\b|four\b|five\b|six\b(?! flags)|seven\b|eight\b|nine\b|ten\b|eleven\b|twelve\b|few\b|couple\b|half\b|next\b|last\b|later\b|now\b|midnight|night|evening|morning|afternoon|moment|hours?\b|minutes?\b|days?\b|week|month|mon|tues|wednes|thurs|fri|satur|sun\b|sunday|today|tonight|tomorrow|all\b|time\b|home\b|house\b|here\b|degrees|celsius|fahrenheit|average|us\b|me\b|it\b|bit\b|work\b|school\b|bed|forecast|general|case\b|kick-?off|game day|halftime|january|february|march\b|april|may\b|june|july|august|september|october|november|december|first\b|second\b|third\b|fourth\b|fifth\b|sixth\b|seventh\b|eighth\b|ninth\b|tenth\b|\w+teenth\b|twent|thirt|weather\b|much\b|like\b)|and\b|or\b)[a-z]""",
-    )
+    private val PLACED = Regex("""\b(?:at|on|in|near|around|by|over|up|down)\s+(?=\w)""")
+    private val WORD = Regex("[\\p{L}\\p{N}']+")
+    private val ENDS_IT = "at on in near around by over up down for and or if when with without will be is are was than then before after during because so but until till through from to about right outside there where while".split(' ').toSet()
+    private val SMALL = "the this that my our an a of next last later early late all any".split(' ').toSet()
+    private val TIMES = (
+        "noon midday midnight recess lunch lunchtime dinner dinnertime breakfast supper dawn dusk sunrise sunset christmas thanksgiving easter halloween new year valentine " +
+            "spring summer fall autumn winter holiday season eve break now moment second minute hour day week weekend month today tonight tomorrow night evening morning afternoon time while bit few couple half meantime " +
+            "monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december " +
+            "one two three four five six seven eight nine ten eleven twelve first third fourth fifth sixth seventh eighth ninth tenth twelfth o'clock am pm " +
+            // Not somewhere, or home itself.
+            "home here us me it work school degree celsius fahrenheit average forecast general case kickoff kick off game halftime practice pickup news weather much like least most"
+        ).split(' ').toSet()
 
     private val THERE = Regex("""\b(?:weather|rain(?:ing)?|snow(?:ing)?|hot|cold|warm|windy)(?: like)? there\b|\bacross the \w""")
 

@@ -30,8 +30,8 @@ class LocalTools(
     private val canRing: () -> Boolean = { true },
     /** Silences the alarm going off now. False when none is. */
     private val stopRinging: () -> Boolean = { false },
-    /** The last thing Operator said, whoever worked it out. A bare "no" answers that and nothing earlier. */
-    private val lastSaid: () -> String? = { null },
+    /** The last thing Operator said, whoever worked it out. Left out, it is the last answer given here. */
+    private val lastSaid: (() -> String?)? = null,
 ) {
     private var calendarUntil = 0L
 
@@ -41,6 +41,7 @@ class LocalTools(
         class Length : Open
         class Time(val request: LocalRequest.NeedsTime) : Open
         class Words(val reminder: Reminder) : Open
+        class Cancelling(val reminder: Reminder, val question: String) : Open
     }
     private var open: Open? = null
     private var openUntil = 0L
@@ -53,6 +54,17 @@ class LocalTools(
     private var latestAt = 0L
     /** What was said when it was made. */
     private var latestSaid: String? = null
+    private var answered: String? = null
+
+    /**
+     * Whether what is said now is the direct reply to [words]. The one rule for taking anything back (F-320, F-350, F-360): at once
+     * only in reply to the words that confirmed it, and in every other case it is asked about first. Each list of
+     * words that did without it has ended up taking the wrong thing.
+     */
+    private fun inReplyTo(words: String?): Boolean = words != null && words == (if (lastSaid != null) lastSaid.invoke() else answered)
+
+    /** The computer has just kept something, so that is what "forget that" is about now. */
+    fun somethingElseKept() { latest = null }
 
     /** Whether it has been explained that an answer needs the name too. Once is enough; after that it only sounds like a scolding. */
     private var toldToStartWithName = false
@@ -87,7 +99,7 @@ class LocalTools(
             return read(about, calendar)
         }
         val was = latest
-        return answerPlainly(question, continues, named)?.let { if (latest !== was) latestSaid = it; PhoneAnswer(it) }
+        return answerPlainly(question, continues, named)?.let { answered = it; if (latest !== was) latestSaid = it; PhoneAnswer(it) }
     }
 
     /** [respond], for the words alone. */
@@ -102,11 +114,19 @@ class LocalTools(
         val q = question.lowercase().replace('’', '\'').trim { !it.isLetterOrDigit() }
         // What is ringing comes first, whatever word is used for stopping it. What was being asked about can wait.
         if (named && (RINGING.matches(q) || FORGET_THAT.matches(q) || NO.matches(q)) && stopRinging()) { open = asked; return "Stopped." }
-        // "Cancel it" says what it wants. "No" may be the answer to anything said since.
-        if (named && (FORGET_THAT.matches(q) || asked == null && NO.matches(q) && latestSaid != null && lastSaid() == latestSaid)) {
-            val last = latest?.takeIf { clock() - latestAt <= FORGET_MILLIS }
-            latest = null
-            return if (last != null && reminders.remove(last)) cancelled(last) else null
+        if (named && asked is Open.Cancelling && inReplyTo(asked.question)) {
+            if (YES.matches(q) || FORGET_THAT.matches(q)) { latest = null; return if (reminders.remove(asked.reminder)) cancelled(asked.reminder) else "That's already gone." }
+            if (NO.matches(q)) return "Okay. It's still set."
+        }
+        if (named && (FORGET_THAT.matches(q) || asked == null && NO.matches(q))) {
+            val last = latest?.takeIf { clock() - latestAt <= FORGET_MILLIS && it in reminders.all() }
+            if (last != null && inReplyTo(latestSaid)) { latest = null; reminders.remove(last); return cancelled(last) }
+            // "No" may be the answer to anything said since. "Cancel it" is about something, and this may be it.
+            if (!FORGET_THAT.matches(q) || last == null) return null
+            val question = cancelled(last).replaceFirst("Cancelled", "Cancel").trimEnd('.') + "? Say: Operator, yes."
+            open = Open.Cancelling(last, question)
+            openUntil = clock() + OPEN_MILLIS
+            return question
         }
         // "I meant to ask about the weather" corrects nothing that was set.
         CORRECTION.matchEntire(q)?.takeIf { TIMELY.containsMatchIn(it.groupValues[1]) }?.let { m ->
@@ -258,7 +278,7 @@ class LocalTools(
     }
 
     private fun reply(said: String, asked: Open?, named: Boolean): String? = if (!named) asked?.let { withName(said, it) } else when (asked) {
-        null -> null
+        null, is Open.Cancelling -> null
         is Open.Length -> LocalRequests.length(said, now())?.let { set(clock() + it, null, it, alarm = false) } ?: again(asked, said, "For how long?")
         is Open.Time -> LocalRequests.time(said, now(), asked.request.day, wake = asked.request.text == LocalRequests.WAKE_UP, alarm = asked.request.alarm)
             ?.let { set(it, asked.request.text, null, asked.request.alarm) }
@@ -274,6 +294,7 @@ class LocalTools(
     /** What sounds like the answer, from nobody in particular. Said once, and the question stays open. */
     private fun withName(said: String, asked: Open): String? {
         val answers = when (asked) {
+            is Open.Cancelling -> false
             is Open.Length -> LocalRequests.length(said, now()) != null
             is Open.Time -> LocalRequests.time(said, now(), asked.request.day, wake = asked.request.text == LocalRequests.WAKE_UP, alarm = asked.request.alarm) != null
             // Almost anything could be what it is about, so only what is put like an answer.
@@ -418,6 +439,7 @@ class LocalTools(
         /** "Wake me when dinner's ready" is asked of somebody in the house. */
         private val WAKE_ME = Regex("""\bwake me\b""")
         private val NO = Regex("""(?:no|nope|wrong|that's wrong)""")
+        private val YES = Regex("""(?:yes|yeah|yep|yup|sure|okay|ok)(?:,? (?:please|do it|do that|cancel it|go ahead|please do))?|do it|go ahead|please do""")
         private const val FORGET_MILLIS = 60_000L
         private const val WHEN = "When should I remind you?"
         private const val LEFT_AS_IT_WAS = "I've left that set as it was."
