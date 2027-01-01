@@ -600,6 +600,21 @@ class DecisionControllerTest {
     }
 
     @Test
+    fun `a remark after what only sounded like the name is sent nowhere`() = runTest {
+        var tones = 0; var asked = 0; val said = mutableListOf<String>()
+        val cues = object : Cues { override fun attention() = Unit; override fun working() = Unit; override fun failed() = Unit; override fun dismissed() { tones++ } }
+        val c = DecisionController(SlowBackend(reply = { asked++; DecideResponse(shouldSpeak = true, response = "Here is the salt.") }), RollingTranscript(), this, speak = { said += it; true },
+            stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) }, cues = cues)
+        c.ask(com.operator.core.conversation.Turn.Question("pass the salt", byEar = true)); advanceUntilIdle()
+        assertEquals(Triple(1, 0, 0), Triple(tones, asked, said.size))
+        c.ask(com.operator.core.conversation.Turn.Question("what's the weather", byEar = true)); advanceUntilIdle()
+        assertEquals("a question is still answered", Triple(1, 1, 1), Triple(tones, asked, said.size))
+    }
+
+    @Test
+    fun `the phone outwaits the computer`() = assertTrue(DecisionController.ANSWER_MILLIS >= com.operator.core.config.OperatorConfig().answerDeadlineMillis + 1_000)
+
+    @Test
     fun `half of a request that changes something is not acted on while the rest is being said`() = runTest {
         val done = mutableListOf<String>()
         val c = DecisionController(answering(), RollingTranscript(), this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) },

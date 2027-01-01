@@ -280,9 +280,9 @@ class DecisionController(
     private fun done(said: PhoneAnswer) =
         DecideResponse(shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = if (said.private) PRIVATE else ON_PHONE, response = said.text, confidence = 1f, relevance = 1f, expectsReply = !said.private && said.text.endsWith("?"))
 
-    /** "When should I remind you?" followed by somebody else's remark. */
+    /** "When should I remind you?" followed by somebody else's remark, or a remark after what only sounded like the name. */
     private fun notMeant(asked: Asked): DecideResponse? =
-        DecideResponse(reasonCode = NOT_A_REPLY).takeIf { !asked.named && (asked.replyTo == ON_PHONE && !ConversationTracker.soundsLikeARequest(asked.question) || LocalTools.corrects(asked.question)) }
+        DecideResponse(reasonCode = NOT_A_REPLY).takeIf { !asked.named && (asked.byEar && !ConversationTracker.soundsLikeARequest(asked.question) || asked.replyTo == ON_PHONE && !ConversationTracker.soundsLikeARequest(asked.question) || LocalTools.corrects(asked.question)) }
 
     /**
      * Turns a silent reply to a direct question into an admission. Silence is Operator's default
@@ -424,7 +424,7 @@ class DecisionController(
         const val ANSWER_MILLIS = 16_500L
         /** A searched answer can take this long. Nobody should wonder whether it was heard. */
         const val STILL_LOOKING_MILLIS = 8_000L
-        private val CHANGES_MEMORY = Regex("""\b(remember|forget|don't forget|note that|delete)\b""", RegexOption.IGNORE_CASE)
+        private val CHANGES_MEMORY = Regex("""(?<!\b(?:do|did) you )\b(remember|forget|don't forget|note that|delete)\b""", RegexOption.IGNORE_CASE)
         const val NOT_A_REPLY = "NOT_A_REPLY"
         const val TAG = "DecisionController"
     }

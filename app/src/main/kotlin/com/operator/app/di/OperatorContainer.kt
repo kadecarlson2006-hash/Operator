@@ -382,7 +382,7 @@ class OperatorContainer(app: Application) {
     val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, ignoring = { cues.sounding }, admits = nameGate::admit, follows = { rate -> nameSpotter()?.follow(rate) }, onName = { attend(true) }, onNameAlone = ::acknowledgeName, admitOn = Dispatchers.Default, onFailed = { failure, admission ->
         if (failure.spent && admission == Admission.OVERHEARD) nameGate.roomRefused(System.currentTimeMillis())
         unheard.report(failure, admission)
-    }, spares = nameGate::spares, reselect = { audioSelection() }, taken = { calls.micTaken.value })
+    }, spares = { clip, at -> nameGate.expecting(at) || loadingSpotter.isCompleted && nameGate.spares(clip, at) }, reselect = { audioSelection() }, taken = { calls.micTaken.value })
 
     /**
      * Milestone 10 decides *who holds the microphone*; Milestone 11's TranscriptionService keeps
@@ -633,7 +633,7 @@ class OperatorContainer(app: Application) {
         onAction = { action ->
             when (action) {
                 // Both are "I'm asking now", in place of the name (R-30).
-                RemoteAction.PUSH_TO_TALK, RemoteAction.COMMENT_NOW -> askNow()
+                RemoteAction.PUSH_TO_TALK, RemoteAction.COMMENT_NOW -> if (stateManager.current.muted || glassesAway.value) press() else askNow()
                 // Through the coordinator, not the speech controller, so the microphone resumes
                 // afterwards exactly as it does for the on-screen stop (ADR-037).
                 RemoteAction.STOP_SPEAKING -> stopTalking()
@@ -693,6 +693,8 @@ class OperatorContainer(app: Application) {
         voice.map { it.phase == SpeechPhase.PLAYING }.distinctUntilChanged().onEach(headsetButton::show).launchIn(appScope)
         // One that ended in a tone instead of words is still a wait, and the next question is not it.
         decision.state.map { !it.answering && it.error != null }.distinctUntilChanged().filter { it }.onEach { firstWord(ResponseTimes.Kind.FAILED) }.launchIn(appScope)
+        // And one that ended in nothing at all.
+        decision.state.map { s -> s.decisions.takeIf { !s.answering && s.error == null && s.spoken == null } }.distinctUntilChanged().filter { it != null }.onEach { responseTimes.dropped() }.launchIn(appScope)
         // Muted counts as stopped: opening the app again must not undo a mute.
         combine(glassesAudio.session, stateManager.state.map { it.muted }) { on, muted -> on && !muted }
             .distinctUntilChanged().drop(1).onEach { settings.listening = it }.launchIn(appScope)

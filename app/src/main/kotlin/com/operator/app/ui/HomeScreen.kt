@@ -38,12 +38,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.operator.app.R
 import com.operator.app.decision.DecisionState
@@ -91,10 +93,14 @@ internal fun HomeScreen(now: Now, level: () -> Float, last: DecisionState, still
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            val mute = @Composable { if (now.inSession && now.face != Face.ON_CALL) MuteButton(now.muted, actions.onToggleMute) }
+            // In large text there is no room for the two of them side by side.
+            if (LocalDensity.current.fontScale >= LARGE_TEXT) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) { GlassesChip(now.glasses); mute() }
+            } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 GlassesChip(now.glasses, Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(12.dp))
-                if (now.inSession && now.face != Face.ON_CALL) MuteButton(now.muted, actions.onToggleMute)
+                mute()
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 16.dp)) {
                 Orb(now, level, still, onTap = { actions.tap(now) }, onLongPress = actions.onStopListening, size = orb)
@@ -113,6 +119,7 @@ internal fun HomeScreen(now: Now, level: () -> Float, last: DecisionState, still
 }
 
 private val BOTTOM = 64.dp
+private const val LARGE_TEXT = 1.5f
 
 @Composable
 private fun Quiet(label: String, tag: String, onClick: () -> Unit) = TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp).testTag(tag)) {
@@ -140,7 +147,7 @@ private fun GlassesChip(name: String?, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Spacer(Modifier.size(10.dp).background(if (name != null) OperatorColors.Amber else OperatorColors.Outline, CircleShape))
-        Text(name ?: "No glasses", style = MaterialTheme.typography.bodyLarge, color = if (name != null) OperatorColors.Cream else OperatorColors.CreamDim, modifier = Modifier.padding(start = 10.dp))
+        Text(name ?: "No glasses", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, color = if (name != null) OperatorColors.Cream else OperatorColors.CreamDim, modifier = Modifier.padding(start = 10.dp))
     }
 }
 

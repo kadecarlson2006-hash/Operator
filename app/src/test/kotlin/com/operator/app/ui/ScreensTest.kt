@@ -89,6 +89,8 @@ class ScreensTest {
     @Test fun firstNotHeard() = step("first-3-not-heard", Step.SAY_IT, on.copy(reconnecting = true))
     @Test fun firstSayItLarge() = step("first-3-large-text", Step.SAY_IT, on, fontScale = 2f)
     @Test fun firstLost() = step("first-3-lost", Step.SAY_IT, on.copy(reach = Reach.NOT_FOUND))
+    @Test fun firstSettling() = step("first-3-settling", Step.SAY_IT, on.copy(settling = true))
+    @Test fun firstSayItBlocked() = step("first-3-blocked", Step.SAY_IT, Now(microphoneBlocked = true))
     @Test fun firstLarge() = step("first-2-large-text", Step.GLASSES, Now(), fontScale = 2f)
     @Test fun firstAnswered() = step("first-3-answered", Step.SAY_IT, on, answered = true)
 

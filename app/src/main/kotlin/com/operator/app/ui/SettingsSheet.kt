@@ -113,7 +113,7 @@ internal fun SettingsContent(state: SettingsState, actions: SettingsActions, sti
             Column(Modifier.selectableGroup()) { Personality.entries.forEach { p -> Choice(p.label, null, p == state.personality) { actions.onPersonality(p) } } }
         }
         section("Voice", "Set on your computer") {
-            Words("The voice is the one in Operator's settings file on your computer.")
+            Words("Operator speaks in the voice that was set up on your computer. It can't be changed from the phone.")
             state.whyNoVoice?.let { Words(it) } ?: Button(onClick = actions.onHearVoice, modifier = Modifier.heightIn(min = 48.dp)) { Text("Hear it") }
         }
         section("Privacy", privacyInBrief(state.talk, state.spotsName)) {

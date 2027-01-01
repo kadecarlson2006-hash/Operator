@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -24,6 +25,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -57,13 +60,16 @@ internal fun FirstRun(
     connection: Connection = Connection(null), onSetAddress: (String) -> Boolean = { true },
 ) {
     val lost = step == Step.SAY_IT && !answered && now.inSession && (now.reach == Reach.NOT_FOUND || now.reach == Reach.NOT_PAIRED)
+    // Nothing said now would be answered, so it does not ask for anything to be said.
+    val busy = now.face == Face.THINKING || now.face == Face.LISTENING && (now.settling || now.reach == Reach.LOOKING || now.reach == Reach.UNKNOWN)
     val title = when (step) {
         Step.MICROPHONE -> "Let Operator hear you"
         Step.GLASSES -> if (now.glasses != null) "Your glasses are on" else "Put your glasses on"
         Step.SAY_IT -> when {
             answered -> "You're all set"
             lost -> "Find your computer"
-            !now.inSession -> "Tap the circle to start"
+            !now.inSession -> if (now.microphoneBlocked) "Operator can't hear you yet" else "Tap the circle to start"
+            busy -> now.words
             now.face == Face.MUTED -> "Operator is muted"
             now.face == Face.ON_CALL -> "You're on a call"
             now.face == Face.TROUBLE -> "Operator can't hear you yet"
@@ -79,7 +85,8 @@ internal fun FirstRun(
             answered -> "That was Operator. From here on, just say its name."
             lost || now.face == Face.TROUBLE -> now.words
             now.face == Face.LISTENING && now.glasses != null && !now.settling -> "Out loud, as you would to a person."
-            !now.inSession -> ""
+            !now.inSession -> if (now.microphoneBlocked) "The microphone is off for Operator. Tap the circle, and allow it in your phone's settings." else ""
+            busy -> ""
             else -> now.words
         }
     }
@@ -93,8 +100,9 @@ internal fun FirstRun(
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val tall = maxHeight
             val orb = minOf(maxWidth * 0.6f, maxHeight * 0.38f, 260.dp)
+            val scroll = rememberScrollState()
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = tall).padding(24.dp),
+                Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = tall).padding(24.dp),
                 // The dots and the orb stay where they are from step to step; only the words change.
                 verticalArrangement = Arrangement.spacedBy(28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -112,6 +120,8 @@ internal fun FirstRun(
                 }
                 if (lost) Column(Modifier.fillMaxWidth()) { Address(connection, onSetAddress) }
             }
+            // The words fade out at the edge while there are more of them below it.
+            if (scroll.canScrollForward) Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(48.dp).background(Brush.verticalGradient(listOf(Color.Transparent, OperatorColors.Background))))
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp).heightIn(min = 140.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
             when (step) {

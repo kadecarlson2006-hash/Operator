@@ -13,6 +13,17 @@
 | 10 Security, spend, supervision | F-040 to F-045 done early | |
 | 6 Freeze (last) | not started | |
 
+## F-213, F-232, F-240 and F-241: what was left
+
+- **F-213:** a question that ends in nothing said ends its measurement (read: the wiring is in the container). "Do you remember the Alamo?" no longer gets the memory wording. A test holds the phone's limit above
+  the computer's. Left: "Still looking." closes the microphone while it is said, like everything Operator says.
+- **F-240:** a single headset press while muted unmutes, and while the glasses are away carries on with the phone (read).
+- **F-241:** after what only sounded like the name, a line that is not a request ("pass the salt") is sent nowhere and ends in the falling tone; a question is still answered. A short sound no longer waits for
+  the name spotter to load. The cost: a garbled name followed by "Chiefs score" gets the tone too, and has to be said again.
+- **F-232:** the notification says "Stop listening"; home's trouble lines say what a tap does; step 3's title is "One moment...", "Looking for your computer..." or "Thinking..." while that is so, and says what to do when the
+  microphone is blocked; words fade at the edge while there is more below; in large text the chip and Mute are one above the other. Pictures: `first-3-settling`, `first-3-blocked` and those that changed.
+  Voice: still not a choice on the phone, and now says so without the "settings file". Choosing one there is a feature, for after plug-in day.
+
 ## F-211, F-212 and F-242: what was left
 
 - **F-211:** each string on your round 15 list is a test now. "$5 to $10 million" is "5 to 10 million dollars" (and "$500 to $1 million" stays as said); an unsigned number after an unspaced dash is a price only

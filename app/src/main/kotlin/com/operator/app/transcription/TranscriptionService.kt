@@ -221,7 +221,7 @@ class TranscriptionService : Service() {
                 if (shown == Shown.LISTENING || shown == Shown.NO_MICROPHONE || shown == Shown.MICROPHONE_TAKEN) addAction(0, "Mute", command(4, ACTION_MUTE))
                 if (shown == Shown.MUTED) addAction(0, "Unmute", command(2, ACTION_UNMUTE))
             }
-            .addAction(0, "Stop", command(1, ACTION_STOP))
+            .addAction(0, "Stop listening", command(1, ACTION_STOP))
             .build()
     }
 

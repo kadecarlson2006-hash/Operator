@@ -58,8 +58,8 @@ data class Now(
         get() = when {
             glassesAway -> "Glasses disconnected. Tap to carry on with the phone."
             micTaken -> "Another app is using the microphone. I'll listen again when it's done."
-            reconnecting -> "I can't hear you. Reconnecting…"
-            microphoneTrouble -> "I can't hear anything. Another app may be using the microphone."
+            reconnecting -> "I can't hear you. Reconnecting… Tap to try now."
+            microphoneTrouble -> "I can't hear anything. Another app may be using the microphone. Tap to try again."
             reach == Reach.NOT_PAIRED -> "This phone doesn't know your computer yet. Put the app on again from there."
             reach == Reach.NOT_FOUND -> "Can't reach your computer. Is Operator running on it?"
             else -> null
@@ -78,7 +78,7 @@ data class Now(
             Face.SPEAKING -> "Tap to stop"
             Face.THINKING -> "Thinking…"
             Face.HEARD -> "Listening…"
-            Face.TROUBLE -> trouble!!
+            Face.TROUBLE -> trouble!! + if (reach == Reach.NOT_FOUND && !glassesAway && !micTaken && !reconnecting && !microphoneTrouble) " Tap to try again." else ""
             Face.LISTENING -> when {
                 settling -> "One moment…"
                 reach == Reach.LOOKING || reach == Reach.UNKNOWN -> "Looking for your computer…"
