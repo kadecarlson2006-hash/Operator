@@ -1,10 +1,20 @@
 # Review findings
 
-Reviewed up to: defa2bb (5ad3cd8, d0261c2, 8d54bcf and 1e1285b are being checked)
+Reviewed up to: d0261c2 (8d54bcf and 1e1285b are being checked)
 Verdict: CHANGES NEEDED
 Round: 18
 
-Open: 1 BLOCKER, 38 MAJOR, 13 MINOR. Verified: 83. Plus the build requirements in Part 2.
+Open: 1 BLOCKER, 38 MAJOR, 13 MINOR. Verified: 84. Plus the build requirements in Part 2.
+
+## Round 18, part 2 (5ad3cd8, d0261c2): the alarm, and easier talk again
+
+- **F-320 closed.** The name rule holds across 2,619 sequences. Most of the stiffness list is
+  done and run: open questions survive a clock question, parts of a day work in one breath,
+  corrections say "Changed.", fragments stay on the phone.
+- **F-350, new blocker, from the same commit:** a named "no" that was answering something else
+  cancels the reminder set in the last minute, and "cancel it" to a ringing alarm cancels the
+  reminder and leaves the alarm ringing.
+- **Open blocker: F-350.**
 
 ## Round 18, part 1 (defa2bb): the exchange suite
 
@@ -2727,6 +2737,7 @@ pictures. Nothing was built or run; on-device behaviour is inference and marked 
 
 ### F-231 [MAJOR] Controls that strand, mislead or surprise
 - Status: OPEN
+- Round 18 (d0261c2): returning from the phone's settings clears the locked button, and the rule's values survive rotation (read only; compiled by CI). Left as the reply says: telling the user that Stop is not in the notifications when those are refused, and a refused Bluetooth permission.
 - Round 17 (32e7c51): the microphone is asked for alone; a second refusal is known at once. Left: a third dismissal (tap outside) locks the button to Settings with "Your phone won't ask about the microphone again", which is false, and it stays locked after the user fixes it in Settings until the app is swiped away: clear it on resume. Rotation mid-dialog loses the two values the rule needs, giving one dead tap. With notifications refused the listening notification and its Stop are invisible and the user is still not told. Nothing on the product screens mentions a refused Bluetooth permission.
 - Round 16 (db09d4a): Diagnostics: the first touch shows the warning, the second opens. The warning appears above the button, so the button moves from under the finger.
 - Round 15 (4975ec0): the permission change: a microphone refused for good is recognised only when Android answers in under 400 ms. (a) The second "Don't allow" makes it permanent, but the user took longer than 400 ms, so "Allow" is still shown and it takes a third tap: one more than before this change. (b) On a phone that takes 400 ms or more to answer without a dialog, "Allow" does nothing on every tap; the old fallback was deleted. (c) The microphone, Bluetooth and notifications are asked together, so with the microphone refused and the Bluetooth question dismissed each time, the user sees a Bluetooth question on the microphone step without end. The exact test is the rationale flag going from true before the request to false after it with no grant; use that, keep the clock as a second way, and ask for the microphone alone first. The rule's test pins the threshold only between 61 and 1,999 ms and passes with the rationale check removed.
@@ -2972,6 +2983,7 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-250 [MAJOR] What the screen says about the sound is the plan, not the fact; and the pause has rough edges
 - Status: OPEN
+- Round 18 (d0261c2): (5) modelled on the real `Pausing`: an answer that lands in a dropout under 700 ms is said once on return; over 700 ms it is dropped with the paused tone; Stop abandons it. (6) the words are as written for each case. Left: a request heard during the 700 ms is carried out by the phone (a reminder is set) and, if the glasses do not return, never confirmed: do not start phone requests while holding; with flapping glasses an answer can be cut with no tone and never repeated; the held answer is spoken the instant the glasses are seen, before the route settles, where the tone waits 700 ms (HW); the emulator test counts speech from before the question, so it passes with the hold broken; leaving `holding` true after the drop passes every test. 8d54bcf (the cut answer said again) is being checked.
 - Round 17 (32e7c51): (1) the recorder's device is polled once a second while frames flow; (2) run on the real controller: once Android has given the phone's microphone, that holds through pause and resume until another is asked for; (3) reminders use the sure test; (4) a kept reminder waits for the link. Left: an utterance that completes inside the polling second is still treated as worn; the late wording is over-precise ("That was 1 minute and 59 seconds ago"; "1 day and 2 hours and 40 minutes ago"): round it; if that line is not recorded within 3 s the reminder becomes a double chime and counts as told, though the plain line was ready; half of fix (2) can be removed with tests green; items (3) unconfirmed link, (5), (6), (7) as before.
 - Round 15 (4975ec0): 626763f is a real fix (after Android had once given the phone's microphone, every later open kept "not through the headset" until the first frame: nothing unasked, and the chip not naming glasses that were on). It is pinned only by the emulator test. `GlassesPauseTest` does run the wiring in the whole app, but its pretended glasses can never open a microphone (the session sits in "reconnecting"), it asserts flags and not sound, neither chime nor the notification text is asserted, and it sleeps fixed times around the 700 ms. The seam it uses, `AudioRouteMonitor.pretend`, ships in the release source set; nothing outside the process can reach it, but it belongs in the test or debug source set.
 - Round 15 (4ede81d): fixed and run: a dropout under 700 ms keeps the conversation (back at 300, 699, 700 ms: no forgetting; 701: forgotten; five flaps: never; no stale reset reaches a new session); choosing a route in Diagnostics is not losing the glasses; a timer due while waiting is shown and said on return; no rising tone on unmuting while waiting; the tile reads "Tap to use phone"; "Answers play through My Car." Left (all read; the platform half is HW):
@@ -3032,6 +3044,7 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-261 [MAJOR] The rule holds, and the conversation around it is stiff
 - Status: OPEN
+- Round 18 (d0261c2): **the rule holds again:** 2,619 sequences, over 1,600 un-named and by-ear lines (a grid of 1,020 built for what this commit loosened, and 35 un-named yes-variants through the real route): nothing created, changed, confirmed, removed, silenced, snoozed or deleted. Done and run, by the earlier numbers: 2 (a time, date, list or time-left question in between keeps the open question), 3, 4 ("What time tonight?"), 5 (parts of a day in one breath; the day after tomorrow refused; "tomorrow" then "at nine" is tomorrow 9 AM), 6, 8, 9 (snooze until a time), 10 (further fragments stay on the phone: no request), 11, 12. The times matrix at six clocks: 83 of 540 cells changed, none for the worse. Left: F-350; "Operator, I'm up" to an alarm ends an open question; a timer set in between still ends the open question without a word; bare "do" is now a yes ("Operator, do" deletes); "Changed." is said before "I can't ring an alarm", with the alarm gone; in one breath a part of day inside the subject is taken as the time ("remind me to ask what's on this afternoon" sets 3 PM; the read-back shows it); after a memory is stored "cancel it" and "undo" go to the model; three name guards on the new lines can be removed with every test green (a bystander's "I'm up" would stop the alarm, a bystander's "cancel it" would cancel): one exchange with an alarm ringing and an un-named "stop" pins the last.
 - Round 17 (32e7c51): **the rule still holds with the new leniencies:** 436 sequences through the real chain, 274 un-named lines: no un-named or by-ear "no, make it six", "never mind", "stop", "snooze", "yeah go ahead" or "tomorrow morning" changed anything, silenced an alarm or deleted a memory. Done and run: "Start with my name" once a session; the vaguer times as an answer, each read back with day and hour, right across the clock change; corrections that never make a second item; "never mind" for a minute says what went; stop and snooze on a ringing alarm; the yes-phrases; the button without private memories. Left, all run:
   1. F-320.
   2. A question answered by the phone in between kills the open one: "remind me to call Dana" / "When?" / "Operator, what time is it" / "Operator, at five" goes to the model. (In between via the model it survives.)
@@ -3309,7 +3322,8 @@ transcription calls cost money: get the owner's yes first.
 ### AG. Round 17, part 1 (32e7c51)
 
 ### F-320 [BLOCKER] "Operator, never mind" while an alarm rings also deletes the last reminder, without a word
-- Status: OPEN
+- Status: VERIFIED
+- Round 18 (d0261c2): through the real chain, with the real `LocalTools.dismissed()`: "Operator, never mind / cancel / stop / thanks / shut up" to a ringing alarm stops the alarm and keeps the reminder; the next one within the minute takes the reminder back and says so. The same hole under other words is F-350.
 - Commit: 32e7c51   File: app/.../di/OperatorContainer.kt:527-540
 - What goes wrong (the container branch restated in the driver, and read): "Operator, remind me
   at five to call Dana"; twenty seconds later an alarm rings; "Operator, never mind" (or
@@ -3384,6 +3398,37 @@ transcription calls cost money: get the owner's yes first.
   answer is dropped, never sent on; the nudge only when a time or length parses, or "snooze"
   stands alone; any punctuation between "no" and the rest; restore the window when a line was not
   for Operator.
+
+
+### AJ. Round 18, part 2 (5ad3cd8, d0261c2)
+
+### F-350 [BLOCKER] A named "no" or "cancel it" meant for something else takes the reminder
+- Status: OPEN
+- Commit: d0261c2   File: app/.../tools/LocalTools.kt:96-99
+- What goes wrong (run through the real chain; all named, so the name rule is intact):
+  - **While an alarm rings:** "Operator, remind me at five to call Dana"; the alarm rings;
+    "Operator, cancel it" (or "no", "undo", "scratch that"). Said under the ringing: "Cancelled
+    the reminder for 5:00 PM: call Dana." The reminder is gone and **the alarm is still
+    ringing**. The ringing check covers the dismissal words only.
+  - **A "no" that answered something else.** After "Operator, remind me at five to call Dana",
+    each of these ends with the reminder cancelled:
+    - anyone's un-named "what's the weather tomorrow", a model answer ending in a question,
+      "Operator, no";
+    - an unasked remark "...Do you want the extended forecast?", "Operator, no";
+    - an unasked "The capital of Australia is Sydney.", "Operator, that's wrong";
+    - un-named "what time is it", "It's 4:00 PM.", "Operator, no";
+    - a timer set; a bystander's "is that for the eggs" answered by the model; "Operator, no":
+      the timer goes;
+    - a deletion asked first ("Forget the one about your wifi password? Say: Operator, yes."),
+      then the reminder, then "Operator, no": the reminder goes and the deletion is left open.
+  - "Operator, never mind" is already stricter (it takes back only when the phone's own
+    confirmation was the last thing said), and is safe in all of these.
+  - In F-261 I listed "Operator, no" going to the model as a fault. A bare "no" cancelling was
+    the wrong cure, and that is on my wording.
+- Suggested fix: something ringing is stopped first, whatever the cancelling word. A bare "no",
+  "wrong" or "that's wrong" cancels only when the phone's confirmation was the last thing
+  Operator said (the condition "never mind" uses); "no, cancel it", "cancel it", "undo",
+  "scratch that" name their intent and may keep the minute. An exchange for each sequence above.
 
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
@@ -3654,3 +3699,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 17 part 1, 32e7c51: name rule holds; F-320 (blocker) opened; F-261, F-250, F-231 narrowed.
 - Round 17 part 2, f052559: F-310, F-280, F-300 verified; F-330 opened; F-271, F-220, F-291 narrowed.
 - Round 18 part 1, defa2bb: exchange suite at 25 of 105 unnoticed; F-340 opened.
+- Round 18 part 2, d0261c2: F-320 verified; F-350 (blocker) opened; F-261, F-250, F-231 narrowed.
