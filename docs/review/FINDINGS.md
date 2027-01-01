@@ -1,10 +1,26 @@
 # Review findings
 
-Reviewed up to: 0bcc37e (99ac3d1 to ede8a4b, the new screens and activation, are under review)
+Reviewed up to: ede8a4b for the screens; the activation paths in ede8a4b are still being checked
 Verdict: CHANGES NEEDED
-Round: 12
+Round: 13
 
-Open: 2 BLOCKER, 27 MAJOR, 13 MINOR. Verified: 73. Plus the build requirements in Part 2.
+Open: 3 BLOCKER, 30 MAJOR, 13 MINOR. Verified: 73. Plus the build requirements in Part 2.
+
+## Round 13 summary, part 1 (99ac3d1 to ede8a4b): the new screens
+
+CI is green at ede8a4b with the 20 pictures verified; core and backend tests pass here.
+
+- **R-20 is close**: one screen, five controls at most where there were about sixty, six settings
+  rows, plain words, honest privacy text, Diagnostics out of the way. Not met: a visible Stop, and
+  Voice as a real choice.
+- **One blocker** (F-230): the screen names a headset that is not carrying the sound, and with no
+  glasses Operator answers on the loudspeaker, including when the glasses drop mid-session.
+- R-21 partly met (three steps exist; they do not yet look or behave like the product). R-22 met
+  except Voice, with one thing to change: reopening the app must offer to resume, not resume.
+  R-23 partly met. R-24 partly met: the pictures are verified in CI, but the tests around them
+  prove little (F-233).
+- F-232 lists twelve changes in the order a user would feel them. The home screen shows the
+  build agent can do this well; first run and Settings need the same care.
 
 ## Round 12 summary, part 4 (261ee86): weather
 
@@ -2199,6 +2215,7 @@ memory package from this commit and drove them; "run" is real output.
 
 ### F-191 [MAJOR] The new screens: what I saw, and what is missing
 - Status: OPEN
+- Round 13 (ede8a4b): the reference pictures are committed and CI verifies them (20 pictures, green at ede8a4b). Everything else in this finding stands and is carried, with the code review, into F-230 to F-233.
 - Commit: 99ac3d1   File: app/src/main/kotlin/com/operator/app/ui/{HomeScreen,Orb,FirstRun,SettingsSheet,Front}.kt;
   app/src/test/.../ui/ScreensTest.kt; .github/workflows/android.yml
 - I pulled the twenty pictures out of the CI log and looked at each. This is a real change for the
@@ -2445,6 +2462,135 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
   5. All 158 listed sentences in the eight-home test, as data, with the expected class
      (town, search, home, ask).
   **With 1, 2 and 5 done, Phase 4 is accepted off the hardware.**
+
+
+### W. Round 13, part 1 (99ac3d1 to ede8a4b): the new screens, in code and in pictures
+
+A sub-review read every file behind the new screens at ede8a4b and looked at all 20 committed
+pictures. Nothing was built or run; on-device behaviour is inference and marked HW.
+
+### F-230 [BLOCKER] The screen says the glasses are in use when they are not, and with no glasses Operator speaks out loud
+- Status: OPEN
+- Commit: ede8a4b   File: app/.../ui/OperatorUiState.kt:61; core/.../audio/HeadsetChoice.kt:11,20;
+  app/.../audio/ContinuousMicrophone.kt:47; app/.../audio/AndroidStreamingSpeechPlayer.kt:52; app/.../di/OperatorContainer.kt:583-588
+- What goes wrong (read; routing itself is HW):
+  - The chip, the first-run step and Settings take the name of the first Bluetooth headset of any
+    kind. Audio is only sent to a device whose name matches the glasses pattern. With a car kit
+    or ordinary earbuds connected the chip shows the car's name with a lit dot, the words say
+    "Say 'Hey Operator'", Settings says "Listening and speaking through <car>", and the sound is
+    in fact the phone's microphone and whatever the phone plays media on.
+  - With no glasses, answers and unasked remarks play on the phone's loudspeaker. That includes
+    the middle of a session: the glasses' battery dies with the phone in a pocket, Operator
+    reopens on "whatever is there now", keeps listening on the pocket microphone and answers
+    aloud. "Use the phone for now" in first run does the same from the first minute without
+    saying so. Reminders already refuse this, with the comment "A room has no business hearing
+    it"; answers do not.
+- Suggested fix: the chip and the texts come from the route actually in use. When the glasses
+  leave mid-session: pause, chime, and a face "Glasses disconnected. Tap to carry on with the
+  phone." "Use the phone for now" says that answers will be spoken out loud. Nothing unasked is
+  ever said on a loudspeaker.
+
+### F-231 [MAJOR] Controls that strand, mislead or surprise
+- Status: OPEN
+- Commit: ede8a4b   File: app/.../ui/HomeScreen.kt:86-158; app/.../front/Front.kt:52-74; app/.../MainActivity.kt:49,121-138;
+  app/.../ui/OperatorViewModel.kt:156-210; app/.../decision/DecisionController.kt:344; app/.../di/OperatorContainer.kt:235-241
+- What goes wrong (read):
+  - **Still no visible way to stop.** Only the long-press and the notification. If the user
+    refuses notifications in the first-run question, the long-press is the only stop there is.
+  - **Opening the app reopens the microphone with no tap.** After a reboot, a force-stop or a
+    system kill while listening, the next time the app is opened, days later, in a meeting, to
+    change a setting, it starts listening; on "Talkative" it starts sending the room. The code's
+    own comment says the talkative choice "takes effect at START, never by opening the app".
+    R-22 asked for "was listening" to be remembered; it should be remembered as an offer ("Tap
+    to resume"), not acted on, unless the stop was involuntary and minutes ago.
+  - **A tap on the orb in trouble lies.** With a dead microphone or an unreachable computer, the
+    tap chimes and shows "Listening..." for 8 s. It should retry the thing that is broken.
+  - **"Say 'Hey Operator'" is shown when saying it will not work**: while the microphone is
+    reconnecting (the notification says "Operator can't hear" at the same moment), while the room
+    is being learned, while the computer is still being looked for, and while the phone's own
+    voice is speaking (a tap then asks instead of stopping).
+  - **Dismissing the permission question once** (tap outside it) is treated as "never ask again":
+    the screen says "Your phone won't ask about the microphone again" and offers only the phone's
+    settings.
+  - **The caption's minute restarts** on rotation, on returning from Settings, and on reopening
+    hours later, so an old exchange reappears for a fresh minute; and the caption with its thumbs
+    is wiped by the next silent decision, before it can be rated.
+  - "Hear it" under Voice does nothing, with no reason given, when muted or unreachable, and
+    plays on the loudspeaker with no glasses. Thinking cannot be cancelled from the screen; a
+    mistaken tap cannot be undone for 8 s.
+  - Status-bar icons are dark on the always-black screen when the phone is in light mode
+    (`enableEdgeToEdge()` with the automatic style). HW or emulator.
+  - Diagnostics, reachable in release builds, still carries about 45 controls that change product
+    behaviour (mode chips, the ambient toggle, EMERGENCY MUTE), which "How talkative" then
+    mislabels.
+- Suggested fix: a "Stop" control on the screen; resume as an offer; in trouble, tap retries; the
+  words follow the real state of the microphone and the computer; mark "blocked" only after a
+  second refusal; fade captions against the clock and keep the last spoken exchange apart from the
+  last decision; a reason under "Hear it"; dark system-bar style; Diagnostics read-only outside
+  debug builds, or behind a confirmation.
+
+### F-232 [MAJOR] The look: close on the home screen, not there on first run and Settings
+- Status: OPEN
+- Commit: ede8a4b   File: app/.../ui/{HomeScreen,Orb,FirstRun,SettingsSheet}.kt; ui/theme/OperatorTheme.kt;
+  app/src/test/snapshots/*.png
+- The owner asked for something that "looks absolutely incredible", where "every button, every
+  animation, every transition" is intentional. Measured against that, from the pictures and code:
+  - Text contrast is good everywhere (15.7:1 and 8.3:1 on black). The asleep orb, the first thing
+    a new user must tap, is the faintest thing on the screen (2.7:1 at its centre) and does not
+    look tappable. The Mute pill has no visible edge on black (1.3:1).
+  - Speaking is still the listening orb a little larger; with animations off, and in a picture,
+    the two cannot be told apart.
+  - First run is a heading and a grey paragraph at the top, 450 dp of black, and a button: no
+    orb until step 3, no sign of which step this is, no way back, left-aligned where home is
+    centred. Step 2's title still says "Put your glasses on" after they are on. If the computer
+    is not found, step 3 shows "Can't reach home base" under a title that still says "Say...",
+    and first run has no way to enter the address.
+  - Settings: "Voice", "Privacy" and "Memory" still show no value and no sign that they open;
+    "Voice" is one sentence and a button, not a choice; the only coloured item on the sheet is
+    "Diagnostics"; the privacy page is seven grey paragraphs; the address field's label is in the
+    monospace face; "Your computer was found by itself" is shown after the user typed it.
+  - Three names for one thing: "home base", "your computer", "the Operator computer". "Paired",
+    "install the app again" and "start-operator" are developer words on the product path.
+  - Only the orb animates with the one curve. The words line, settings rows, first-run steps and
+    the move to Diagnostics cut instantly, beside a breathing orb.
+  - At 200 % text the only button on the blocked-permission step is below the fold, and
+    "Settings" sits on the bottom edge of home.
+  - "Personality" shows "Dry" for the stored default, and tapping "Dry" silently changes it.
+- Suggested changes, in order of what a user would feel most:
+  1. A visible Stop (F-231).
+  2. The asleep orb as a clear control: full-size, an amber outline ring round a dim core.
+  3. A still-readable mark for speaking (bars or arcs in the core).
+  4. First run on the home layout: the orb centred on every step (dim, then with the glasses'
+     name, then live), "1 of 3", the button pinned, the address reachable when the computer is
+     not found.
+  5. Every settings row with a value and a chevron: the voice's name (and a real list, or drop the
+     row), "Nothing leaves until named", "12 things".
+  6. One action under every trouble sentence ("Try again", "Open Connection").
+  7. The privacy page as four titled pairs: what is heard, where it goes, what is kept, pictures.
+  8. "Your computer" everywhere.
+  9. The one 220 ms curve on the words line, settings rows and first-run steps.
+  10. Diagnostics small and dim at the very bottom; amber means primary.
+  11. Pin Settings and the first-run button below the scrolling area.
+  12. A line-height on body text and a proper label style on the address field.
+
+### F-233 [MAJOR] The screen tests pass with the wiring removed, and pictures are missing
+- Status: OPEN
+- Commit: ede8a4b   File: app/src/test/.../ui/ScreensTest.kt; app/src/test/.../front/FrontTest.kt;
+  app/src/androidTest/.../StartTest.kt
+- What goes wrong (read): every picture is drawn from hand-made state with animations off, so the
+  mapping from the app's real state to what is shown is never exercised; "speaking" could be
+  inverted with every test green. The tap test uses stand-in functions: all of the real wiring in
+  `Front.kt`, the permission launcher in `MainActivity`, and `askNow` can be deleted. The Forget
+  button in the memory dialog is never tapped. The emulator test grants permissions beforehand,
+  never taps the orb or the Mute button, has no fake computer and so no first answer, and would
+  pass with `resume()` emptied.
+- Missing pictures: on a call; listening with no glasses; microphone blocked; microphone trouble;
+  not paired; every first-run step at 200 % and the blocked step at 100 %; Personality and Voice
+  open; Memory empty, loading and failed; the Forget dialog; Connection not found; the real sheet
+  over home; Diagnostics; 320 dp, landscape and a tablet width.
+- R-24 items not met: first run to first spoken answer on the emulator against a fake computer;
+  the permission-refused path; tap-to-start and tap-to-stop through the real view model;
+  mute and unmute through the screen's button; state surviving process death.
 
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
@@ -2700,3 +2846,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 12 part 2, 0bcc37e: F-180, F-181 verified; F-200, F-201 opened (blockers); the build agent's question answered.
 - Round 12 part 3: R-43, R-44, calendar, R-45 partly met; F-210 to F-213 opened.
 - Round 12 part 4, 261ee86: F-150 verified; F-220 opened; Phase 4 three items from acceptance.
+- Round 13 part 1, ede8a4b: the new screens reviewed in code and pictures; F-230 (blocker), F-231, F-232, F-233 opened.
