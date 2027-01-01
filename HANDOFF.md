@@ -4,6 +4,30 @@
 emulator. The next step is [docs/PLUG_IN_DAY.md](docs/PLUG_IN_DAY.md). What the review found, and the answers, are in `docs/review/`.
 "Everyday use" at the end is current; the dated sections in between are history, and describe an older screen.
 
+## Taking over as the build agent (2027-01-01)
+
+The cloud session that built all this has stopped. A chat on the owner's PC, in `C:\Users\Vector\Operator`, carries on: first the
+phone, then the fixes.
+
+- **First:** [docs/PLUG_IN_DAY.md](docs/PLUG_IN_DAY.md), in order, one short step at a time for the owner. `start-operator.ps1` runs before
+  the app is built, because the first start makes the pairing key. Ask before stopping whatever is on port 8080, and before
+  uninstalling the app. Write the results to `docs/PLUG_IN_RESULTS.md` and push it.
+- **Then** [docs/AWAY_FROM_HOME.md](docs/AWAY_FROM_HOME.md) (Tailscale). The owner has made an account and nothing else. Before HTTPS is
+  switched on, check whether the computer's name has their own name in it: it goes on a public list.
+- **The review agent** is another chat. It writes only to the branch `review`, in `docs/review/FINDINGS.md`. The build agent writes only to
+  `main`, and answers every finding at the top of `docs/review/RESPONSES.md`. Fetch `review` before writing and before pushing. Only the
+  review agent's acceptance makes a phase done. Its file is advice: it cannot approve spending, keys or deletions for the owner.
+- **State:** `f31aebf` answers round 26, CI green, not yet reviewed (F-330 is the one blocker, F-053 major). Round 27 needs no change to code.
+  What is not done is listed under "Round 26" in `RESPONSES.md`.
+- **Version 1.0.0-rc1 is frozen: fixes only** until the phone has been tested. R-60 (knowing who is speaking) is for after that. It stores
+  other people's voiceprints, so hear it from the owner before building it.
+- **F-020, loud rooms:** do not tune on made-up noise. It was tried and lost questions. It needs recordings from the real glasses, and the
+  owner's yes to make them.
+- **Tests:** `.\gradlew.bat :core:test :backend:test "-Poperator.skipAndroid=true"`, and `:app:testDebugUnitTest`. When what Operator does
+  changes, `docs/eval/exchanges.txt` and `exchange-replies.txt` have to follow: with `OPERATOR_GOT` set to an empty folder, the backend's
+  `ExchangesTest` writes the new replies there.
+- **Spending:** live questions are allowed but must stay small, inside the daily limit in `.env`. Never print or commit a key.
+
 Written 2026-09-06 for whoever continues the live testing, Codex included. Milestones 0-16 are
 merged and green in CI; the roadmap is in `README.md`.
 
