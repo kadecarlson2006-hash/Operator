@@ -740,7 +740,7 @@ class DecisionControllerTest {
             onPhone = { q, _, _ -> PhoneAnswer("It's noon.").takeIf { q == "what time is it" } })
         suspend fun ask(q: String, named: Boolean = true) { c.ask(q, named = named); advanceUntilIdle() }
         ask("one"); ask("two"); ask("what time is it"); ask("three"); ask("what time is it", named = false); ask("four"); c.cancelQuestion(); ask("five")
-        assertEquals(listOf<Long?>(1, 2, 4, 6, 8), turns)
+        assertEquals(listOf<Long?>(1, 2, 1_004, 2_005, 1_002_006), turns)
     }
 
     @Test
@@ -765,7 +765,7 @@ class DecisionControllerTest {
         reply = speaks
         c.ask("five"); advanceUntilIdle()
         c.somethingSounded(); c.ask("six"); advanceUntilIdle()
-        assertEquals(listOf<Long?>(1, 3, 5, 5, 7, 7, 9, 11), turns)
+        assertEquals(listOf<Long?>(1, 1_002, 1_004, 1_004, 2_005, 2_005, 3_006, 3_008), turns)
     }
 
     @Test
@@ -860,6 +860,61 @@ class DecisionControllerTest {
         backend.reply = whole; c.ask("remember that my pin"); advanceUntilIdle(); now += 31_000
         c.ask("who won?", named = false); advanceUntilIdle()
         assertTrue("who won?" in backend.all)
+    }
+
+    @Test
+    fun `what was read from memory or set as a reminder is the user's alone`() = runTest {
+        val backend = Seen(model.copy(response = "Your pin is 123.", forUser = true))
+        val c = DecisionController(backend, RollingTranscript(), this, speak = { true }, sayOnPhone = { true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) },
+            onPhone = { q, _, _ -> if ("loan" in q) PhoneAnswer("Okay. I'll remind you at 5: call about the loan.", personal = true) else null })
+        fun others(): List<String> { c.ask("what was that again?", named = false); advanceUntilIdle(); return backend.all }
+        c.ask("what's my pin?"); advanceUntilIdle()
+        assertFalse(others().any { "pin" in it || "123" in it })
+        c.ask("remind me at five to call about the loan"); advanceUntilIdle()
+        assertFalse(others().any { "loan" in it })
+        backend.reply = model
+        c.ask("remember that my pin is 123?"); advanceUntilIdle()
+        assertFalse("the question mark is the transcriber's", others().any { "123" in it })
+        c.ask("who wrote Emma?"); advanceUntilIdle()
+        c.request("COMMENT_NOW"); advanceUntilIdle()
+        assertEquals("the button asks about the room", emptyList<String>(), backend.all.filter { "Emma" in it })
+    }
+
+    @Test
+    fun `however much is said to Operator, none of it comes back into the room`() = runTest {
+        var now = 1_000L
+        val backend = Seen(model)
+        val lines = RollingTranscript(clock = { now })
+        val c = DecisionController(backend, lines, this, speak = { true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) }, clock = { now })
+        lines.add("so it's 4417"); c.ask("remember that my tag is"); advanceUntilIdle()
+        repeat(30) { now += 1_000; lines.add("number $it"); c.ask("number $it"); advanceUntilIdle() }
+        lines.add("Operator, never mind")
+        now += 1_000; lines.add("lovely day")
+        backend.reply = silent; c.request("AMBIENT"); advanceUntilIdle()
+        assertEquals(listOf("Someone: lovely day"), backend.all)
+    }
+
+    @Test
+    fun `a memory put together from two lines is said back`() = runTest {
+        val said = mutableListOf<String>()
+        val backend = Seen(DecideResponse(shouldSpeak = true, response = "Understood.", reasonCode = "MEMORY_KEPT", readBack = "Stored: Your wife's birthday she said yes."))
+        val lines = RollingTranscript()
+        val c = DecisionController(backend, lines, this, speak = { said += it; true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) })
+        lines.add("Operator, remember my wife's birthday"); c.ask("remember my wife's birthday")
+        lines.add("she said yes"); c.ask("remember my wife's birthday she said yes", replaces = true); advanceUntilIdle()
+        lines.add("Operator, remember that the gate sticks"); c.ask("remember that the gate sticks"); advanceUntilIdle()
+        assertEquals(listOf("Stored: Your wife's birthday she said yes.", "Understood."), said)
+    }
+
+    @Test
+    fun `asking the time does not end the wait for the rest of a memory`() = runTest {
+        val backend = Seen(whole)
+        val c = DecisionController(backend, RollingTranscript(), this, speak = { true }, sayOnPhone = { true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) },
+            onPhone = { q, _, _ -> PhoneAnswer("It's noon.").takeIf { q == "what time is it" } }, clock = { 100_000L })
+        c.ask("remember that my pin"); advanceUntilIdle()
+        c.ask("what time is it"); advanceUntilIdle(); backend.all = emptyList()
+        c.ask("is 123", named = false); advanceUntilIdle()
+        assertEquals(emptyList<String>(), backend.all)
     }
 
     @Test

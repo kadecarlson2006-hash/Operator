@@ -29,6 +29,22 @@ object MemoryTalk {
     /** How long the rest of a memory is waited for, on the phone and on the computer. */
     const val REST_MILLIS = 30_000L
 
+    /** The computer starts to count a little before the phone does, which decides. */
+    const val REST_ON_COMPUTER_MILLIS = REST_MILLIS + 10_000L
+
+    /**
+     * "Remember the Alamo?" is for anybody to go on with. A question mark alone does not make it so: the transcriber puts one after
+     * "remember that my pin is 123" too.
+     */
+    fun reminisces(request: String): Boolean {
+        val said = request.trim().replace(POLITELY, "").lowercase().replace('’', '\'')
+        if (TRIGGERS.firstOrNull { said.startsWith(it) } != "remember" || SOMEBODYS.containsMatchIn(said)) return false
+        return said.endsWith("?") && !IS.containsMatchIn(said) || REMEMBER_WHEN.containsMatchIn(said)
+    }
+
+    private val SOMEBODYS = Regex("""\b(?:my|mine|our|ours)\b|\d""")
+    private val REMEMBER_WHEN = Regex("""^remember (?:when|what|who|where|why|how)\b""")
+
     /** "My pin is", without the "remember that". */
     private fun about(request: String): String {
         val said = request.trim().replace(POLITELY, "")

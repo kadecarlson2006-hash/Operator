@@ -13,6 +13,7 @@ import com.operator.backend.memory.MemoryWriteEngine
 import com.operator.backend.usage.UsageTracker
 import com.operator.backend.weather.Places
 import com.operator.backend.weather.WeatherService
+import com.operator.core.conversation.Turns
 import com.operator.core.config.OperatorConfig
 import com.operator.core.conversation.ConversationTracker
 import com.operator.core.conversation.Turn
@@ -157,7 +158,7 @@ class ExchangesTest {
                 if (e.lines.getOrNull(i + 1)?.first?.let { it < 1_000 } == true) continue
                 given = null
                 sent = turn.text
-                if (named) turns++
+                if (named) turns += Turns.TONE
                 var kept = false
                 val replyTo = wants.takeIf { turn.reply }
                 wants = null
@@ -177,6 +178,7 @@ class ExchangesTest {
                         // Which of the four it is goes by chance.
                         replies[e.upTo(i)] = "$reason | ${MemoryWriteEngine.CONFIRMATIONS.firstOrNull(said::startsWith)?.let { "Stored." + said.removePrefix(it) } ?: said.ifEmpty { "-" }}"
                     } else replies[e.upTo(i)] = "MODEL | ${listOf(KEPT, DROPPED).firstOrNull(said::startsWith) ?: "-"}"
+                    check(!reason.startsWith("MEMORY_") || reply["forUser"]?.jsonPrimitive?.booleanOrNull == true) { "${e.script}: not marked as the user's" }
                     stored = said in MemoryWriteEngine.CONFIRMATIONS
                     wants = reason.takeIf { reply["expectsReply"]?.jsonPrimitive?.booleanOrNull == true }
                     got = when {
@@ -190,7 +192,7 @@ class ExchangesTest {
                     } to said
                     kept = reason == "MEMORY_KEPT"
                     conversation += listOf("Someone: ${turn.text}", "Operator: $said")
-                }
+                } else turns += Turns.SPOKE
                 // In this order, as the phone does.
                 tracker.onAnswering()
                 if (kept) tracker.onKept(now)

@@ -129,6 +129,12 @@ enum class Personality(val label: String, val wit: WitLevel) {
     }
 }
 
+/** What does not work because the phone was told not to allow it, and is not seen to be missing. */
+fun refused(notifications: Boolean, bluetooth: Boolean): List<String> = listOfNotNull(
+    "Notifications are off for Operator, so there is no Stop or Mute on the lock screen, and reminders can only be said aloud.".takeUnless { notifications },
+    "Operator isn't allowed to see nearby devices, so it may not find your glasses.".takeUnless { bluetooth },
+)
+
 /** What keeps the room private while only its name is listened for, or what does not. */
 fun untilNamed(spotsName: Boolean): String =
     if (spotsName) "Nothing said near you leaves the phone until it hears “Operator”."

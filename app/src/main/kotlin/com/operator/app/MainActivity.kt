@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         val container = (application as OperatorApplication).container
-        if (keyCode in PRESS_KEYS) return container.remote.onKeyUp(keyCode)
+        if (keyCode in PRESS_KEYS) return if (event?.isCanceled == true) container.remote.onKeyCancelled() else container.remote.onKeyUp(keyCode)
         return super.onKeyUp(keyCode, event)
     }
 

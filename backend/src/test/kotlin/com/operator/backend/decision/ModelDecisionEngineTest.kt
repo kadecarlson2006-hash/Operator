@@ -102,6 +102,24 @@ class ModelDecisionEngineTest {
     }
 
     @Test
+    fun `an answer that may have a memory in it is marked as the user's`() = runTest {
+        val store = com.operator.backend.memory.InMemoryMemoryStore()
+        val memories = com.operator.backend.memory.FakeEmbeddings()
+        com.operator.backend.memory.MemoryWriteEngine(store, memories).run { write(detect("remember that the gate code is 4412")!!) }
+        suspend fun marked(question: String, answer: String): Boolean {
+            val ai = FakeAi("""{"shouldSpeak":true,"category":"DIRECT_REQUEST","confidence":0.9,"urgency":0.5,"relevance":0.9,"response":"$answer","reasonCode":"ANSWERED"}""")
+            val e = ModelDecisionEngine(ai, ConversationPolicy(45, 3), prompts(), OperatorConfig(decisionModelId = "v/decide", fastModelId = "v/fast"), retrieval = com.operator.backend.memory.MemoryRetrievalEngine(store, memories))
+            val result = e.decideWithOutcome(DecisionRequest(DecisionTrigger.DIRECT_ADDRESS, "Someone: $question", question = question, named = true))
+            assertEquals(answer, result.decision.response)
+            return result.outcome.fromMemory
+        }
+        assertTrue(marked("what is the gate code", "Yes."), "the question is about it")
+        assertTrue(engine(FakeAi()).tells("how do people get in", "With 4412.", listOf("The gate code is 4412")), "the answer has it")
+        assertTrue(engine(FakeAi()).tells("what do I need to get in", "Four four one two.", listOf("The gate code is 4412")), "the question is about the user")
+        assertFalse(marked("who wrote Moby Dick", "Herman Melville."), "anybody may go on with this")
+    }
+
+    @Test
     fun `the model is told to stay silent and that is respected`() = runTest {
         val ai = FakeAi(SILENT_JSON)
         val decision = engine(ai).decide(ambient())

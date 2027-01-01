@@ -124,6 +124,10 @@ data class DecideResponse(
     val modelMillis: Long = 0,
     /** Turning what was said into a search query, before the search could start. */
     val rewriteMillis: Long = 0,
+    /** The user's alone: made from what they had remembered, or from their reminders. */
+    val forUser: Boolean = false,
+    /** What was stored, to be said instead of [response] when it was put together from more than one line. */
+    val readBack: String? = null,
     /** Operator asked something, and a word or two said next may be the answer. */
     val expectsReply: Boolean = false,
 )

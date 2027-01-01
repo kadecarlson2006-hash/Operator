@@ -65,6 +65,8 @@ data class SettingsState(
     val glassesSteps: List<GlassesAction> = emptyList(),
     /** Why the voice could not be heard just now, when it could not. */
     val whyNoVoice: String? = null,
+    /** See [com.operator.app.front.refused]. */
+    val refused: List<String> = emptyList(),
     val version: String = "",
     /** A build for testing, where Diagnostics opens at a touch. */
     val testing: Boolean = true,
@@ -79,6 +81,7 @@ data class SettingsActions(
     val onSetAddress: (String) -> Boolean = { true },
     val onGlassesStep: (GlassesAction) -> Unit = {},
     val onDiagnostics: () -> Unit = {},
+    val onPhoneSettings: () -> Unit = {},
 )
 
 /** Six rows, one open at a time. [openFirst] is for tests. */
@@ -106,6 +109,10 @@ internal fun SettingsContent(state: SettingsState, actions: SettingsActions, sti
     }
 
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+        if (state.refused.isNotEmpty()) {
+            state.refused.forEach { Words(it) }
+            Button(onClick = actions.onPhoneSettings, modifier = Modifier.heightIn(min = 48.dp).testTag("allow-refused")) { Text("Open phone settings") }
+        }
         section("How talkative", state.talk.label) {
             Column(Modifier.selectableGroup()) { Talk.entries.forEach { t -> Choice(t.label, t.detail, t == state.talk) { actions.onTalk(t) } } }
         }

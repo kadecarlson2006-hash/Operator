@@ -1,5 +1,8 @@
 package com.operator.app.ui
 
+import com.operator.app.front.refused
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import android.app.NotificationManager
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
@@ -82,6 +85,12 @@ internal fun Front(
     }
     HomeScreen(now, { level }, state.decision, still, home)
     if (settings) {
+        // Looked at again on coming back from the phone's settings.
+        var notifications by remember { mutableStateOf(true) }
+        LifecycleResumeEffect(Unit) {
+            notifications = context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() != false
+            onPauseOrDispose { }
+        }
         val volunteers by viewModel.volunteers.collectAsStateWithLifecycle()
         val memories by viewModel.memories.collectAsStateWithLifecycle()
         ModalBottomSheet(onDismissRequest = { settings = false }, containerColor = OperatorColors.Surface) {
@@ -99,12 +108,14 @@ internal fun Front(
                         now.glasses == null -> "Put your glasses on to hear it. Otherwise it would be said out loud."
                         else -> null
                     },
+                    refused = refused(notifications, !state.bluetoothPermissionIsRuntime || state.bluetoothPermissionGranted),
                     version = state.appVersion,
                     testing = BuildConfig.DEBUG,
                 ),
                 SettingsActions(
                     onTalk = viewModel::setTalk, onPersonality = viewModel::setPersonality, onHearVoice = viewModel::hearVoice, onLoadMemories = viewModel::loadMemories,
                     onForget = viewModel::forget, onSetAddress = actions.onSetAddress, onGlassesStep = actions.onGlassesAction, onDiagnostics = { settings = false; diagnostics = true },
+                    onPhoneSettings = onPhoneSettings,
                 ),
                 still,
             )

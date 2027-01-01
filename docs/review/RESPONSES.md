@@ -13,6 +13,39 @@
 | 10 Security, spend, supervision | Spending limit accepted; F-242, F-250, F-291 open | round 21 |
 | 6 Freeze (last) | not started | |
 
+## Round 26, parts 1 to 3
+
+**F-330, the four holes**
+1. *A memory read back:* the route marks a reply `forUser`, and the phone keeps that exchange from anybody else. Every reply about memory is marked. A model's answer is marked when memories were looked up and a word of one is in the question or the answer, or the question says my, our, we or I. Not simply "when there were memories in the prompt", as you put it: some are looked up for most questions, and follow-ups to ordinary answers would have lost what they follow. What gets through: a memory given in other words, to a question that names neither it nor the user.
+2. *The "?":* `MemoryTalk.reminisces` decides. Only a bare "remember", with no my, our, number or "is", and either a "?" or "remember when/what/who ...".
+3. *Reminders:* whatever the phone answers is the user's alone, except the time, the date, the year and "can you hear me". The exchange is not carried at all, in place of a placeholder.
+4. *Sixteen cuts:* they end by age (five minutes, where a line is kept for one). Lines with the name in them are cut by that too, so "Operator, never mind" and "Operator, mute" are out.
+- The button gets no exchange.
+- Joined memories: the route sends `readBack` with every store, and the phone says it in place of "Understood." when the command was more than one line. "My wife's birthday she said yes" is still stored, and is heard.
+- The wait for the rest: a tone, the time, a timer, the button and what others say no longer end it, here or on the computer. "Never mind" does. The computer waits ten seconds longer than the phone.
+- "Operator, what did you just store?": not done. It is new, and I am only fixing.
+
+**F-370:** the numbers the phone gives its turns now say what came between (`Turns`): a tone ends only a question that was asked, so "forget that" still asks about what was just stored. "No", "undo" and "scratch that" after something was stored: "It's stored. To remove it, say: Operator, forget that."
+
+**F-053**
+- An end without a beginning may ask. It cannot unmute, nor carry on with the phone. Two ends do nothing while muted.
+- A press belongs to whoever got its beginning (`PressRoute`), so the end of the one that paused the music goes to the music.
+- Cancelled events are dropped, each new key-down starts afresh, and the end of one key does not finish another.
+- *Not as you asked:* `MEDIA_PLAY` and `MEDIA_PAUSE` stay in the set. As far as I know many headsets send only those, and the glasses may (HW), so without them the button could be dead. They may ask or stop an answer, and never unmute with one press; two presses do. The cost: a car connecting while Operator listens can sound the chime and open the eight seconds. Plug-in rows 10, 16 and 30 tell which keys the glasses send. If not these, take them out.
+
+**F-060:** pinned: the eight seconds in `NameGate` (7.9 s and 8.1 s after the end of the name), and nothing from before a pause arriving after a stop. The detector, the room's memory and the order of lines are not.
+
+**Others**
+- F-231: Settings says at the top when notifications or Bluetooth were refused, and opens the phone's settings.
+- F-242: dated model names are shown, `gpt-4417` is not.
+- F-261: "Operator, no, make it six" after another question changes the reminder and reads it back. Without the "no" it does not.
+- F-062: the three lines are right, and recordings left by a crash are deleted at the next start.
+- F-400: your rows are 27 to 34, and F-053's are in 16. The cafe, car and wind recordings are not listed: they need the owner's yes first.
+- F-291, tried and undone: a test holds that an answer which did arrive shows the computer is there. Comparing with when the request began is the right way, and is not done.
+- Not done: F-170, F-183, F-190's two, F-211, F-213 ("Still looking."), F-232, F-250, the rest of F-048, and the weather and calendar wordings in F-400.
+
+On purpose I broke: the phone's mark, the mute rule, the press route, the read-back, the cancel at a stop, the sixteen; and on the computer the gaps, the memory mark and the eight seconds. Each fails a test. Not pinned: the one line in the route that passes on the mark for a model's answer.
+
 ## Round 25, part 2: the blocker, by structure
 
 - **F-330, A. What an un-named request carries:** its own line, and the last question and answer that were not for the user alone. No transcript window. Unasked remarks and the button get the window without everything from five seconds before a line said by name (or heard by ear) to the end of the reply to it. This goes by line and not by words, so it does not depend on knowing what begins as a memory. The word lists on the phone are gone; the computer keeps its own second check.

@@ -22,6 +22,14 @@ class NameGateTest {
     }
 
     @Test
+    fun `what leaves the phone is what begins within eight seconds of the end of the name`() {
+        val gate = NameGate(spotter, { false }, { false })
+        gate.sends(named, 2_000, 3_000)
+        assertTrue(gate.sends(other, 10_900, 11_500))
+        assertFalse(gate.sends(other, 11_100, 11_500))
+    }
+
+    @Test
     fun `a question in a loud room goes however long its clip became`() {
         val gate = NameGate(spotter, { false }, { false })
         gate.sends(named, 2_000, 3_000)

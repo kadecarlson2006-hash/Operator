@@ -20,6 +20,11 @@ class PhoneVoice(private val context: Context) {
     private val ready = ConcurrentHashMap<String, PcmClip>()
     private val batches = AtomicInteger()
 
+    init {
+        // Left by a crash. They may be reminders, in words.
+        runCatching { context.cacheDir.listFiles { _, name -> name.startsWith("phone-voice-") }?.forEach { it.delete() } }
+    }
+
     /** The recording, or null when this phone has no voice installed or it is not ready yet. */
     fun line(text: String): PcmClip? = ready[text]
 

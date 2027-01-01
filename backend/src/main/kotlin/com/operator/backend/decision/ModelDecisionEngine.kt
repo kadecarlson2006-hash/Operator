@@ -116,7 +116,8 @@ class ModelDecisionEngine(
      * route after the call, so two overlapping questions could report each other's.
      */
     suspend fun decideWithOutcome(request: DecisionRequest): Result {
-        val result = run(request)
+        val notes = Notes()
+        val result = run(request, notes).let { it.copy(outcome = it.outcome.copy(fromMemory = tells(request.question, it.decision.response, notes.memories?.run { memories.map { m -> m.memory.content } + people.map { p -> p.name } }.orEmpty()))) }
         lastOutcome = result.outcome
         return result
     }
@@ -135,9 +136,20 @@ class ModelDecisionEngine(
         return "${question.trimEnd('?', '.', '!', ' ')} in $town"
     }
 
-    private suspend fun run(request: DecisionRequest): Result {
+    /**
+     * Whether an answer may give away something the user had remembered. Memories are looked up for most questions and say nothing in
+     * most answers, so it is not enough that there were some: a word of one has to be in the question or the answer, or the question
+     * has to be about the user.
+     */
+    internal fun tells(question: String?, answer: String?, memories: List<String>): Boolean {
+        if (question == null || answer == null || memories.isEmpty()) return false
+        if (ABOUT_ME.containsMatchIn(question)) return true
+        fun words(text: String) = WORDS.findAll(text.lowercase()).map { it.value }.filter { it !in COMMON }.toSet()
+        return words("$question $answer").any(memories.flatMap(::words).toSet()::contains)
+    }
+
+    private suspend fun run(request: DecisionRequest, notes: Notes): Result {
         val startedAt = clock()
-        val notes = Notes()
         val first = attempt(request, startedAt, notes, search = false)
         val asksForSearch = first.decision.reasonCode.orEmpty().trim().replace(' ', '_').equals(NEEDS_SEARCH, ignoreCase = true)
         if (!asksForSearch || notes.searched || !maySearch(request)) return first
@@ -150,6 +162,11 @@ class ModelDecisionEngine(
         val second = attempt(request, startedAt, notes, search = true)
         return second.copy(outcome = second.outcome.copy(retrievalMillis = first.outcome.retrievalMillis + second.outcome.retrievalMillis))
     }
+
+    private val ABOUT_ME = Regex("""\b(?:my|mine|our|ours|we|i)\b""", RegexOption.IGNORE_CASE)
+    private val WORDS = Regex("""\d+|\p{L}{3,}""")
+    private val COMMON = ("the and for are was were has have had his her hers him she they them their you your not but with from that this these those what who when where why how which " +
+        "can could will would should did does done its into out about there here than then just also very one all any some more most tell say said get got").split(' ').toSet()
 
     /** What the first look leaves for the second. */
     private class Notes(var searched: Boolean = false, var memories: RetrievalResult? = null)
@@ -805,6 +822,8 @@ data class DecisionOutcome(
     val modelMillis: Long = 0,
     /** Turning what was said into a search query; zero when it was not needed. */
     val rewriteMillis: Long = 0,
+    /** Something the user had remembered may be in the answer. */
+    val fromMemory: Boolean = false,
 )
 
 /** Told to a model that would otherwise have searched. */

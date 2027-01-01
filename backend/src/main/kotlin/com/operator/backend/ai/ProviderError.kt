@@ -41,7 +41,7 @@ internal object ProviderError {
     private val FROM = Regex("""^(?:OpenRouter|Embeddings|Vision|Transcription|ElevenLabs) \d{3}: """)
     private val WORD = Regex("""[\p{L}\p{N}][\p{L}\p{N}'/.:_-]*""")
     /** What models are called by. Anything else after the slash could be somebody's words. */
-    private const val PART = """(?:v?(?:\d{1,3}|20\d{6})[a-z]?|it|gpt|o\d|gemini|gemma|claude|deepseek|llama|mistral|grok|kimi|sonar|glm|phi|nova|command|nemotron|mixtral|k\d|qwen\d*|whisper|text|embedding|flash|lite|pro|mini|nano|luna|opus|sonnet|haiku|fable|turbo|large|small|medium|preview|latest|instruct|chat|image|free|reasoning|thinking|fast|code|coder|r\d)(?![a-z0-9])"""
+    private const val PART = """(?:v?(?:\d{1,3}|20\d{6})[a-z]?|20\d\d-\d\d-\d\d|2[3-9](?:0[1-9]|1[0-2])|(?:0[1-9]|1[0-2])(?:[0-2]\d|3[01])|it|gpt|o\d|gemini|gemma|claude|deepseek|llama|mistral|grok|kimi|sonar|glm|phi|nova|command|nemotron|mixtral|k\d|qwen\d*|whisper|text|embedding|flash|lite|pro|mini|nano|luna|opus|sonnet|haiku|fable|turbo|large|small|medium|preview|latest|instruct|chat|image|free|reasoning|thinking|fast|code|coder|r\d)(?![a-z0-9])"""
     private val MODEL = Regex("""(?:openai|google|anthropic|deepseek|meta-llama|mistralai|x-ai|qwen|cohere|microsoft|nvidia|perplexity|amazon|moonshotai|z-ai)/(?!\d+(?:[-.:]|\b))$PART(?:[-.:]$PART)*""")
     private val PLAIN = (
         "a access account again allowed an and api are at audio authentication available bad balance be busy bytes cannot category choice code connect connection context " +

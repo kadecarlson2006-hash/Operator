@@ -150,6 +150,16 @@ class ScreensTest {
     }
 
     @Test
+    fun `what the phone refused is said, with the way to allow it`() {
+        var opened = false
+        show { SettingsContent(SettingsState(refused = com.operator.app.front.refused(notifications = false, bluetooth = false)), SettingsActions(onPhoneSettings = { opened = true })) }
+        compose.onNodeWithText("Notifications are off", substring = true).assertExists()
+        compose.onNodeWithText("nearby devices", substring = true).assertExists()
+        compose.onNodeWithTag("allow-refused").performClick()
+        assertEquals(true, opened)
+    }
+
+    @Test
     fun `choosing how talkative, and forgetting only after being asked twice`() {
         var talk: Talk? = null
         var forgotten: SavedMemory? = null

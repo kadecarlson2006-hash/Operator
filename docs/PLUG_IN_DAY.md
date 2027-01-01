@@ -43,7 +43,7 @@ The numbers below are under Settings, Diagnostics.
 | 13 | "Operator, set an alarm for" a few minutes from now, screen off. When it rings: "Operator, stop" | Loud enough to wake you, and it stops |
 | 14 | "Operator, remember that the gate sticks", "Operator, forget that", "Operator, yes" | It asks before forgetting |
 | 15 | Make a call, and then one in an app such as WhatsApp | It is silent during both, and answers afterwards |
-| 16 | Mute and unmute from the notification on the lock screen | Each has its own sound |
+| 16 | Mute and unmute from the notification on the lock screen. Then, muted and with music playing, pause it with the headset button. Then, muted, take the earbuds out and in, or connect to the car | Each has its own sound. After the headset and the car it is still muted |
 | 17 | "Hey Meta, what time is it", then "Hey Operator, what time is it" | Operator still hears you, or says that it can't |
 | 18 | "Operator, what's on my calendar?" Allow it in the app when asked, and ask again | It matches your calendar |
 | 19 | Press "Stop listening" in the middle of an answer, and again while it reads your calendar | It stops at once |
@@ -54,6 +54,14 @@ The numbers below are under Settings, Diagnostics.
 | 24 | "Operator, what's on my calendar?" once more, and listen to the voice | It is the phone's own voice and not the usual one. Write down how it sounds |
 | 25 | "Hey Operator", wait for the chime, then "weather tomorrow". Ten times | Write down how many are answered, how many get "I didn't catch my name", and how many only a falling tone. In a place that is never quiet (a cafe, a car) a question may come up to 20 seconds late, and the chime may not sound: that is known |
 | 26 | Only after `AWAY_FROM_HOME.md`: Wi-Fi off, mobile data on, "Hey Operator, what time is it in Tokyo?" Then Tailscale off on the phone, and again | It is answered, and how long it took. Then it says, aloud and on the screen, that Tailscale may be off |
+| 27 | Press START during a call, and then hang up | It starts listening by itself, with a tone |
+| 28 | Ask something and take a call before the answer. Then hang up | A tone at both ends, and "I dropped your question when the call came in." |
+| 29 | Airplane mode on: "Operator, what's on my calendar?" | It is still read to you |
+| 30 | Mute, then press the temple once. If nothing happens, twice | It unmutes, with the rising tone. Write down whether it took one press or two |
+| 31 | Turn off the phone's microphone in quick settings while Operator listens | Write down what the screen shows and what you hear |
+| 32 | Ask something it has to search for. If it says "Still looking.", say "Operator, never mind" | It stops. Write down if it does not |
+| 33 | Walk out of range for a moment during an answer, and come back | The answer is said once more, in the glasses |
+| 34 | Refuse the microphone at first, and then allow it in the phone's settings. Later, force-stop the app while it listens, and open it again | It works without being installed again. After the force-stop it offers to start, and does not listen by itself |
 
 ## The camera (only if the app was built with Meta's toolkit)
 

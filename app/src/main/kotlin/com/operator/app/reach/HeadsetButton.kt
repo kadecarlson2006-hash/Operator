@@ -23,6 +23,23 @@ val REMOTE_KEYS = setOf(
 val PRESS_KEYS = REMOTE_KEYS - setOf(KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
 
 /**
+ * Whose a press is. All of it goes where its beginning went: pausing music with a slow press left the end of it to Operator, which was
+ * muted, and took it for a wish to be unmuted.
+ */
+class PressRoute {
+    enum class To { MUSIC, OPERATOR, NOBODY }
+
+    private val handed = mutableSetOf<Int>()
+
+    fun of(key: Int, up: Boolean, repeat: Boolean, cancelled: Boolean, music: Boolean): To = when {
+        up && handed.remove(key) || repeat && key in handed -> To.MUSIC
+        cancelled -> To.NOBODY
+        music -> To.MUSIC.also { if (!up) handed += key }
+        else -> To.OPERATOR.also { if (!up) handed -= key }
+    }
+}
+
+/**
  * A headset's button while Operator is listening with the screen off (R-30).
  *
  * Android gives media buttons to whichever app last played sound. Music that is playing keeps its
@@ -35,9 +52,11 @@ class HeadsetButton(
     private val speaking: () -> Boolean,
     private val onDown: (Int) -> Unit,
     private val onUp: (Int) -> Unit,
+    private val onCancelled: () -> Unit,
 ) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
+    private val route = PressRoute()
     private var wanted = false
     private val session by lazy {
         MediaSession(context, "Operator").apply {
@@ -75,19 +94,20 @@ class HeadsetButton(
 
     private fun pressed(event: KeyEvent): Boolean {
         if (event.keyCode !in PRESS_KEYS) return false
-        if (audio?.isMusicActive == true && !speaking()) {
+        val to = route.of(event.keyCode, event.action == KeyEvent.ACTION_UP, event.repeatCount > 0, event.isCanceled, music = audio?.isMusicActive == true && !speaking())
+        if (to == PressRoute.To.MUSIC) {
             session.isActive = false
-            audio.dispatchMediaKeyEvent(event)
+            audio?.dispatchMediaKeyEvent(event)
             handler.postDelayed({ session.isActive = wanted }, HAND_BACK_MILLIS)
             return true
         }
+        if (to == PressRoute.To.NOBODY) { onCancelled(); return true }
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) onDown(event.keyCode)
         if (event.action == KeyEvent.ACTION_UP) onUp(event.keyCode)
         return true
     }
 
     private companion object {
-        /** Next and previous belong to music, and mean nothing to Operator. */
         const val HAND_BACK_MILLIS = 300L
     }
 }

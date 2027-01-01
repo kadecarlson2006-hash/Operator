@@ -1,5 +1,6 @@
 package com.operator.backend.memory
 
+import com.operator.core.conversation.Turns
 import com.operator.core.conversation.Answers
 import com.operator.core.conversation.ConversationTracker
 import com.operator.core.memory.MemoryTalk
@@ -18,7 +19,7 @@ import java.util.Locale
 import java.util.UUID
 
 /** What was done about a memory and what to say about it. [forgot] tells the phone to forget too. */
-data class MemoryReply(val text: String, val forgot: Boolean = false, /** Stored just now, so that "forget it" can be about it. */ val kept: Boolean = false)
+data class MemoryReply(val text: String, val forgot: Boolean = false, /** Stored just now, so that "forget it" can be about it. */ val kept: Boolean = false, /** What was stored, for when the phone put it together from more than one line. */ val readBack: String? = null)
 
 /**
  * Remembering, forgetting and listing, said aloud (R-41). Nothing here asks a model, so what it says
@@ -67,11 +68,12 @@ class MemoryVoice(
      * Operator is saying something that is not about memory. A "yes" after it is an answer to that, and
      * "forget that" is about that, whoever it was said to.
      */
-    fun saidElse() {
+    fun saidElse(asked: Boolean = false) {
         if (pending?.let { !it.outdated && clock() <= it.untilMillis } == true) owed = true
         pending = null
         justStored = null
-        half = null
+        // What was said to somebody else does not end the wait for the rest of a memory. Something Operator asked does.
+        if (asked) half = null
     }
 
     /** Null when this is not about memory. */
@@ -98,8 +100,9 @@ class MemoryVoice(
         if (turn != null && last != null && turn != last + 1) {
             left = left || pending?.let { !it.outdated && clock() <= it.untilMillis } == true
             pending = null
-            justStored = null
-            half = null
+            val gap = turn - last - 1
+            if (gap !in 0 until Turns.SPOKE) justStored = null
+            if (gap !in 0 until Turns.NEVER_MIND) half = null
         }
         lastTurn = turn
         val waiting = pending?.takeIf { clock() <= it.untilMillis }
@@ -120,6 +123,8 @@ class MemoryVoice(
         } else if (asked != null && isYes(q, question)) {
             return MemoryReply(if (asked.outdated) "Nothing was dropped. I have both." else "Nothing was forgotten. If you still want it gone, ask me again.")
         }
+        // It was being stored when they said so.
+        if (stored != null && TAKE_BACK.matches(q)) { justStored = Held(stored, clock() + RECENT_MILLIS); return MemoryReply("It's stored. To remove it, say: Operator, forget that.") }
         if (EVERYTHING.matches(q)) return MemoryReply("I've dropped this conversation. Saved memories I only forget one at a time. Tell me which.", forgot = true)
         if (THAT.matches(q)) return if (stored != null) { pending = Held(stored, clock() + ANSWER_MILLIS); MemoryReply("Forget what I just stored? Say: Operator, yes.") } else MemoryReply("I've dropped this conversation. Nothing saved has changed.", forgot = true)
         ABOUT.matchEntire(q)?.groupValues?.get(1)?.let { subject ->
@@ -136,17 +141,19 @@ class MemoryVoice(
 
         val rest = begun?.takeIf { engine.detect(question) == null }?.let { MemoryTalk.completed(it, question) }?.let(engine::detect)
         val command = rest ?: engine.detect(question) ?: return if (engine.saysTooLittle(question)) {
-            half = question to clock() + MemoryTalk.REST_MILLIS
+            half = question to clock() + MemoryTalk.REST_ON_COMPUTER_MILLIS
             MemoryReply("${MemoryTalk.WHOLE_THING}, like: remember the gate sticks when it rains.")
         } else { dropped = begun != null; null }
         val done = engine.write(command, mode = mode, sourceReference = sourceReference)
         if (done.updatedExisting) return MemoryReply(done.confirmation)
         justStored = Held(done.memory, clock() + RECENT_MILLIS)
         // Put together from two halves, it may be wrong, and is heard at once. Otherwise it was just said, and is not said again.
-        val confirmed = if (rest != null) "Stored: ${SecondPerson.of(done.memory.content)}." else done.confirmation
-        val old = outdatedBy(done.memory, mode) ?: return MemoryReply(confirmed, kept = true)
+        val readBack = "Stored: ${SecondPerson.of(done.memory.content)}."
+        val confirmed = if (rest != null) readBack else done.confirmation
+        val old = outdatedBy(done.memory, mode) ?: return MemoryReply(confirmed, kept = true, readBack = readBack)
         pending = Held(old, clock() + ANSWER_MILLIS, outdated = true)
-        return MemoryReply("$confirmed I also have an older ${fact(old.content)!!.first}. To drop the old one, say: Operator, yes.", kept = true)
+        val also = "I also have an older ${fact(old.content)!!.first}. To drop the old one, say: Operator, yes."
+        return MemoryReply("$confirmed $also", kept = true, readBack = "$readBack $also")
     }
 
     /**
@@ -280,6 +287,7 @@ class MemoryVoice(
         val AFTERTHOUGHT = Regex(""",? (?:please|okay|ok|will you|would you)$""")
         val DATE = Regex("""\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}\b|\b\d{1,2}(?:st|nd|rd|th)?(?: of)? (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|^(?:next |this )?(?:mon|tues|wednes|thurs|fri|satur|sun)day\b""", RegexOption.IGNORE_CASE)
         val EVERYTHING = Regex("""(?:forget|delete|erase) (?:everything|all of it|it all|all (?:my |the |your )?memor(?:y|ies))(?: .*)?""")
+        val TAKE_BACK = Regex("""no|nope|undo(?: that| it)?|scratch that|cancel (?:that|it)|take that back""")
         val THAT = Regex("""(?:forget|delete|erase) (?:that|this|(?:what|that thing) i just (?:said|told you)|(?:the|that) last (?:one|thing|memory))(?: please)?""")
         val ABOUT = Regex("""forget (?!to\b|it$|about it\b)(?:about |that |(?:what|everything|anything) (?:i|you) (?:said|told you|know|remember|have)(?: about| on)? |the memory (?:about|of) )?(.+)""")
         val WHAT_DO_YOU_KNOW = Regex("""what (?:do|all do) you (?:know|remember|have)(?: (?:about|on) me)?|what have i (?:told you|asked you to remember)(?: to remember)?|tell me what you (?:know|remember) about me""")

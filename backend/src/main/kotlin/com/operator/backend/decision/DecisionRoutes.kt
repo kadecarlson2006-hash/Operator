@@ -78,6 +78,10 @@ data class DecideResponse(
     val modelMillis: Long = 0,
     /** Turning what was said into a search query, before the search could start. */
     val rewriteMillis: Long = 0,
+    /** Made from what the user had remembered, so it is theirs alone. */
+    val forUser: Boolean = false,
+    /** What was stored, for the phone to say instead when it put the memory together from more than one line. */
+    val readBack: String? = null,
     /** Operator asked something, so a word or two said next may be the answer. */
     val expectsReply: Boolean = false,
 )
@@ -143,12 +147,12 @@ fun Route.decisionRoutes(
         // naturally ask for something to be remembered got a promise from a model that stored nothing.
         if (question != null && trigger == DecisionTrigger.DIRECT_ADDRESS && !body.muted && mode != OperatorMode.OFF) {
             // Operator asked something else, and this answers that.
-            if (body.replyTo != null) memory?.saidElse()
+            if (body.replyTo != null) memory?.saidElse(asked = body.named)
             memory?.answer(question, mode, sourceReference = body.sessionId?.let { "session:$it" }, named = body.named, turn = body.turn, zone = LocalClock.zone(body.timeZone))?.let { done ->
                 return@post call.respond(
                     DecideResponse(
                         shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = if (done.text == MemoryVoice.NAME_FIRST) "NAME_FIRST" else if (done.forgot) "MEMORY_FORGOTTEN" else if (done.kept) "MEMORY_KEPT" else "MEMORY_COMMAND",
-                        response = done.text, confidence = 1f, relevance = 1f,
+                        response = done.text, confidence = 1f, relevance = 1f, forUser = true, readBack = done.readBack,
                     ),
                 )
             }
@@ -165,13 +169,14 @@ fun Route.decisionRoutes(
         val droppedMemory = memory?.takeDropped() == true
         // What the user had remembered is not for whoever speaks next without the name, nor for a remark nobody asked for.
         fun open(lines: List<String>) = if (body.named && question != null || memory == null) lines else memory.withoutMemory(lines)
+        val said = open(body.transcript).toSet()
         val request = DecisionRequest(
             trigger = trigger,
             recentTranscript = open(transcript).joinToString("\n"),
             mode = mode,
             wit = wit,
             // Each is a line of the transcript too, and what is left out there is left out here.
-            recentComments = body.recentComments.filterNot { c -> "${Speaker.OPERATOR.label}: $c".let { it in body.transcript && it !in open(body.transcript) } }.map { it.take(MAX_TRANSCRIPT_LINE_CHARS) },
+            recentComments = body.recentComments.filterNot { c -> "${Speaker.OPERATOR.label}: $c".let { it in body.transcript && it !in said } }.map { it.take(MAX_TRANSCRIPT_LINE_CHARS) },
             muted = body.muted,
             question = question,
             named = body.named,
@@ -223,6 +228,7 @@ fun Route.decisionRoutes(
                 liveSource = outcome.liveSource,
                 retrievalMillis = outcome.retrievalMillis,
                 modelMillis = outcome.modelMillis,
+                forUser = outcome.fromMemory,
                 expectsReply = outcome.reasonCode == ModelDecisionEngine.WHICH_TOWN,
                 rewriteMillis = outcome.rewriteMillis,
             ),

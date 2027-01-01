@@ -618,6 +618,8 @@ class ListenControllerTest {
         val window = RollingTranscript()
         val controller = ListenController(mic, backend, this, window)
         controller.start(RouteSelection.Default); mic.speakOnce(); runCurrent()
+        // Speaking in between, which closes the microphone by itself.
+        controller.pause(); runCurrent()
         controller.stop()
         answer.complete(TranscribeResponse(text = "late", provider = "fake", audioSeconds = 0.5, latencyMillis = 30, empty = false))
         advanceUntilIdle()

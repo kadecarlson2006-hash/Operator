@@ -122,7 +122,7 @@ allow cleartext HTTP, release builds do not).
 ### Hearing (Milestone 8)
 
 The phone opens the microphone, runs voice-activity detection locally, and uploads only complete
-utterances — silence never leaves the phone. Speech does when Operator's name was heard in it, and for eight seconds after the name or after Operator speaks, whoever is talking. Everything said is sent while Active Operator is on, and on a phone that cannot listen for the name by itself. The backend holds the speech credential and posts
+utterances — silence never leaves the phone. Speech does when Operator's name was heard in it, and when it begins within eight seconds of the name, of a tap to ask or of Operator speaking, whoever is talking; such a clip goes whole, up to twenty seconds. Everything said is sent while Active Operator is on, and on a phone that cannot listen for the name by itself. The backend holds the speech credential and posts
 the audio to an OpenAI-compatible `/audio/transcriptions` endpoint.
 
 ```
@@ -168,7 +168,7 @@ Configuration comes from real environment variables first, then `.env`
   against real PostgreSQL + pgvector.
 - `:app` unit tests: JUnit 4 (`./gradlew :app:testDebugUnitTest`).
 - CI: `.github/workflows/android.yml` runs core and backend tests, app unit tests, and
-  `assembleDebug` on every push, uploads the debug APK, and in a second job boots the backend
+  `assembleDebug` on every push, and in a second job boots the backend
   against a real pgvector PostgreSQL service container and asserts `/health` is `ok`.
 - Device verification steps for the current milestone are in `CURRENT_STATUS.md`.
 - The running order for testing the whole system against real providers and real

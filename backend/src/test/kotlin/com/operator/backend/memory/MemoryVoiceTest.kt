@@ -1,5 +1,6 @@
 package com.operator.backend.memory
 
+import com.operator.core.conversation.Turns
 import com.operator.core.model.OperatorMode
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -37,7 +38,7 @@ class MemoryVoiceTest {
             assertNull(say("it's 5551234"), "and it is gone")
         }
         say("remember my dentist's number"); assertEquals("Okay, I've dropped that.", say("no"))
-        say("remember my dentist's number"); now += 31_000; assertNull(say("it's 5551234")); assertTrue(!voice.takeDropped())
+        say("remember my dentist's number"); now += 41_000; assertNull(say("it's 5551234")); assertTrue(!voice.takeDropped())
         assertEquals(both, kept())
     }
 
@@ -196,14 +197,28 @@ class MemoryVoiceTest {
     fun `forget that is about the last thing said, wherever it was answered`() = runTest {
         suspend fun at(turn: Long, text: String) = untimed(voice.answer(text, OperatorMode.STANDBY, turn = turn)?.text)
         at(1, "remember that the garage code is 4417")
-        assertEquals("I've dropped this conversation. Nothing saved has changed.", at(3, "forget that"), "a timer was set in between")
-        assertEquals(ask, at(4, "forget the garage code"))
-        assertEquals(lapsed, at(6, "yes"), "never mind, and something else, in between")
-        assertEquals(ask, at(7, "forget the garage code"))
-        assertEquals("Forgotten.", at(8, "yes"))
-        at(9, "remember that the garage code is 4417")
-        assertEquals("Forget what I just stored? Say: Operator, yes.", at(10, "forget that"))
-        assertEquals("Forgotten.", at(11, "yes"))
+        assertEquals("I've dropped this conversation. Nothing saved has changed.", at(1_002, "forget that"), "a timer was set in between")
+        assertEquals(ask, at(1_003, "forget the garage code"))
+        assertEquals(lapsed, at(1_005, "yes"), "never mind, and something else, in between")
+        assertEquals(ask, at(1_006, "forget the garage code"))
+        assertEquals("Forgotten.", at(1_007, "yes"))
+        at(1_008, "remember that the garage code is 4417")
+        assertEquals("Forget what I just stored? Say: Operator, yes.", at(1_010, "forget that"), "a tone is not something else to forget")
+        assertEquals("Forgotten.", at(1_011, "yes"))
+    }
+
+    @Test
+    fun `what came between ends only what it should`() = runTest {
+        suspend fun at(turn: Long, text: String) = voice.answer(text, OperatorMode.STANDBY, turn = turn)?.text
+        suspend fun completes(gap: Long): Boolean {
+            val from = now * 10_000_000; at(from, "remember that my pin is"); voice.saidElse()
+            return (at(from + 1 + gap, "it's ${now}").orEmpty()).startsWith("Stored: ").also { now += 300_000 }
+        }
+        now = 300_000
+        assertTrue(completes(0)); assertTrue(completes(Turns.TONE), "a tone"); assertTrue(completes(Turns.SPOKE), "the time")
+        assertTrue(!completes(Turns.NEVER_MIND), "never mind")
+        say("remember that the gate sticks"); assertEquals("It's stored. To remove it, say: Operator, forget that.", say("undo"))
+        assertEquals("Forget what I just stored? Say: Operator, yes.", say("forget that"))
     }
 
     @Test

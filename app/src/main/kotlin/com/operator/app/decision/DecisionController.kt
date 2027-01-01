@@ -7,6 +7,8 @@ import com.operator.app.backend.DecideResponse
 import com.operator.app.backend.OperatorBackend
 import com.operator.app.tools.LocalTools
 import com.operator.app.tools.PhoneAnswer
+import com.operator.core.wake.WakeWord
+import com.operator.core.conversation.Turns
 import com.operator.core.model.OperatorMode
 import com.operator.core.model.WitLevel
 import com.operator.core.decision.DecisionTrigger
@@ -149,7 +151,7 @@ class DecisionController(
      */
     private class Between(val chain: Int, val fromMillis: Long, var untilMillis: Long, var to: Long = Long.MAX_VALUE)
     private val between = ArrayDeque<Between>()
-    private fun between(e: TranscriptEntry) = between.any { e.atMillis >= it.fromMillis && if (it.to == Long.MAX_VALUE) e.atMillis <= it.untilMillis else e.seq <= it.to }
+    private fun between(e: TranscriptEntry) = e.named || WakeWord.isAddressed(e.text, WakeWord.DEFAULT_NAME) || between.any { e.atMillis >= it.fromMillis && if (it.to == Long.MAX_VALUE) e.atMillis <= it.untilMillis else e.seq <= it.to }
 
     /** Until when what is said may be the rest of something to remember. */
     private var restUntil = Long.MIN_VALUE
@@ -192,7 +194,7 @@ class DecisionController(
         if (named || byEar) {
             val began = transcript.entries().filter { it.seq in lastLines }.minOfOrNull { it.startedAtMillis } ?: now
             between += Between(chain, began - BEFORE_MILLIS, now + MemoryTalk.REST_MILLIS)
-            while (between.size > MOST_BETWEEN) between.removeFirst()
+            while (between.first().fromMillis < now - BETWEEN_MILLIS) between.removeFirst()
         }
         wantedBefore = wantsAnswer
         wantsAnswer = null
@@ -212,7 +214,7 @@ class DecisionController(
 
     /** "Never mind." Drops the question in flight and anything queued behind it. True when the phone had already dealt with it, so that there may be something to undo. */
     fun cancelQuestion(): Boolean {
-        turn++
+        turn += Turns.NEVER_MIND
         restUntil = Long.MIN_VALUE
         pending = null
         if (answeringQuestion) job?.cancel()
@@ -221,7 +223,7 @@ class DecisionController(
     }
 
     /** A tone or a sentence of the phone's own. A "yes" after it is not about what the computer asked before. */
-    fun somethingSounded() { turn++ }
+    fun somethingSounded() { turn += Turns.TONE }
 
     /** Muted: nothing being worked out now, asked for or not, may be said later. */
     fun abandon() {
@@ -263,7 +265,7 @@ class DecisionController(
                 // What is being said now may be the rest of it, and then this is cancelled and asked again whole.
                 // Nor while the glasses are gone for a moment: if they stay gone this is dropped, and must not have been done.
                 if (question != null && changes(question)) { awaitSpeechFree(); awaitQuiet() }
-                val decision = (asked?.let { onPhone(it.question, it.continues && phoneHadChain == it.chain, it.named)?.also { _ -> phoneHadChain = it.chain }?.let { said -> if (!it.named) { turn++; counted = true }; done(said) } ?: notMeant(it) ?: if (!it.named && (it.rest || clock() <= restUntil)) { counted = true; DecideResponse(shouldSpeak = true, reasonCode = "NAME_FIRST", response = LocalTools.NAME_FIRST) } else null } ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, transcript.entries(), it.byEar) } ?: withTimeoutOrNull(ANSWER_MILLIS) { backend.decide(
+                val decision = (asked?.let { onPhone(it.question, it.continues && phoneHadChain == it.chain, it.named)?.also { _ -> phoneHadChain = it.chain }?.let { said -> turn += Turns.SPOKE; counted = true; done(said) } ?: notMeant(it) ?: if (!it.named && (it.rest || clock() <= restUntil)) { turn += Turns.TONE; counted = true; DecideResponse(shouldSpeak = true, reasonCode = "NAME_FIRST", response = LocalTools.NAME_FIRST) } else null } ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, transcript.entries(), it.byEar) } ?: withTimeoutOrNull(ANSWER_MILLIS) { backend.decide(
                     trigger = trigger,
                     transcript = window.map { "${it.speaker.label}: ${it.text}" },
                     mode = mode.name,
@@ -273,8 +275,8 @@ class DecisionController(
                     muted = muted,
                     sessionId = sessionId,
                     question = question,
-                    // An unasked remark has no use for it, so it is not sent for one.
-                    conversation = if (!wanted) emptyList() else if (asked?.named == true) transcript.conversation() else transcript.conversation(named = false).takeLast(EXCHANGE_LINES),
+                    // A remark is about the room, whoever pressed for it.
+                    conversation = if (asked == null) emptyList() else if (asked.named) transcript.conversation() else transcript.conversation(named = false).takeLast(EXCHANGE_LINES),
                     replyTo = asked?.replyTo,
                     named = asked?.named ?: true,
                     turn = asked?.turn,
@@ -296,12 +298,14 @@ class DecisionController(
                 // It said "go ahead", or might have, and what came was not for it: the falling tone, rather than nothing.
                 val notForUs = asked?.byEar == true && (decision.response.isNullOrBlank() || !decision.shouldSpeak) && decision.reasonCode !in FAILED
                 // A tone is the last thing heard as much as words are.
-                if (notForUs) { cues.dismissed(); turn++ }
+                if (notForUs) { cues.dismissed(); turn += Turns.TONE }
                 else if (asked != null && decision.reasonCode == NOT_A_REPLY && (phoneHadChain == asked.chain - 1 || carriedChain == asked.chain - 1)) carriedChain = asked.chain
-                val said = if (question != null && !notForUs) sayable.orAdmission(question) else sayable
+                val said = (if (question != null && !notForUs) sayable.orAdmission(question) else sayable)
+                    // The next line may have been somebody else's, and then the user hears what became of it.
+                    .let { if (asked != null && asked.lines.size > 1 && it.readBack != null) it.copy(response = it.readBack) else it }
                 apply(said, trigger, question, saidHere, asked)
                 // Something was said to whoever that was, so a "yes" after it is not about what the computer asked before.
-                if (asked?.named == false && !counted && said.shouldSpeak && !said.response.isNullOrBlank()) turn++
+                if (asked?.named == false && !counted && said.shouldSpeak && !said.response.isNullOrBlank()) turn += Turns.SPOKE
             } catch (e: CancellationException) {
                 // Only if nothing has taken over: the decision that replaced this one is in flight.
                 if (job === started) _state.update { it.copy(inFlight = false, answering = false) }
@@ -310,7 +314,7 @@ class DecisionController(
                 Log.w(TAG, "Decision failed: ${e::class.simpleName}")
                 _state.update { it.copy(inFlight = false, answering = false, error = e.message) }
                 if (wanted) cues.failed(e)
-                if (asked?.named == false) turn++
+                if (asked?.named == false) turn += Turns.TONE
             } finally {
                 patience?.cancel()
             }
@@ -342,7 +346,7 @@ class DecisionController(
     }
 
     private fun done(said: PhoneAnswer) =
-        DecideResponse(shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = if (said.private) PRIVATE else ON_PHONE, response = said.text, confidence = 1f, relevance = 1f, expectsReply = !said.private && said.text.endsWith("?"))
+        DecideResponse(shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = if (said.private) PRIVATE else ON_PHONE, response = said.text, confidence = 1f, relevance = 1f, forUser = said.personal, expectsReply = !said.private && said.text.endsWith("?"))
 
     /** "When should I remind you?" followed by somebody else's remark, or a remark after what only sounded like the name. */
     private fun notMeant(asked: Asked): DecideResponse? =
@@ -420,7 +424,7 @@ class DecisionController(
         val text = decision.response?.takeIf { decision.shouldSpeak && it.isNotBlank() }
         // At once, and not when it has been said: somebody may ask something meanwhile.
         val whole = text?.startsWith(MemoryTalk.WHOLE_THING) == true
-        if (asked?.named == true && decision.reasonCode !in FAILED) restUntil = if (whole) clock() + MemoryTalk.REST_MILLIS else Long.MIN_VALUE
+        if (asked?.named == true && decision.reasonCode !in FAILED && decision.reasonCode != ON_PHONE && decision.reasonCode != PRIVATE) restUntil = if (whole) clock() + MemoryTalk.REST_MILLIS else Long.MIN_VALUE
         // Speech can still be refused downstream — muted, already speaking, no TTS configured — so
         // a decision to speak is not the same as having spoken.
         val actuallySpoke = text != null && (saidHere || speak(listOfNotNull(text, decision.notice).joinToString(" ")))
@@ -441,7 +445,7 @@ class DecisionController(
             val refused = text in REFUSALS
             if (question != null && !refused && decision.reasonCode != "MEMORY_FORGOTTEN") transcript.keepExchange(question, kept,
                 // Also where the computer made nothing of it. "Remember the Alamo?" is for anybody to go on with.
-                forUser = memory || MemoryTalk.begins(question) && !question.trim().endsWith("?") || asked?.rest == true && (!ConversationTracker.soundsLikeARequest(question) || asked.lines.size > 1))
+                forUser = memory || decision.forUser || MemoryTalk.begins(question) && !MemoryTalk.reminisces(question) || asked?.rest == true && (!ConversationTracker.soundsLikeARequest(question) || asked.lines.size > 1))
             if (decision.notice == null) return@launch
             // If this is lost the notice is only said again.
             try { backend.noticeHeard() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "Notice not acknowledged") }
@@ -486,7 +490,8 @@ class DecisionController(
         private const val EXCHANGE_LINES = 2
         /** "123", and then "Operator, remember that my pin is that". */
         private const val BEFORE_MILLIS = 5_000L
-        private const val MOST_BETWEEN = 16
+        /** Longer than any line is kept. */
+        private const val BETWEEN_MILLIS = 5 * 60_000L
         const val STILL_LOOKING = "Still looking."
 
         private val FAILED = setOf(TOO_SLOW, "MODEL_UNAVAILABLE", "UNREADABLE_DECISION", "MUTED", "MODE_OFF")

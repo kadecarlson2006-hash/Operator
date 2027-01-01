@@ -12,7 +12,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /** What the phone says to something. [private] was written by other people too, and goes no further than the phone. */
-data class PhoneAnswer(val text: String, val private: Boolean = false)
+data class PhoneAnswer(val text: String, val private: Boolean = false, /** Has the user's own words in it, like a reminder, so it is not handed to whoever speaks next without the name. */ val personal: Boolean = false)
 
 /** What "never mind" or "stop" did: silenced an alarm, or took something back and says so, or neither. */
 data class Ended(val alarm: Boolean = false, val said: String? = null, val asked: Boolean = false)
@@ -110,7 +110,7 @@ class LocalTools(
             return read(about, calendar)
         }
         val was = latest
-        return answerPlainly(question, continues, named)?.let { answered = it; if (latest !== was) latestSaid = it; PhoneAnswer(it) }
+        return answerPlainly(question, continues, named)?.let { answered = it; if (latest !== was) latestSaid = it; PhoneAnswer(it, personal = LocalRequests.parse(question, now()).let { r -> r == null || !r.harmless || r == LocalRequest.TimeLeft }) }
             // Somebody else answers it.
             ?: null.also { if (named) answered = null }
     }
@@ -146,9 +146,9 @@ class LocalTools(
             // "No" may be the answer to anything said since. "Cancel it" is about something, and this may be it.
             return if (FORGET_THAT.matches(q) && last != null) askToCancel(last) else if (asked == null && q.startsWith("cancel")) nothingRecent() else null
         }
-        // "I meant to ask about the weather" corrects nothing that was set.
+        // "I meant to ask about the weather" corrects nothing that was set. After another question only "no, ..." is still about it, and it says what it changed.
         CORRECTION.matchEntire(q)?.takeIf { TIMELY.containsMatchIn(it.groupValues[1]) && !MEASURED.containsMatchIn(question.lowercase()) }?.let { m ->
-            val last = latest?.takeIf { !aside && clock() - latestAt <= FORGET_MILLIS && it in reminders.all() } ?: return@let
+            val last = latest?.takeIf { (!aside || named && q.startsWith("no")) && clock() - latestAt <= FORGET_MILLIS && it in reminders.all() } ?: return@let
             return if (named) correct(last, m.groupValues[1]) else WITH_NAME
         }
         SNOOZE.matchEntire(q)?.let { m ->

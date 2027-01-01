@@ -1,6 +1,7 @@
 package com.operator.app.remote
 
 import android.util.Log
+import android.view.KeyEvent
 import com.operator.core.remote.ButtonEvent
 import com.operator.core.remote.RemoteAction
 import com.operator.core.remote.RemoteButtonMapper
@@ -42,6 +43,8 @@ class RemoteControlCoordinator(
     private val mapper: RemoteButtonMapper = RemoteButtonMapper(),
     /** Whether Operator is talking right now, which decides what a lone tap means. */
     private val speaking: () -> Boolean = { false },
+    /** Muted, or the glasses away: something has to be opened before anything can be asked. */
+    private val silenced: () -> Boolean = { false },
     private val onAction: (RemoteAction) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -50,17 +53,35 @@ class RemoteControlCoordinator(
 
     private var pendingJob: Job? = null
     private var downAtMillis: Long? = null
+    private var downKey: Int? = null
+
+    /** Whether the last press was seen to go down. The end of somebody else's press is not one. */
+    private var pressed = false
 
     /** Call when a button goes down. Returns true when the event was consumed. */
     fun onKeyDown(keyCode: Int): Boolean {
-        if (downAtMillis == null) downAtMillis = clock()
+        // One whose end was lost must not make a hold of this one.
+        downAtMillis = clock()
+        downKey = keyCode
+        return true
+    }
+
+    /** The system took the press back. */
+    fun onKeyCancelled(): Boolean {
+        downAtMillis = null
         return true
     }
 
     /** Call when the button comes back up. Returns true when the event was consumed. */
     fun onKeyUp(keyCode: Int): Boolean {
-        val down = downAtMillis ?: clock()
+        // Bluetooth remotes lose events, so an end alone still asks something. It opens nothing.
+        val whole = downAtMillis.takeIf { downKey == keyCode }
+        val down = whole ?: clock()
+        val both = pressed && whole != null
+        pressed = whole != null
         downAtMillis = null
+        // Earbuds send these when they are put in, and cars when they connect.
+        val sure = pressed && keyCode != KeyEvent.KEYCODE_MEDIA_PLAY && keyCode != KeyEvent.KEYCODE_MEDIA_PAUSE
         val event = ButtonEvent(keyCode, down, clock())
 
         _state.update { it.copy(seen = true, lastKeyCode = keyCode, presses = it.presses + 1) }
@@ -69,7 +90,7 @@ class RemoteControlCoordinator(
         if (immediate != null) {
             pendingJob?.cancel()
             pendingJob = null
-            fire(immediate)
+            fire(immediate, if (immediate == RemoteAction.MUTE) both else sure)
             return true
         }
 
@@ -80,7 +101,7 @@ class RemoteControlCoordinator(
         pendingJob = scope.launch {
             val wait = mapper.millisUntilResolvable(clock()) ?: return@launch
             delay(wait)
-            mapper.resolvePending(clock(), speaking())?.let(::fire)
+            mapper.resolvePending(clock(), speaking())?.let { fire(it, sure) }
             _state.update { it.copy(awaitingSecondPress = false) }
         }
         return true
@@ -95,7 +116,9 @@ class RemoteControlCoordinator(
         _state.update { it.copy(awaitingSecondPress = false) }
     }
 
-    private fun fire(action: RemoteAction) {
+    /** [sure] when it cannot have been anything but the user. Nothing less ends a mute, or turns on the phone's microphone for the glasses'. */
+    private fun fire(action: RemoteAction, sure: Boolean) {
+        if (!sure && silenced()) return _state.update { it.copy(awaitingSecondPress = false) }
         Log.i(TAG, "Remote action ${action.name}")
         _state.update { it.copy(lastAction = action.name, awaitingSecondPress = false) }
         onAction(action)

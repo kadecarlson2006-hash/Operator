@@ -19,6 +19,13 @@ class MemoryTalkTest {
     ).forEach { (begun, rest, whole) -> assertEquals(whole, MemoryTalk.completed(begun, rest), rest) }
 
     @Test
+    fun `a question mark does not make a secret anybody's`() {
+        listOf("remember the Alamo?", "remember when we went to Paris?", "remember what he said").forEach { assertEquals(true, MemoryTalk.reminisces(it), it) }
+        listOf("remember that my pin is 123?", "remember my pin?", "can you remember that Dana has the key?", "remember the code is blue?", "remember when my pin was 12?", "remember that", "who won?")
+            .forEach { assertEquals(false, MemoryTalk.reminisces(it), it) }
+    }
+
+    @Test
     fun `anything else the user says is not taken for it`() {
         for (rest in listOf(
             "text Sarah I'm running late", "I'll tell you later", "hold on", "I changed my mind", "not now", "good morning", "the Chiefs won last night",

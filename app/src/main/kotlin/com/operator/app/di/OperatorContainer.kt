@@ -691,6 +691,7 @@ class OperatorContainer(app: Application) {
     val remote = RemoteControlCoordinator(
         scope = appScope,
         speaking = ::talking,
+        silenced = { stateManager.current.muted || glassesAway.value },
         onAction = { action ->
             when (action) {
                 // Both are "I'm asking now", in place of the name (R-30).
@@ -708,7 +709,7 @@ class OperatorContainer(app: Application) {
     )
 
     /** The same button with the screen off. Held only while there is something for it to do. */
-    private val headsetButton = HeadsetButton(app, speaking = ::talking, onDown = { remote.onKeyDown(it) }, onUp = { remote.onKeyUp(it) })
+    private val headsetButton = HeadsetButton(app, speaking = ::talking, onDown = { remote.onKeyDown(it) }, onUp = { remote.onKeyUp(it) }, onCancelled = { remote.onKeyCancelled() })
 
     private val glassesSubsystemReporter = GlassesSubsystemReporter(stateManager, glasses)
 

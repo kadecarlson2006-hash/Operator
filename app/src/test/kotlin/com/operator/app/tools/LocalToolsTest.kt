@@ -207,6 +207,7 @@ class LocalToolsTest {
         assertEquals(4, r.all().size)
         t.answer("what's the weather")
         assertNull("no longer about that", t.answer("make it six"))
+        assertEquals("Changed. Alarm set for tomorrow at 6:00 AM.", t.answer("no, make it six"))
         r.clear()
     }
 
