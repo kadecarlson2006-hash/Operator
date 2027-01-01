@@ -1,10 +1,10 @@
 # Review findings
 
-Reviewed up to: 936bdec (the head of main; nothing is waiting to be reviewed)
+Reviewed up to: e6a9ce8 (9439464 is being checked)
 Verdict: CHANGES NEEDED
-Round: 25
+Round: 26
 
-Open: 1 BLOCKER, 24 MAJOR, 18 MINOR. Verified: 97. Plus the build requirements in Part 2.
+Open: 1 BLOCKER, 25 MAJOR, 15 MINOR. Verified: 99. Plus the build requirements in Part 2.
 
 
 ## Where each phase stands (round 21)
@@ -22,6 +22,16 @@ Open: 1 BLOCKER, 24 MAJOR, 18 MINOR. Verified: 97. Plus the build requirements i
 
 Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
 "ready for review". Please bring it in line with this one.
+
+## Round 26, part 1 (e6a9ce8): sound tests, and the headset button
+
+- The sound path is better pinned (31 of 76 changes pass, 42 before) and the new tests are
+  honest. Two figures that matter for privacy are still loose: the eight seconds in `NameGate`,
+  and "nothing said before a mute may arrive after it".
+- **F-053 is major again: a stray media-key event can undo a mute.** A lone key-up while muted
+  reopens the microphone, and the headset-button code can produce one when music is paused.
+- F-051 and F-055 closed. F-242 has a small regression. Three inexact lines left in the
+  documents.
 
 ## Round 25, part 2 (936bdec): memory and conversation
 
@@ -1192,7 +1202,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: R-20, R-21.
 
 ### F-051 [MINOR] The screen states things that are not true
-- Status: OPEN
+- Status: VERIFIED
+- Round 26 (e6a9ce8): closed: the two made-up rows are gone and unasked remarks say "on" or "waiting for a lull". Diagnostics is not among the pictures, so none was owed.
 - Round 22 stock-take (079ddab): still open, and only this: on Diagnostics, "Glasses — (Milestone 3)" and "Remote controller — (Milestone 15)" are hard-coded, and "listening" is shown whenever unasked remarks are on (`OperatorScreen.kt:669,926-927`).
 - Commit: 25fae9d   File: glasses-meta/.../MetaCapabilities.kt:17-18; OperatorScreen.kt:648,895-896
 - What goes wrong (traced): "Camera video streaming - SUPPORTED ... wired in Milestone 16" while
@@ -1211,8 +1222,15 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   process (effect on real glasses is HW).
 - Suggested fix: debug builds only; confirm unregister.
 
-### F-053 [MINOR] The remote path cannot work for the glasses, and "push to talk" does not capture
+### F-053 [MAJOR] The remote path cannot work for the glasses, and "push to talk" does not capture
 - Status: OPEN
+- Round 26 (e6a9ce8): **raised to major again: one stray media-key event can undo a mute.** The build agent asked whether the lone key-up has been seen to misfire; run on the real `RemoteControlCoordinator`, it has consequences it should not have:
+  - A lone key-up becomes "ask now" after 350 ms. **While muted that is `unmute()`, and the microphone reopens** (`OperatorContainer.kt:697`, `:379`). With the glasses away it resumes on the phone's microphone. While listening it chimes and opens eight seconds in which anybody is answered.
+  - `HeadsetButton.kt:77-86` can make such a key-up itself: with music playing the key-down is handed to the music and the session steps aside for 300 ms; if the key-up arrives after that and the music has paused, it is taken as Operator's own. So **pausing music with a press held a third of a second can unmute Operator** (coordinator: run; that Android delivers it so: HW).
+  - `MEDIA_PLAY` and `MEDIA_PAUSE` are sent unprompted by earbuds' in-ear detection and by cars on connect; with Operator's session active, which it is while muted, each is a full tap.
+  - `KeyEvent.isCanceled` is not looked at.
+  - The other way round: a key-down whose key-up was lost leaves a stale time behind, and a minute later a double press meant to **mute** asks twice instead (run).
+  Fix: a press may ask; **only a deliberate gesture may unmute or carry on with the phone, never a lone key-up**; swallow the key-up of a key-down that was handed to the music; ignore cancelled events; take `MEDIA_PLAY` and `MEDIA_PAUSE` out of the set unless the glasses are shown to send them; overwrite the down time on every new key-down. Keep the lone key-up as a plain "ask" if Bluetooth remotes need it. Tests for `HeadsetButton` and for each of these. HW row: muted, music playing, pause it from the headset: still muted; connect to the car: still muted.
 - Round 22 stock-take (079ddab): still open, and only this: with the app on screen, "next track" on a headset asks Operator (`MainActivity.kt:84,92` use the key set that includes next and previous); a key-up with no key-down is a tap. The rest is F-240.
 - Commit: 25fae9d   File: app/.../MainActivity.kt:51-71; OperatorContainer.kt:171
 - What goes wrong (traced): key events arrive only through `Activity.onKeyDown`, so nothing works
@@ -1232,7 +1250,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: a separate throttled level flow; goes away with R-20.
 
 ### F-055 [MINOR] The installable build cannot work as installed
-- Status: OPEN
+- Status: VERIFIED
+- Round 26 (e6a9ce8): closed: CI no longer uploads the APK; the jobs and both test-report uploads are intact. (README line 171 is in F-062.)
 - Round 22 stock-take (079ddab): still open, and only this: the APK that CI uploads is signed with that run's key and carries no pairing token, so it cannot update an installed build and opens as "not paired". Say so where it is uploaded, or stop uploading it. Release and cleartext are F-291.
 - Commit: 25fae9d   File: app/build.gradle.kts:17-20,46,60-65; .github/workflows/android.yml
 - What goes wrong (traced): the CI debug APK has no backend URL (neither `local.properties` nor
@@ -1255,6 +1274,12 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-060 [MAJOR] Tests that would stay green with the behaviour removed
 - Status: OPEN
+- Round 26 (e6a9ce8): on the sound path 31 of 76 one-line changes still pass (42 before); the new tests are honest (real classes, literal figures). Killed now: the cap, the hangover beyond about 0.66 to 0.76 s, the detector's factor beyond 2.6 to 3.5, the pre-roll, `overheard`. Still passing:
+  - **The eight seconds that decide what leaves the phone.** The new test is on `ConversationTracker`, whose window was already pinned; `NameGate.attentionMillis` as four or six seconds, or counted from the clip's start, fails nothing. Pin it with a 7.9 s / 8.1 s pair.
+  - **Nothing said before a mute may arrive after it** (`ListenController.kt:391`): deleting the cancel of uploads still delivering from before a pause fails nothing. Start, speak, pause, stop, then let the answer arrive: it must not be delivered.
+  - The detector: adaptation deleted; reset keeping the floor, the frame count, the calibration; calibration 50 as 26; onset 2 as 1; minimum level.
+  - The room remembered for ever or across microphones; own sounds not ignored; lines delivered out of order.
+  - The 13 s and the three uploads are held by one literal `assertEquals`, not by behaviour.
 - Round 25 (936bdec): on the sound path, 42 of 76 one-line changes pass every test. Among them: the 20 s cap as 10 s, 30 s or ten minutes; the hangover 0.7 s as 1.5 s; the attention window 8 s as 4 s; the detector's threshold 3.0 as 2.0 or 4.5; pre-roll 15 frames as 0; uploads not cancelled on stop; the upload timeout as ten minutes; the `overheard` flag never sent; lines delivered out of order. One test mentions a loud room. Before anybody tunes this path again, pin the numbers it stands on.
 - Round 22 stock-take (079ddab): seven named breakages still pass every test: the uploads not cancelled on stop; the resume job not cancelled on mute; the noise-floor adaptation deleted; the detector's reset not resetting; calibration 50 frames to 26; the `/decide` transcript caps removed; the generation guard in `SpeechController` removed. "Only model calls are billed" still checks no cost.
 - Commit: 25fae9d
@@ -1307,6 +1332,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-062 [MINOR] Ways CI is green without proof, and docs that contradict the code
 - Status: OPEN
+- Round 26 (e6a9ce8): README and `ARCHITECTURE.md` now say what is sent. Three inexact lines: "eight seconds" where a clip begun in that window goes whole, up to twenty seconds, and a tap opens the same window; README line 171 still says CI uploads the APK; "written to its cache ... and then deleted" has no sweep after a crash (delete `phone-voice-*.wav` at start: a reminder's spoken text can otherwise outlive a crash).
 - Round 24 (0838205): four of the six documents now match the code. README and `ARCHITECTURE.md` are still inexact: when the phone cannot run the name spotter everything is sent, and after the name or after Operator speaks anything in the next eight seconds is sent, not "only the name"; and "never in a file" is untrue for Operator's own synthesized lines, reminder texts included, which are written to the cache directory and deleted. Say both.
 - Round 22 stock-take (079ddab): an emulator job exists. Left: no lint; cancel-in-progress on pushes; the database job calls only health and one memory test. Documents that contradict the code: `ARCHITECTURE.md` "no files, no uploads", README "silence never leaves the device", the prompts README "No prompt is committed yet", `MEMORY_SCHEMA.md` "Not yet" for things that exist, `CURRENT_STATUS.md` saying the glasses are not wired.
 - Commit: 25fae9d
@@ -3204,6 +3230,7 @@ exported, and the tile is bound by the system only.
 
 ### F-242 [MAJOR] The log test (R-52) covers one class
 - Status: OPEN
+- Round 26 (e6a9ce8): `gemma-3-27b-it` is shown and `gpt-4417` hidden. Regression: real dated model names are now hidden, so a wrong-model error no longer says which (`openai/gpt-4o-2024-08-06`, `openai/o1-2024-12-17`, `mistralai/mistral-large-2411`, `deepseek/deepseek-r1-0528`, and a dozen more). Allow a date or a four-digit suffix after a known model word; or simply show any word equal to a configured model id.
 - Round 24 (a991471): most makers' names are now shown; `google/gemma-3-27b-it` is still hidden, and digits after a model word pass (`openai/gpt-4417`).
 - Round 23 (f8fabd2): JSON of unstated length is refused with 411 and a wrong content type with 415 (run on the real server); a wrong model id in `.env` now logs as "...", because the maker list is short (x-ai, moonshotai, perplexity and others missing); all-digit parts after a maker prefix pass. See F-291 item 2 for the cost of the 411.
 - Round 19 (27058dc): 15 of the 18 log breakages are caught (10 before), the three that would have leaked among them. The 256 KB limit applies to JSON only: a 640 KB clip to `/transcribe` and a picture to `/look` pass (their own limits are 10 MB and 6 MB), run on a real server; the phone answers a 413 with the failure tone and does not retry. Left: an unparseable model or vision reply is still logged whole (two sites), and the weather failure message, uncaught; JSON without a length is read at any size (60 MB was); "openai/dana-biopsy2" passes the model-name filter; `voice_not_found` is dropped; a wrong content type gives 500 where 415 is meant.
@@ -3662,6 +3689,7 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-330 [BLOCKER] After the blocker fixes: a refused memory stays in the conversation, and the edges of "by ear"
 - Status: OPEN
+- Round 26 (e6a9ce8): `recentComments` are now filtered on the route as the transcript is (pinned). **A memory read back still travels**: "Operator, what is my pin?" / "Your pin is 123." reach un-named, unasked and button requests in the transcript and the comments, on the computer's side; an answer that reads a memory aloud is the user's alone. (Whether the phone still sends it after 9439464 is being checked.) Small: the new line recomputes the filter once per comment (38 s for a 114 KB request: compute it once); it matches exact strings.
 - Round 25 (936bdec): **still a blocker, narrower.** The sixteen sequences of round 24 that fell inside the rule are closed (three, four and five breaths; the 1.6 s breath; the value said again and stored; the two-step by name; the glued question; by ear). No un-named speaker can complete or alter a half memory (14 tries, real route). But 19 of 227 new sequences still put a piece of a named memory command into a request made for somebody un-named, and the new completion stores wrong memories:
   1. **The rest of a half command, said without the name, is itself sent to the model as an un-named question.** "Operator, remember that my pin" / "Tell me the whole thing ..." / three seconds / "is 123": the phone sends `is 123` un-named, the computer passes it to the model ("What was said to you: is 123"), and it is then kept as an ordinary exchange for everyone. Also "is it 123", "should be 123", "or 123", "is May third". Fifteen sequences. (`ConversationTracker.kt:151`; `DecisionController.kt:188-199`; `MemoryVoice.kt:85`.)
   2. **A named piece inside the range is kept for everyone** when it sounds like a request or is joined to a named question: "...my pin" / "Operator, is 123"; "Operator, remember that my pin is" / "Operator, what time is it" / "123" (sent as "what time is it 123"). Four sequences. (`DecisionController.kt:449`.)
@@ -4244,3 +4272,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 24 part 3, 0838205: F-330 raised to blocker (five sequences); F-190, F-048, F-062 notes. Review up to date with main.
 - Round 25 part 1, 936bdec: F-390 verified (sound side as at f8fabd2); F-020 numbers and a sketch; F-060 count.
 - Round 25 part 2, 936bdec: F-330 still blocker (two structural changes asked); F-370 items 1, 3, 4 verified; R-46 near accepted.
+- Round 26 part 1, e6a9ce8: F-051, F-055 verified; F-053 raised to major (stray key-up unmutes); F-060 31 of 76; F-242, F-062, F-330 notes.
