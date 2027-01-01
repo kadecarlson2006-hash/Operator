@@ -1,10 +1,10 @@
 # Review findings
 
-Reviewed up to: f8fabd2 (the head of main; nothing is waiting to be reviewed)
+Reviewed up to: a991471 for sound and network (its conversation side, and 0838205, are being checked)
 Verdict: CHANGES NEEDED
-Round: 23
+Round: 24
 
-Open: 1 BLOCKER, 25 MAJOR, 18 MINOR. Verified: 95. Plus the build requirements in Part 2.
+Open: 2 BLOCKER, 25 MAJOR, 18 MINOR. Verified: 95. Plus the build requirements in Part 2.
 
 
 ## Where each phase stands (round 21)
@@ -22,6 +22,17 @@ Open: 1 BLOCKER, 25 MAJOR, 18 MINOR. Verified: 95. Plus the build requirements i
 
 Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
 "ready for review". Please bring it in line with this one.
+
+## Round 24, part 1 (a991471): sound and network
+
+- **F-390, new blocker: the loud-room fix loses questions.** In a room that never goes quiet,
+  "Hey Operator", a pause, then the question is never answered, and a tap sends nothing. In a
+  quiet room an ordinary question with the name said a little louder is cut in two and the
+  first half is answered. The old code was late in noise; the new code is quick in one case
+  and lossy in the rest. If it cannot be made right quickly, **take `QuestionEnd` out again**:
+  seven seconds late is better than never.
+- F-291: items 1 to 5 verified on the real classes; a handful of small things left.
+- F-020, F-023, F-211, F-212, F-242: notes.
 
 ## Round 23, part 2 (fe72591): the exchange suite
 
@@ -781,6 +792,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-020 [MAJOR] In steady noise the voice gate sticks open and uploads the room continuously
 - Status: OPEN
+- Round 24 (a991471): the one-breath case is fixed and the rest is F-390. In its own case (name and question in one breath, voice at least twice the noise) the question goes within 1.2 s of the last word in 25 of 32 runs, and the repo's own recordings in never-quiet noise go 0.06 to 0.82 s after the last word in 14 of 14 (3.2 to 7.7 s before). Nothing rides the window afterwards, and two minutes of room with no name upload nothing. Not so: "without the room". The room before the name is not trimmed: the clip still starts at the last cap, so a median of 4.4 s and up to 14 s of room goes with the question. Start the upload about 1.5 s before the name.
 - Round 22 stock-take (079ddab): **still open, and sharper than before** (run on the real `ListenController` and `NameGate` with synthetic noise and a stand-in spotter). In noise that varies quickly (frame-to-frame ±90 %, a fast swell, babble at 4 Hz) the voice gate stays open to its 20 s cap. With the name gate on, nothing un-named leaves the phone (0 of 120 s). But a named question said into that noise is uploaded only when the 20 s clip closes: **about 7 s late**, with the room around it, and the next 20 s clip goes too because it starts inside the attention window. With unasked remarks on, or if the spotter failed to load, the room is uploaded continuously (120 of 120 s). When the phone hears the name inside an open clip, close the clip soon after the speech that follows it (the spotter knows where the name was), and do not let a capped clip ride the attention window. HW: a café, a car, wind: time "Hey Operator, what time is it".
 - Round 5 (adf4a6f): agreed position: with volunteering off (now the default) nothing is uploaded without the name, so gusty noise costs battery, not privacy. Stays open for the volunteering mode.
 - Round 3 (48d9a3f): much better (reproduced, 2 minutes each after a quiet start): steady, +-40 %, and both swells upload 0 s; +-60 % uploads 20 s; +-90 % still uploads 120 of 120 s. The build agent says gusts and a cafe still get through and only on-device name spotting closes it; agreed, so this stays open against R-32. New risk from the fix: F-083.
@@ -822,6 +834,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-023 [MAJOR] Noise comes back from the transcriber as words, and nothing filters it
 - Status: OPEN
+- Round 24 (a991471): an un-named "Thank you." or "Thanks." now ends nothing in the continuation and follow-up windows. It still dismisses right after the bare name or a tap (`ConversationTracker.kt:244`). "Thanks a lot.", "Bye.", "you", "Thank you for watching." within 1.5 s of a question are joined onto the question. The transcriber's filter is unchanged and untested.
 - Round 22 stock-take (079ddab): still open, unchanged: the filter needs both a high no-speech score and a low confidence, so "Thank you." at 0.92 / -0.35 passes; replacing the filter with the raw text passes every backend test; there is no list of phantom phrases; **a phantom "Thank you." in the follow-up window is taken as a dismissal and ends the conversation**; no default language; `verbose_json` is sent with no fallback on a 400. HW: knock on the table and breathe near the microphone ten times; note what is written down.
 - Round 3 (48d9a3f): the filter needs `no_speech_prob > 0.6` and `avg_logprob < -1.0` together, so "Thank you." at 0.92 / -0.35 passes; it has no test; whether the provider sends the scores is unknown.
 - Commit: 25fae9d   File: backend/.../transcription/OpenAiCompatibleTranscriptionProvider.kt:88-96,116
@@ -2703,6 +2716,7 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-211 [MAJOR] Words for the ear (R-44): ranges of money and temperature are garbled, and "go on" is ignored
 - Status: OPEN
+- Round 24 (a991471): "30 degrees - 35 degrees below zero" is a range again. New miss: "It is 40 degrees - 8 degrees above average." is now spoken "40 degrees to 8 degrees above average" (it was right before). A range needs the second number to be the larger.
 - Round 23 (f8fabd2): "5 degrees - 3 degrees colder" is right; the exclusion is too wide: "30 degrees - 35 degrees below zero" and "60 degrees - 65 degrees above normal" are ranges and are no longer read as "to". "make it 350 degrees" is ignored; "make it 50%" un-named still draws the nudge (the symbols are stripped before the match).
 - Round 21 (6fa6cc2): "cancel that please", "okay, cancel that", "please cancel", "never mind, thanks" and seven more mannered forms now behave as their plain forms do in every situation (run). Left: "No, more.", "5° - 3 degrees colder", the un-named "That's enough, tell him to stop."
 - Round 19 (27058dc): the listed strings are right now ("5 to 10 million dollars", "5 to 10 percent", "5 dollars per month", "20 dollars, 5 left", "5 euros and 50 cents"); the earlier input files show only improvements. Left (run): **"Operator, cancel that please"**, "Operator, okay, cancel that", "Operator, please cancel", "Operator, never mind, thanks" are now dismissals: the falling tone plays and the reminder stays set, because the politeness words are stripped for "is it a dismissal" and not for "does it take something back" (c3b30a5 may have changed this; being checked). "No, more." is now a dismissal (the comma is removed). A spaced dash before a percentage joins unrelated numbers: "High 45, low 15 - 60% chance of snow." is "low 15 to 60 percent chance". Still wrong: "$3.19-10 cents less", "It is 5° - 3 degrees colder", "$5-7pm", "$20-30 minutes". Un-named "That's enough, tell him to stop." is now sent as a question.
@@ -2732,6 +2746,7 @@ tests (38 passed unnoticed). "Run" is real output; "read" is code reading.
 
 ### F-212 [MAJOR] The calendar (R-42): holidays crowd out appointments, titles can reach the model, and a reading cannot be stopped
 - Status: OPEN
+- Round 24 (a991471): "at 9" at 10:15 is right in every case run (this morning's only while it is still going on). Over-corrected: "what appointments have I got on Monday", "what meetings are there tomorrow" and "how many meetings" are no longer calendar questions; they were.
 - Round 23 (f8fabd2): four more questions answer from the calendar. Side effects: "what events are there tonight" is now the calendar (it may be about the town); "am I free at 9" asked at 10:15 is now 9 this morning (the 90-minute grace is too wide: it was meant for a meeting still running).
 - Round 21 (6fa6cc2): "cancel my 3 o'clock" with one alarm or reminder at three asks first and names it; meeting notes, agendas, rooms and links are no longer the calendar; "at 11" at 11:30 is the meeting going on. Left: with an alarm and a reminder both at three it says "I can only read your calendar, not change it."; "at 11" at 12:00 sharp with the meeting still running answers for 11 PM; the "at 11" fix has no test; the questions that still go to the model.
 - Round 19 (27058dc): the privacy of all four answer kinds is tested now (removing the flag from any one fails); "an appointment", "a call tomorrow" parse; an overnight event reads "until 6:00 AM"; find says how many more; 12 a.m., 12 p.m. and minute 99 are tested; no reminder request is eaten by the calendar. Left: the "I can only read your calendar, not change it." sentence takes requests that are not about the calendar ("put the meeting notes in my memory", "create a meeting agenda for Monday", "add a meeting note"; and with a 3 o'clock alarm set, "cancel my 3 o'clock"); "what do I have at 11" asked at 11:30 during an 11 to 12 meeting answers for 11 PM; still to the model: "am I available tomorrow", "what are my meetings", "how many meetings do I have today", "am I free now"; un-named "When is my flight?" in the room draws a spoken "Say my name first"; 42 earlier one-line changes and 9 new ones still pass. (5) the phone's voice: HW.
@@ -3120,6 +3135,7 @@ exported, and the tile is bound by the system only.
 
 ### F-242 [MAJOR] The log test (R-52) covers one class
 - Status: OPEN
+- Round 24 (a991471): most makers' names are now shown; `google/gemma-3-27b-it` is still hidden, and digits after a model word pass (`openai/gpt-4417`).
 - Round 23 (f8fabd2): JSON of unstated length is refused with 411 and a wrong content type with 415 (run on the real server); a wrong model id in `.env` now logs as "...", because the maker list is short (x-ai, moonshotai, perplexity and others missing); all-digit parts after a maker prefix pass. See F-291 item 2 for the cost of the 411.
 - Round 19 (27058dc): 15 of the 18 log breakages are caught (10 before), the three that would have leaked among them. The 256 KB limit applies to JSON only: a 640 KB clip to `/transcribe` and a picture to `/look` pass (their own limits are 10 MB and 6 MB), run on a real server; the phone answers a 413 with the failure tone and does not retry. Left: an unparseable model or vision reply is still logged whole (two sites), and the weather failure message, uncaught; JSON without a length is read at any size (60 MB was); "openai/dana-biopsy2" passes the model-name filter; `voice_not_found` is dropped; a wrong content type gives 500 where 415 is meant.
 - Round 16 (0be9c30): `/look` with no question or a garbled one is refused with 400, tested, the old `?question=` included. The phone then says "I took a picture but couldn't make it out. Try again.", which cannot help; say the app and the computer are different versions. The three unguarded log sites stand.
@@ -3418,6 +3434,7 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-291 [MAJOR] Away from home (R-50c): the tunnel as proposed would not "just work"
 - Status: OPEN
+- Round 24 (a991471): items 1 to 5 are done, on the real classes: the order is pinned (both order changes now fail); the 411 is for JSON only (57 requests on the real server: chunked audio to `/transcribe` 200, chunked JSON 411, oversize 413, wrong type 415, no token 401); the spoken line "I can't reach your computer. Tailscale may be off on your phone." is recorded in advance and said on the same condition as the screen's (no test names it); the page has both additions, the phone's sign-in, the battery setting and the undo; the trailing dot, "https//", and the edges of 100.64/10 are right over 105 inputs; with Funnel on the script prints only FAIL. Left, all small: a good reply clears the trouble line only on five routes and a late reply after the tunnel dropped can flip it back to connected for one request; "desk" (a short MagicDNS name) is plain HTTP; 12 of 37 one-line changes still pass; the page's word on the build is one vague sentence: say "debug build, installed from your computer; it cannot be updated from a store". **Accepted off the hardware when those are done; the real tunnel decides the rest (Part 3).**
 - Round 23 (f8fabd2): the Tailscale support is in (b005c8c) and **nothing unsafe was found**: the backend is not exposed, no cleartext is allowed in release (the main manifest adds only network-state; the one cleartext flag is the old debug manifest), the system trust store is used with no pinning or verifier override, the token is still required behind the proxy (401 without it, run), and neither the script nor the page asks for or prints a key. Conditions 2 to 6 are met; the start script runs only `tailscale status --json` and `tailscale serve status` and changes nothing. Left, before this closes off the hardware:
   1. **"Tried first" is still not pinned.** In the new test the address in use already equals the typed one, so the order cannot matter; the same two order changes pass all twelve tests. Make the address differ first (typed fails, another is found), then bring typed back and assert it is tried and used.
   2. **The new 411 rule leans on every hop keeping Content-Length.** The phone sends audio as `application/octet-stream`; the exemption is for `audio/*` and `image/*`. A chunked octet-stream to `/transcribe` is refused with 411 (run; it was 200), and so is a bodiless chunked POST. Direct from the phone the lengths are fixed (run for the body types). If `tailscale serve` ever re-chunks, everything fails away from home with "Say how long it is." The 411 adds nothing there: those routes have their own size caps. Apply it to JSON only, and test that chunked audio to `/transcribe` is accepted.
@@ -3786,6 +3803,54 @@ transcription calls cost money: get the owner's yes first.
   pins that line either); record "Still looking." as something said; a word that arrives while a
   question is in flight is about that question and nothing else. An exchange for the sequence.
 
+
+### AN. Round 24 (a991471)
+
+### F-390 [BLOCKER] The loud-room fix loses questions: after a pause in a noisy room, and cut in two in a quiet one
+- Status: OPEN
+- Commit: a991471 (unchanged at 0838205)   File: core/.../audio/QuestionEnd.kt:20-30;
+  core/.../wake/NameGate.kt:124,134; app/.../transcription/ListenController.kt:258-261,526
+- What goes wrong (run on the real classes, old code beside new, synthetic noise and a stand-in
+  spotter; 756 runs each, and the repo's own recordings):
+  1. **In a room that never goes quiet, "Hey Operator" ... pause ... question is never
+     answered.** The name goes up alone at the pause. The question is then in an un-named clip
+     that the voice gate cannot close; it reaches 20 s and is now kept on the phone. This is the
+     chime flow of the plug-in page, row 25. The old code answered it 4 to 13 s late. The same
+     mechanism drops: the rest of a request after the new 10 s cap; a question that straddles a
+     20 s cap; an un-named follow-up (sent in 13 of 54 runs, 47 before); and **a tap, which now
+     never sends anything in such a room.** Over six never-quiet rooms: 144 of 314 heard
+     questions cut or lost, against 2 before.
+  2. **In a quiet room, ordinary named questions are cut in two.** The end is judged at 45 % of
+     the loudest 200 ms heard since just before the name, and that maximum never decays. The
+     repo's own recordings: `hey-operator.wav`, a 0.3 s pause, then `room-talk.wav` at the same
+     level: split; the second part 6 dB softer: split (3 of 6; none before). With the name said
+     3 dB louder than the rest, 116 of 200 modelled sentences split; with the voice falling 4 dB
+     over the sentence, 200 of 200. One cough or a cup put down at 2.5 times the voice splits
+     the question; a voice trailing to 35 % loses its last 1.2 s. The first half is asked at
+     once: "what's the weather like?" + "Tomorrow." answers for today; "Hey Operator, cancel" +
+     "The reminder." is a dismissal. How often a live voice does this is HW; the mechanism is
+     not.
+  3. **The 10 s cap applies in every room**: a named request over about 11 s is cut mid-word
+     in a quiet room and its first part is asked at once.
+- Nothing pins any of it: 19 of 36 one-line changes pass, among them no cap, no reference, and
+  un-named clips ended too. The one new test speaks at a flat level three to seven times the
+  room with a 0.5 s pause.
+- Suggested fix, in this order:
+  a. **Arm it only when the room is holding the gate open** (the quietest 200 ms before the
+     name is above the detector's threshold, or the clip is already several seconds old when the
+     name comes). In a quiet or steady room leave the voice gate alone: it was right.
+  b. When armed, judge the lull against a level that follows the voice (a median of recent
+     voiced frames, or a maximum that decays over a second), not an all-time maximum.
+  c. **Carry it into the next expected clip**: after the name alone, after the 10 s cap, in the
+     follow-up window and after a tap, end the clip the same way against the same level. Never
+     drop an expected clip for having reached the limit: late is better than lost.
+  d. Tests with the repo's recordings: two parts 0.3 s apart in quiet (one clip); the name,
+     a second's pause, the question in ±90 % noise (answered); a tap in that noise (answered);
+     a 12 s request in quiet (one clip); a cough mid-question (one clip).
+  HW rows (Part 3): a cafe, a car, wind: ten each of one breath, name-chime-question, follow-up,
+  tap; twenty ordinary questions at home, counting clips per question; a cough mid-question;
+  the chime itself in the glasses' microphone raising the level.
+
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
 
@@ -4067,3 +4132,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 22 part 2: stock-take of 33 old findings: 8 closed, 7 lowered to minor with one item each, 18 still open with a short list.
 - Round 23 part 1, f8fabd2: Tailscale support reviewed, nothing unsafe; F-291 six items; F-242, F-212, F-211 notes.
 - Round 23 part 2, fe72591: exchange suite: faults 1 and 4 fixed, 2 and 3 partly; two leaks added to F-330; review up to date with main.
+- Round 24 part 1, a991471: F-390 (blocker) opened; F-291 items 1-5 verified; notes on F-020, F-023, F-211, F-212, F-242.
