@@ -4,7 +4,7 @@ Reviewed up to: 079ddab (fe72591, b005c8c and f8fabd2 are being checked)
 Verdict: CHANGES NEEDED
 Round: 22
 
-Open: 1 BLOCKER, 38 MAJOR, 13 MINOR. Verified: 87. Plus the build requirements in Part 2.
+Open: 1 BLOCKER, 25 MAJOR, 18 MINOR. Verified: 95. Plus the build requirements in Part 2.
 
 
 ## Where each phase stands (round 21)
@@ -22,6 +22,23 @@ Open: 1 BLOCKER, 38 MAJOR, 13 MINOR. Verified: 87. Plus the build requirements i
 
 Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
 "ready for review". Please bring it in line with this one.
+
+## Round 22, part 2: every old finding checked again at 079ddab
+
+The 33 findings from rounds 1 to 12 that were still open were each checked against the current
+code, with the named breakages run where the classes compile. Each now carries a "stock-take"
+line saying exactly what is left; the long histories above those lines are history.
+
+- **Closed: 8** (F-050, F-052, F-054, F-056, F-115, F-163, F-171, F-191).
+- **Down to one narrow item, lowered to minor: 7** (F-012, F-014, F-051, F-053, F-055, F-170,
+  F-183).
+- **Still open: 18.** Two matter most for the owner's first day:
+  - **F-020:** in quickly varying noise a named question is sent about seven seconds late, with
+    the room around it.
+  - **F-023:** a phantom "Thank you." from the transcriber, in the seconds after an answer, is
+    taken as a dismissal and ends the conversation.
+- The rest are mostly tests that do not pin what they claim (F-060, F-061, F-087, F-165), small
+  backend faults (F-048), and documents that contradict the code (F-062).
 
 ## Round 22, part 1 (69eaf0b, 079ddab): one blocker again
 
@@ -652,8 +669,9 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: map the trigger; retrieve on the question; word-boundary matching; stopwords
   "someone", "hey", "operator".
 
-### F-012 [MAJOR] "Hey Operator, remember that ..." stores nothing, and there is no "forget"
+### F-012 [MINOR] "Hey Operator, remember that ..." stores nothing, and there is no "forget"
 - Status: OPEN
+- Round 22 stock-take (079ddab): still open, and only this: a contradiction is noticed only for subjects on a short single-valued list. "My favourite colour is blue" then "...is green" keeps both, and both go to the model (`MemoryVoice.kt:143,223`).
 - Round 5 (adf4a6f): "Remember:", "please", "can you", "I want you to" store and "that time we" does not (reply; not mutated). Forgetting and contradictions remain for R-41.
 - Round 3 (48d9a3f): "remember that time we went to Paris" is stored as a fact and answered "Noted."; "can you remember that the gate sticks", "please remember that ...", "I want you to remember that ..." are not stored and go to a model that cannot store (the original failure); typed "Remember: buy milk" is no longer stored because "Remember:" is read as a speaker label. Forget and contradictions are R-41.
 - Round 2 (041b3cf): spoken "remember that" now reaches `MemoryWriteEngine` from `/decide`. Still open: the `detect()` false positives listed above, no forget, contradictions kept.
@@ -684,8 +702,9 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: one prompt for the voice path that carries persona, the product rule for ambient
   speech (default: none), and speech formatting. R-43, R-44.
 
-### F-014 [MAJOR] No deadline on an answer; the backend can work for two minutes after the phone gave up
+### F-014 [MINOR] No deadline on an answer; the backend can work for two minutes after the phone gave up
 - Status: OPEN
+- Round 22 stock-take (079ddab): still open, and only this: the backend counts a reply as spoken whenever the decision says speak; a reply the phone dropped (gave up, muted, superseded) still counts against the interval for unasked remarks (`ModelDecisionEngine.kt:379`).
 - Round 5 (adf4a6f): memory lookup is capped at 2.5 s inside the budget, the phone gives up at 30 s, and the deadline has a test. Left: `recordSpoken` for replies the phone never spoke. Minor now.
 - Round 3 (48d9a3f): rewrite, first model and fallback now share 15 s and a timeout is spoken. Not bounded: memory retrieval runs before the cap with no timeout of its own, so a slow embedding call eats the budget (worst case about 19 s, or an apology for an answerable question). `recordSpoken` still fires for replies the phone never spoke. The phone's read timeout is still 70 s. No test exercises the deadline. See also F-081.
 - Commit: 25fae9d   File: backend/.../ai/OpenRouterProvider.kt:37; ModelDecisionEngine.kt:196-207,237,279;
@@ -742,6 +761,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-020 [MAJOR] In steady noise the voice gate sticks open and uploads the room continuously
 - Status: OPEN
+- Round 22 stock-take (079ddab): **still open, and sharper than before** (run on the real `ListenController` and `NameGate` with synthetic noise and a stand-in spotter). In noise that varies quickly (frame-to-frame ±90 %, a fast swell, babble at 4 Hz) the voice gate stays open to its 20 s cap. With the name gate on, nothing un-named leaves the phone (0 of 120 s). But a named question said into that noise is uploaded only when the 20 s clip closes: **about 7 s late**, with the room around it, and the next 20 s clip goes too because it starts inside the attention window. With unasked remarks on, or if the spotter failed to load, the room is uploaded continuously (120 of 120 s). When the phone hears the name inside an open clip, close the clip soon after the speech that follows it (the spotter knows where the name was), and do not let a capped clip ride the attention window. HW: a café, a car, wind: time "Hey Operator, what time is it".
 - Round 5 (adf4a6f): agreed position: with volunteering off (now the default) nothing is uploaded without the name, so gusty noise costs battery, not privacy. Stays open for the volunteering mode.
 - Round 3 (48d9a3f): much better (reproduced, 2 minutes each after a quiet start): steady, +-40 %, and both swells upload 0 s; +-60 % uploads 20 s; +-90 % still uploads 120 of 120 s. The build agent says gusts and a cafe still get through and only on-device name spotting closes it; agreed, so this stays open against R-32. New risk from the fix: F-083.
 - Round 2 (041b3cf): perfectly steady noise is now learned and closed (reproduced: 0 s uploaded). Noise that varies is not (reproduced, production constants, 2 minutes each): +-40 % frame-to-frame variation uploads 120 of 120 s; a slow swell between 0.04 and 0.10 uploads 60 of 120 s. Street, wind on the glasses, a cafe and a car on a rough road all vary more than the 0.20 limit. Also see F-073 for speech the same test throws away.
@@ -782,6 +802,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-023 [MAJOR] Noise comes back from the transcriber as words, and nothing filters it
 - Status: OPEN
+- Round 22 stock-take (079ddab): still open, unchanged: the filter needs both a high no-speech score and a low confidence, so "Thank you." at 0.92 / -0.35 passes; replacing the filter with the raw text passes every backend test; there is no list of phantom phrases; **a phantom "Thank you." in the follow-up window is taken as a dismissal and ends the conversation**; no default language; `verbose_json` is sent with no fallback on a 400. HW: knock on the table and breathe near the microphone ten times; note what is written down.
 - Round 3 (48d9a3f): the filter needs `no_speech_prob > 0.6` and `avg_logprob < -1.0` together, so "Thank you." at 0.92 / -0.35 passes; it has no test; whether the provider sends the scores is unknown.
 - Commit: 25fae9d   File: backend/.../transcription/OpenAiCompatibleTranscriptionProvider.kt:88-96,116
 - What goes wrong (traced): with F-022, a knock or a buzz is transcribed; Whisper-family models
@@ -929,6 +950,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-039 [MINOR] Smaller audio items
 - Status: OPEN
+- Round 22 stock-take (079ddab): still open, and only this: the detector and a state update run per 20 ms frame on the main thread, so a stall over about 1.3 s loses audio; `BluetoothStatusMonitor` still registers an exported receiver. HW: the last syllable of ten answers over the glasses.
 - Commit: 25fae9d
 - Speech stream leaked when `play` fails before `render` (AndroidStreamingSpeechPlayer.kt:49-104).
 - `pause(); flush(); stop()` straight after the head position may clip the last syllable over
@@ -1040,6 +1062,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-048 [MINOR] Smaller backend items
 - Status: OPEN
+- Round 22 stock-take (079ddab): five of thirteen fixed. Left: a database down at start is never retried; editing a memory keeps the old embedding, and a changed embedding model is mis-compared silently; feedback with a session id nothing fills is a foreign-key error, and that store has no test; `KEY="v" # comment` keeps the quotes and a byte-order mark joins the first key; the secret scan misses `sk-proj-` keys; "Sir" in the prompt is the owner's call.
 - Commit: 25fae9d
 - `.env.example:80` ships `OPERATOR_DEMO_SEED_ENABLED=true` under a comment saying keep it false;
   one unauthenticated POST adds fictional people and facts to real memory.
@@ -1061,7 +1084,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 ### E. The app as a product
 
 ### F-050 [MAJOR] The first run is a dead end
-- Status: OPEN
+- Status: VERIFIED
+- Round 22 stock-take (079ddab): closed. The first run is three steps with an Allow button, a settings button after a permanent refusal, and a Bluetooth button; pictures committed.
 - Commit: 25fae9d   File: app/.../ui/OperatorScreen.kt:145-150,423,437,696
 - What goes wrong (traced): START LISTENING is disabled with "Microphone permission is required."
   and no button; the only request is GRANT MICROPHONE five panels down under "Audio test".
@@ -1071,8 +1095,9 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   reported only in "Last event", the last row of the last panel.
 - Suggested fix: R-20, R-21.
 
-### F-051 [MAJOR] The screen states things that are not true
+### F-051 [MINOR] The screen states things that are not true
 - Status: OPEN
+- Round 22 stock-take (079ddab): still open, and only this: on Diagnostics, "Glasses — (Milestone 3)" and "Remote controller — (Milestone 15)" are hard-coded, and "listening" is shown whenever unasked remarks are on (`OperatorScreen.kt:669,926-927`).
 - Commit: 25fae9d   File: glasses-meta/.../MetaCapabilities.kt:17-18; OperatorScreen.kt:648,895-896
 - What goes wrong (traced): "Camera video streaming - SUPPORTED ... wired in Milestone 16" while
   `mwdat-camera` is not a dependency and the phone has no `/look` call. "Glasses - (Milestone 3)"
@@ -1082,15 +1107,17 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: remove or make true. R-20.
 
 ### F-052 [MAJOR] Developer controls that can do harm sit on the product screen
-- Status: OPEN
+- Status: VERIFIED
+- Round 22 stock-take (079ddab): closed. UNREGISTER asks first, MOCK buttons show only in debug builds, and all of it is behind Settings > About > Diagnostics. The mock kit in the debug build is carried in F-114.
 - Commit: 25fae9d   File: glasses-meta/.../MetaGlassesManager.kt:188-210; OperatorScreen.kt:836
 - What goes wrong (traced): UNREGISTER is one tap, no confirmation, beside REGISTER. Five MOCK
   buttons ship in every build; "MOCK: ENABLE KIT" enables the mock device layer in the live
   process (effect on real glasses is HW).
 - Suggested fix: debug builds only; confirm unregister.
 
-### F-053 [MAJOR] The remote path cannot work for the glasses, and "push to talk" does not capture
+### F-053 [MINOR] The remote path cannot work for the glasses, and "push to talk" does not capture
 - Status: OPEN
+- Round 22 stock-take (079ddab): still open, and only this: with the app on screen, "next track" on a headset asks Operator (`MainActivity.kt:84,92` use the key set that includes next and previous); a key-up with no key-down is a tap. The rest is F-240.
 - Commit: 25fae9d   File: app/.../MainActivity.kt:51-71; OperatorContainer.kt:171
 - What goes wrong (traced): key events arrive only through `Activity.onKeyDown`, so nothing works
   with the screen off, and Bluetooth headset buttons are delivered through the media session, not
@@ -1100,15 +1127,17 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 - Suggested fix: R-30.
 
 ### F-054 [MAJOR] The whole screen recomposes about 50 times a second while listening
-- Status: OPEN
+- Status: VERIFIED
+- Round 22 stock-take (079ddab): closed. The level has its own flow rounded to sixteenths and the main state no longer carries it.
 - Commit: 25fae9d   File: ListenController.kt:142-144; OperatorViewModel.kt:84-112
 - What goes wrong (mechanism traced; magnitude HW): `level` is written per 20 ms frame into one
   state object every panel reads; `glassesActions` builds 12 new lambdas per emission. The typed
   QUESTION field round-trips through that flow and can drop characters.
 - Suggested fix: a separate throttled level flow; goes away with R-20.
 
-### F-055 [MAJOR] The installable build cannot work as installed
+### F-055 [MINOR] The installable build cannot work as installed
 - Status: OPEN
+- Round 22 stock-take (079ddab): still open, and only this: the APK that CI uploads is signed with that run's key and carries no pairing token, so it cannot update an installed build and opens as "not paired". Say so where it is uploaded, or stop uploading it. Release and cleartext are F-291.
 - Commit: 25fae9d   File: app/build.gradle.kts:17-20,46,60-65; .github/workflows/android.yml
 - What goes wrong (traced): the CI debug APK has no backend URL (neither `local.properties` nor
   the env is set), so it always says "No backend URL configured". Each CI run signs with a fresh
@@ -1119,7 +1148,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   icon; one version.
 
 ### F-056 [MINOR] Contrast and layout
-- Status: OPEN
+- Status: VERIFIED
+- Round 22 stock-take (079ddab): closed. Superseded: the screen it measured is now Diagnostics; the look of the product screens is F-232.
 - Commit: 25fae9d   File: app/.../ui/theme/OperatorTheme.kt:17-27; ui/components/Panels.kt:55,75
 - What goes wrong (computed, not seen): panel titles and the "No backend configured" warning are
   about 3.5:1 on the surface colour; "NOT IMPLEMENTED" is about 1.5:1; all button labels are 11 sp.
@@ -1129,6 +1159,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-060 [MAJOR] Tests that would stay green with the behaviour removed
 - Status: OPEN
+- Round 22 stock-take (079ddab): seven named breakages still pass every test: the uploads not cancelled on stop; the resume job not cancelled on mute; the noise-floor adaptation deleted; the detector's reset not resetting; calibration 50 frames to 26; the `/decide` transcript caps removed; the generation guard in `SpeechController` removed. "Only model calls are billed" still checks no cost.
 - Commit: 25fae9d
 - `ListenControllerTest."stopping closes the microphone and discards speech in progress"`: feeds
   30 frames, all inside the 50-frame calibration; no utterance ever exists. Passes with
@@ -1166,6 +1197,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-061 [MAJOR] Nothing tests the parts that fail
 - Status: OPEN
+- Round 22 stock-take (079ddab): the screens, the look route and the glasses module have tests now. None for `OperatorViewModel`, `TranscriptionService`, key routing in `MainActivity`, `ContinuousMicrophone`, `CommunicationLink`, the speech player, the feedback store; one encode test for the backend client; no contract test between the two halves' messages. The three mode factors in `ConversationPolicy` can each be a constant with 383 of 383 passing.
 - Commit: 25fae9d
 - No tests at all: `OperatorViewModel` (where mute lives), `TranscriptionService`, `MainActivity`
   key routing, `ContinuousMicrophone`, `CommunicationLink`, `AndroidStreamingSpeechPlayer`,
@@ -1178,6 +1210,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-062 [MINOR] Ways CI is green without proof, and docs that contradict the code
 - Status: OPEN
+- Round 22 stock-take (079ddab): an emulator job exists. Left: no lint; cancel-in-progress on pushes; the database job calls only health and one memory test. Documents that contradict the code: `ARCHITECTURE.md` "no files, no uploads", README "silence never leaves the device", the prompts README "No prompt is committed yet", `MEMORY_SCHEMA.md` "Not yet" for things that exist, `CURRENT_STATUS.md` saying the glasses are not wired.
 - Commit: 25fae9d
 - No lint, no instrumented or emulator test; `allWarningsAsErrors` only on core and backend;
   `cancel-in-progress` means intermediate commits are never proven; the integration job never
@@ -1335,6 +1368,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-086 [MINOR] Smaller items from round 3
 - Status: OPEN
+- Round 22 stock-take (079ddab): still open, and only this: "Hey Operator, who won." then "The Chiefs game last night." 0.4 s later is a question "who won." and room talk; "It starts at 7 p.m. It ends at nine. Bring a coat. Doors open early." counts as three sentences and the two-sentence cut returns three. HW: speak during the tones; is the first word lost.
 - Round 5 (adf4a6f): most items done. Open: a split question whose second half starts a new sentence, "7 p.m. It", cue clipping.
 - Commit: 48d9a3f
 - "Thanks Operator, what about tomorrow?" is no longer addressed (read; the follow-up window may
@@ -1356,6 +1390,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-087 [MAJOR] New tests that do not prove the new behaviour
 - Status: OPEN
+- Round 22 stock-take (079ddab): the route walk, the 13 s cap and the zero-retention bodies are caught now. Not caught: the transcription filter; the loss counter; `reopen()` made a no-op. No tests for `TranscriptionService`, the container wiring beyond the emulator test, `CuePlayer`, the speech player, `CommunicationLink`.
 - Round 5 (adf4a6f): the route-walk test and tests for the cap, counter, stop-twice, deadline and headset return are in. Open: `TranscriptionService`, container wiring, `CuePlayer`, `CommunicationLink`, the transcription filter.
 - Commit: 48d9a3f
 - Access gate: every route test uses `openModule`, which disables the gate. Only `GET /memory` is
@@ -1424,6 +1459,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-093 [MINOR] Smaller items from round 4
 - Status: OPEN
+- Round 22 stock-take (079ddab): still open, and only this: the name model is awaited with `runBlocking` from the listening job on the main thread, so START during loading freezes the screen until it is in (HW: cold start, tap at once); no source is given for the keyword model's licence; `moveInto` copies active memories only and says so nowhere; the README does not say a first build needs the network.
 - Round 5 (adf4a6f): START panel now says when the phone cannot spot the name. Open: loading off the main thread, the model licence source, `moveInto` links, README note.
 - Commit: eb20724
 - If the model cannot load, everything is uploaded as before. That is a privacy downgrade the
@@ -1535,6 +1571,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-104 [MINOR] Smaller items from round 6
 - Status: OPEN
+- Round 22 stock-take (079ddab): still open, and only this: the system block says "Trigger: DIRECT_REQUEST" while the user turn and the prompt say DIRECT_ADDRESS.
 - Round 7 (9a25a8e): most items fixed. Open: `Trigger: DIRECT_REQUEST` in the context block. "Sir" left for the owner.
 - Commit: e0aedd7
 - Prompt v2: it never mentions the "ask for a search" signal that the user turn introduces, and
@@ -1668,6 +1705,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-114 [MINOR] Smaller camera items, and what only the glasses can answer
 - Status: OPEN
+- Round 22 stock-take (079ddab): the look questions are fixed. Left: the mock kit is in every build and the only build that works shows the MOCK buttons; `MetaCapabilities` claims background operation the manifest does not declare; `META_GLASSES.md` says the camera is not wired; `/look` trusts the content type and has no rate of its own. HW rows: camera against the Bluetooth microphone and speaker; how long the capture light stays on; phone pocketed, screen off; a label and a menu; ENABLE KIT with real glasses paired.
 - Commit: 9a25a8e
 - MOCK buttons and the mock device kit still ship in every build (F-052).
 - `MetaCapabilities` says background operation is supported; the manifest declares only a
@@ -1685,7 +1723,8 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
   exist in the shapes used (nothing here can check that); legibility at the chosen resolution.
 
 ### F-115 [MAJOR] The camera tests pass with the rules removed
-- Status: OPEN
+- Status: VERIFIED
+- Round 22 stock-take (079ddab): closed. The camera rule is pinned: letting an un-named or by-ear question use the camera fails a unit test and the exchange suite (three breakages tried); its leftover is F-133.
 - Round 8 (b216a7d): the sentences are tests now. Left: see F-133.
 - Commit: 9a25a8e
 - `LookingRulesTest` has no negative case for any sentence in F-110 and one sentence each for the
@@ -1782,6 +1821,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-123 [MINOR] Smaller weather items and unproven lines
 - Status: OPEN
+- Round 22 stock-take (079ddab): still open, and only this: the place list has 171 rows under 500 people and 321 repeated name-and-state pairs, no Gypsum, Kansas, no Puerto Rico; three lines pass untested (the outer lookup timeout, the 5 s search reserve, the search-off switch). HW (live, with the owner's yes): one real weather question.
 - Round 9 (8bb67d7): credit is in the README; same-state repeats are dropped at load (no test sees it). Open as listed in the reply.
 - Commit: 9a25a8e
 - The place list: 171 US rows under 500 people, 321 duplicate name-and-state pairs, 38 names the
@@ -1876,6 +1916,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-133 [MINOR] Smaller items from round 8
 - Status: OPEN
+- Round 22 stock-take (079ddab): still open, and only this: "who makes this", "how many people are in line", "is anyone behind me" are refused as questions about a person; a capture that starts and fails is silent; the 402 on `/ai/respond` and `/transcribe` can be removed with tests green. HW: ask a look question and say "never mind" at once; does the light go out.
 - Round 9 (4543a6c): menu, Jack Daniel's and the number plate fixed (reproduced); camera access is decided in `ask(turn)` with no path that defaults to allowed. Left: F-141.
 - Commit: b216a7d
 - The reply filter now refuses harmless things (reproduced): "A menu: burger 12 dollars, fries 4
@@ -1933,6 +1974,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-141 [MINOR] Looking and the reply filter: what is left
 - Status: OPEN
+- Round 22 stock-take (079ddab): still open, and only this: the reply filter refuses ordinary labels as people ("A box of Kellogg's Corn Flakes.", "A bottle of Johnson's baby shampoo."), and "A Ford F-150 parked outside McDonald's." comes back as "I got an answer I couldn't make sense of"; after a look only a placeholder is kept, so "Operator, can you repeat that?" has nothing to repeat.
 - Commit: 4543a6c
 - The reply filter still refuses ordinary things a camera is for (reproduced with the real class):
   "Specials: Caesar salad 9, Margherita pizza 14, Tiramisu 7." and "It's a Ben & Jerry's ice cream
@@ -2040,6 +2082,7 @@ engine's routing, and ran them against the bundled list from eight home towns.
 
 ### F-153 [MINOR] Unproven lines in the weather fix
 - Status: OPEN
+- Round 22 stock-take (079ddab): still open, and only this: the abroad size comparison in `Places.kt:361` can be replaced by `true` with every test green.
 - Round 11 (eb82016): 28 of 63 one-line changes to `Places`, the tracker and `WeatherService` still pass every test, including the single clock and the whole alert ranking. `PlacesTest` does not contain 78 of the 158 listed sentences, the four failing ones among them.
 - Commit: 8bb67d7
 - Seventeen changes to `Places`, `WeatherQuestion` and the tracker were made one at a time with
@@ -2122,7 +2165,8 @@ sentences through the parser myself. "[ran]" is real output.
   glasses, notify instead of speaking aloud.
 
 ### F-163 [MAJOR] Timers and reminders: wrong times, and a confirmation that needs the computer and money
-- Status: OPEN
+- Status: VERIFIED
+- Round 22 stock-take (079ddab): closed. Every listed case is right when run ("at 3" at 4 pm is tomorrow 3 PM; "Monday at 6" refused in words; "a timer for ten" is ten minutes; confirmations in the phone's own voice). What is left is F-183 and F-261.
 - Round 11 (5edf188): most of it is right now (run): a bare hour means waking hours, "wake me up tomorrow at 6" is 6 am, the day is kept when the time is asked, "cancel the timer" leaves reminders alone, there is a list and cancel-one, "Call my mom." is taken as the words, a bare number is minutes, the missed phrasings work, repeats and two times are refused in words, "never mind" takes a timer back, and confirmations use the phone's own voice. Left: F-183.
 - Commit: 174aa0a   File: core/.../tools/LocalRequest.kt:70-150; app/.../tools/LocalTools.kt:32-92;
   DecisionController.kt:147-151,263
@@ -2173,6 +2217,7 @@ sentences through the parser myself. "[ran]" is real output.
 
 ### F-165 [MAJOR] The new tests pass with the behaviour removed
 - Status: OPEN
+- Round 22 stock-take (079ddab): 14 of 18 breakages are caught now. Not caught: the same-subject and of-one-sort checks in `MemoryVoice.outdatedBy`; a recorded clip never prepared; an alarm saved as a plain reminder. No test for the container's announce and tell, `ReminderNotifier`, `ReminderAlarm`.
 - Round 12 (0bcc37e): all 11 earlier survivors still survive, and 30 of 64 new one-line changes pass, among them: the 15 s limit on "still set", the read-back window never expiring, "forget that" on the phone working without the name, a repeated turn number not counting as a gap, and a digit no longer being secret. Nothing tests the turn counter in `DecisionController` or the container's dismissal branch.
 - Round 11 (5edf188): 58 of 69 one-line changes are now caught. Still passing with the behaviour removed: the same-subject check, the recorded clip never being prepared, the comma half of the un-named rule, "right" and "ok" added to the yes list, the of-one-sort comparison, an alarm stored as a plain reminder. No test covers withholding memories from an un-named question on the model path, `named` reaching the backend, the container's `announce`, the notifier or the alarm receiver.
 - Commit: 174aa0a
@@ -2188,8 +2233,9 @@ sentences through the parser myself. "[ran]" is real output.
 
 ### Q. Round 11, part 1 (eb82016): weather acceptance run
 
-### F-170 [MAJOR] What is left before Phase 4 meets the bar
+### F-170 [MINOR] What is left before Phase 4 meets the bar
 - Status: OPEN
+- Round 22 stock-take (079ddab): still open, and only this: after "Which town do you mean?", "Tahoe" or "I don't know" gets no word and no tone; say "I need the town and the state."
 - Round 12 (261ee86): fixed (run): capitalised ordinary words after a lead, "New York state", "Denver or here", "Reno" from Dallas, first names after "what about", lower-case names after "for" and before "weather", and the alert ranking is now "first unless on a short list". Left: F-220, and the three which-town items the reply lists as open (two breaths, "what about tomorrow" after the town, no line for an answer that is no town).
 - Commit: eb82016   File: backend/.../weather/Places.kt:145,184-190,221-227,266-267; weather/WeatherService.kt:152,265;
   core/.../conversation/ConversationTracker.kt:94
@@ -2229,7 +2275,8 @@ sentences through the parser myself. "[ran]" is real output.
   Phase 4 is accepted off the hardware**; the rest may follow as minor items.
 
 ### F-171 [MINOR] A backend test that passes or fails by timing
-- Status: OPEN
+- Status: VERIFIED
+- Round 22 stock-take (079ddab): closed. The cause was two requests writing to a plain list; it is synchronised, and the test passed 12 of 12 runs under load.
 - Commit: 5edf188   File: backend/src/test/kotlin/com/operator/backend/decision/LookingUpTest.kt:129-135
 - What goes wrong: CI for 5edf188 failed in `home is where nobody said, whatever somebody else was
   talking about` (`expected: <[38.8403,-97.6114]> but was: <[]>`). The same commit passes here
@@ -2286,6 +2333,7 @@ memory package from this commit and drove them; "run" is real output.
 
 ### F-182 [MAJOR] Reminders and alarms: what is left
 - Status: OPEN
+- Round 22 stock-take (079ddab): still open, and only this: a timer or reminder set with notifications off and no glasses is confirmed and then never delivered (only alarms check); "Missed" depends on a delay inside the process, so if it dies while ringing nothing is left; "already shown" is in memory only, so a kept reminder rings again after a restart. HW: a two-minute reminder with the glasses on the table; an alarm with the phone locked: loud enough to wake.
 - Round 12 (0bcc37e): the overdue reminder at app start is fixed on a model of the new declaration order. The rest was read, not run: STOP action, five-minute limit, "Missed", refusal with notifications off, reminders hidden on a locked screen. Left: "Operator, stop", "turn it off" and "snooze" do not stop a ringing alarm (only "stop the alarm" does); "Missed" is lost if the process dies while ringing; a kept reminder rings again after a restart; a timer or reminder is still accepted with notifications off and no headset, and then never delivered. All of it is on the plug-in-day list.
 - Commit: 5edf188   File: app/.../di/OperatorContainer.kt:195,236-252; app/.../tools/Reminders.kt:42,71,89;
   app/.../tools/ReminderNotifier.kt:22-53; app/.../audio/CuePlayer.kt:143
@@ -2308,8 +2356,9 @@ memory package from this commit and drove them; "run" is real output.
   notifications off; a stop action, a timeout, and "stop the alarm"; no reminder text in the
   notification, or `VISIBILITY_SECRET`.
 
-### F-183 [MAJOR] Memories read aloud that should not be, and times still wrong
+### F-183 [MINOR] Memories read aloud that should not be, and times still wrong
 - Status: OPEN
+- Round 22 stock-take (079ddab): still open, and only this: "remind me that I have a dentist appointment at 5" sets the reminder for 5:00 PM itself.
 - Round 12 (0bcc37e): the summary now gives a count and subjects, "Say my name first" is limited to once a minute in the phone's voice, and every time phrase I listed is right (run). Left: F-201 (value-first secrets, sensitive memories without a digit), and small time items: "half past five" is not understood; "remind me that I have a dentist appointment at 5" sets a reminder at 5.
 - Commit: 5edf188   File: backend/.../memory/MemoryVoice.kt:131,161; decision/ModelDecisionEngine.kt:261-266;
   memory/MemoryScopePolicy.kt:35; core/.../tools/LocalRequest.kt:224-265
@@ -2491,7 +2540,8 @@ memory package from this commit and drove them; "run" is real output.
   is not for Operator.
 
 ### F-191 [MAJOR] The new screens: what I saw, and what is missing
-- Status: OPEN
+- Status: VERIFIED
+- Round 22 stock-take (079ddab): closed. Each item is done or carried in F-232 and F-233; 38 pictures are committed.
 - Round 13 (ede8a4b): the reference pictures are committed and CI verifies them (20 pictures, green at ede8a4b). Everything else in this finding stands and is carried, with the code review, into F-230 to F-233.
 - Commit: 99ac3d1   File: app/src/main/kotlin/com/operator/app/ui/{HomeScreen,Orb,FirstRun,SettingsSheet,Front}.kt;
   app/src/test/.../ui/ScreensTest.kt; .github/workflows/android.yml
@@ -3973,3 +4023,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 21 part 2, 6fa6cc2: F-350 verified; no blocker open; F-370 opened.
 - Round 22: the owner chose Tailscale for away-from-home use; F-291 says what that takes.
 - Round 22 part 1, 079ddab: F-380 (blocker) opened; F-370 narrowed.
+- Round 22 part 2: stock-take of 33 old findings: 8 closed, 7 lowered to minor with one item each, 18 still open with a short list.
