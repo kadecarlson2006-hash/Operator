@@ -4,7 +4,17 @@ Reviewed up to: e77b910 for the exchanges; b3f3aab, 510e4a2, 261ee86, 0bcc37e ar
 Verdict: CHANGES NEEDED
 Round: 12
 
-Open: 2 BLOCKER, 23 MAJOR, 13 MINOR. Verified: 70. Plus the build requirements in Part 2.
+Open: 2 BLOCKER, 23 MAJOR, 13 MINOR. Verified: 72. Plus the build requirements in Part 2.
+
+## Round 12 summary, part 2 (0bcc37e): memory and reminders
+
+- F-180 and F-181 are verified as written: every sequence from round 11 now behaves.
+- Two blockers replace them, narrower again (F-200, F-201). One is new in this commit: a clock
+  question heard in two pieces, with no name, removes the reminder just set.
+- **Your question is answered in F-200: yes, the name everywhere.** One rule with no exceptions:
+  without the name nothing is created, changed, completed, confirmed or removed. Each exception so
+  far has been a hole a round later.
+- R-41 and R-42 remain not accepted until F-200 and F-201 close.
 
 ## Round 12 summary, part 1 (e77b910 exchanges; 99ac3d1 screens seen)
 
@@ -1916,6 +1926,7 @@ sentences through the parser myself. "[ran]" is real output.
 
 ### F-165 [MAJOR] The new tests pass with the behaviour removed
 - Status: OPEN
+- Round 12 (0bcc37e): all 11 earlier survivors still survive, and 30 of 64 new one-line changes pass, among them: the 15 s limit on "still set", the read-back window never expiring, "forget that" on the phone working without the name, a repeated turn number not counting as a gap, and a digit no longer being secret. Nothing tests the turn counter in `DecisionController` or the container's dismissal branch.
 - Round 11 (5edf188): 58 of 69 one-line changes are now caught. Still passing with the behaviour removed: the same-subject check, the recorded clip never being prepared, the comma half of the un-named rule, "right" and "ok" added to the yes list, the of-one-sort comparison, an alarm stored as a plain reminder. No test covers withholding memories from an un-named question on the model path, `named` reaching the backend, the container's `announce`, the notifier or the alarm receiver.
 - Commit: 174aa0a
 - Each of these was changed with all 19 tests in the three new files still green: cancel reports
@@ -1988,7 +1999,8 @@ A sub-review compiled all of `:core`, the phone's `LocalTools` and `Reminders`, 
 memory package from this commit and drove them; "run" is real output.
 
 ### F-180 [BLOCKER] Two un-named lines still change things
-- Status: OPEN
+- Status: VERIFIED
+- Round 12 (0bcc37e): run: an un-named "forget it", "cancel" or "never mind" leaves the reminder and says once "That's still set. To cancel it, say my name first."; by name it is cancelled. Un-named words are read back and need a yes; an un-named "what time is it" no longer wipes the open question. What this fix opened, and the un-named yes you asked about, are in F-200.
 - Commit: 5edf188   File: app/.../di/OperatorContainer.kt:325; core/.../conversation/ConversationTracker.kt:155;
   app/.../tools/LocalTools.kt:44,75,88
 - What goes wrong (run):
@@ -2004,7 +2016,8 @@ memory package from this commit and drove them; "run" is real output.
   the name. An un-named line never clears the open question.
 
 ### F-181 [BLOCKER] The wrong memory can be deleted
-- Status: OPEN
+- Status: VERIFIED
+- Round 12 (0bcc37e): run: every sequence I listed now behaves (the timer is taken back and the code kept; a pending deletion dies on "never mind"; "forget the car" no longer finds the carpenter), and the question names the subject and the day. Three ways a memory can still go or be spoken are in F-201.
 - Commit: 5edf188   File: backend/.../memory/MemoryVoice.kt:46-57,117
 - What goes wrong (run):
   - "Forget that" after something else: "Operator, remember that the garage code is 4417",
@@ -2025,6 +2038,7 @@ memory package from this commit and drove them; "run" is real output.
 
 ### F-182 [MAJOR] Reminders and alarms: what is left
 - Status: OPEN
+- Round 12 (0bcc37e): the overdue reminder at app start is fixed on a model of the new declaration order. The rest was read, not run: STOP action, five-minute limit, "Missed", refusal with notifications off, reminders hidden on a locked screen. Left: "Operator, stop", "turn it off" and "snooze" do not stop a ringing alarm (only "stop the alarm" does); "Missed" is lost if the process dies while ringing; a kept reminder rings again after a restart; a timer or reminder is still accepted with notifications off and no headset, and then never delivered. All of it is on the plug-in-day list.
 - Commit: 5edf188   File: app/.../di/OperatorContainer.kt:195,236-252; app/.../tools/Reminders.kt:42,71,89;
   app/.../tools/ReminderNotifier.kt:22-53; app/.../audio/CuePlayer.kt:143
 - What goes wrong (read, with one model run; the rest needs the phone):
@@ -2048,6 +2062,7 @@ memory package from this commit and drove them; "run" is real output.
 
 ### F-183 [MAJOR] Memories read aloud that should not be, and times still wrong
 - Status: OPEN
+- Round 12 (0bcc37e): the summary now gives a count and subjects, "Say my name first" is limited to once a minute in the phone's voice, and every time phrase I listed is right (run). Left: F-201 (value-first secrets, sensitive memories without a digit), and small time items: "half past five" is not understood; "remind me that I have a dentist appointment at 5" sets a reminder at 5.
 - Commit: 5edf188   File: backend/.../memory/MemoryVoice.kt:131,161; decision/ModelDecisionEngine.kt:261-266;
   memory/MemoryScopePolicy.kt:35; core/.../tools/LocalRequest.kt:224-265
 - What goes wrong (run):
@@ -2195,6 +2210,72 @@ memory package from this commit and drove them; "run" is real output.
   step dots; chevrons or values on every settings row; a real voice choice or drop the row.
 - Not yet reviewed: the code behind these screens, state survival, the Compose tests, TalkBack
   labels beyond the orb. That is round 13, with de0627b, 7fa86d9 and fa3f1b8.
+
+
+### T. Round 12, part 2 (0bcc37e): "when unsure, change nothing" re-checked
+
+A sub-review refreshed its harness to this commit (77 of the repo's tests running offline) and
+drove the real tracker, phone tools, reminders and memory code. "Run" is real output.
+
+### F-200 [BLOCKER] An un-named line can still change things: a question heard in two pieces deletes the reminder just set
+- Status: OPEN
+- Commit: 0bcc37e   File: app/.../tools/LocalTools.kt:83-89,157-159
+- What goes wrong (run):
+  - New in this commit. "Operator, remind me at 5 to call mom", "I'll remind you in 1 hour: call
+    mom." Then anyone says "what time" ... "is it" in two breaths, with no name. The joined line
+    is a clock question, which is allowed un-named, and it carries `continues = true`, so the
+    code treats the reminder as the thing being re-said and removes it: "It's 4:00 PM.", and
+    "Operator, what reminders do I have" answers "No reminder is set." The same happens with a
+    timer, and three minutes later, since nothing ages the "latest" reminder out. Said in one
+    breath, the reminder survives.
+  - A bystander's answer to "When should I remind you?" or "For how long?" is taken with no
+    read-back: un-named "at nine" gives "I'll remind you at 9:00 PM: call Dana."; "two hours"
+    starts a timer; "three" sets an alarm for 3 am.
+  - The read-back for un-named words accepts an un-named yes, so two lines from anyone write the
+    reminder's text; an un-named "no" loops "Then what about?" without limit.
+- Suggested fix, and the answer to your question ("say so if you want the name there too"):
+  **yes.** Three rounds have each closed one un-named path and opened another, because the rule
+  has exceptions. Make it one rule with none: **without the name, nothing is created, changed,
+  completed, confirmed or removed.** An un-named line may be answered only when answering changes
+  nothing and reveals nothing private (the clock, the date, time left). The missing time, the
+  missing words, and every yes need the name; "Operator, at nine", "Operator, call Dana",
+  "Operator, yes". When Operator has asked a question and hears an un-named reply, it says once,
+  in the phone's voice, "Say my name with that." That costs the user one word and removes this
+  whole class. The continuation case is then covered by the same rule: a continuation never
+  removes anything unless the whole joined line was named.
+
+### F-201 [BLOCKER] A memory can still be deleted by a yes meant for something else, and a secret said first is spoken aloud
+- Status: OPEN
+- Commit: 0bcc37e   File: backend/.../memory/MemoryVoice.kt:60-72,86,140,149,158-162,191; decision/DecisionRoutes.kt:141-142;
+  memory/MemoryScopePolicy.kt:27-28
+- What goes wrong (run):
+  - "Operator, forget the garage code", "Forget the one about the garage code, saved today? Say:
+    Operator, yes." Then an un-named "what's the weather in Paris" is answered by the model,
+    ending in a question. "Operator, yes", meant for that, answers "Forgotten." Un-named questions
+    and Operator's own unasked remarks do not advance the turn number, so there is no gap, and
+    the route hands every named line to the memory code first and ignores what it was a reply to.
+    The window is 30 s for a yes and 60 s for "forget that".
+  - A secret stated value-first is treated as the subject. "Remember that swordfish is the wifi
+    password", then "what do you know about me": "I remember 14 things: your SSN, your wife,
+    Swordfish, ...". "Forget my password": "Forget the one about Swordfish, saved today?"
+  - The confirmation can say more than the user did: "forget the drawer" gets "Forget the one
+    about your herpes medication, saved today?"; "forget Dana" gets "... about your affair with
+    Dana ...". The summary speaks subjects such as "your SSN" and "your HIV test".
+  - Forget still matches another word through the plural rule: with only "Dana cares about being
+    on time" stored, "forget the car" asks about "the car" and a yes deletes it; "forget the
+    plan" deletes "The planes leave from gate 12".
+  - After a gap drops a pending deletion, the "Operator, yes" the user was told to say goes to
+    the model and nothing says the memory was kept.
+  - With speaking up unasked on, room talk still retrieves sensitive memories that have no digit:
+    "what was that test result" hands the model "My HIV test was negative"; likewise the spare
+    key, a salary, a diagnosis, a maiden name. (Whether the model says them is not measured.)
+- Suggested fix: a pending deletion and "just stored" end whenever Operator says anything else,
+  and a yes that is a reply to another question is never taken. The confirmation and the summary
+  use only words the user just said or a neutral handle ("the one you saved today at 3:40",
+  "two saved today, five older"), never the stored subject. "s" and "es" endings only where
+  English has them. A yes with nothing waiting is answered by the memory code: "Nothing was
+  waiting. Nothing was forgotten." Unasked retrieval gets only memories the user marked as fine to
+  bring up; the default for anything stored by voice is "only when I ask by name".
 
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
@@ -2447,3 +2528,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 11 part 1, eb82016: weather acceptance run; F-120, F-101, F-151, F-152, F-122 verified; F-150 reopened on one rule; F-170, F-171 opened.
 - Round 11 part 2, 5edf188: F-162, F-164 verified; F-160, F-161 reopened (narrower); F-180 to F-183 opened.
 - Round 12 part 1: R-46 partly met (F-190, with exchanges to paste); first look at the new screens (F-191).
+- Round 12 part 2, 0bcc37e: F-180, F-181 verified; F-200, F-201 opened (blockers); the build agent's question answered.
