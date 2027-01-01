@@ -50,14 +50,6 @@ jobs:
       - name: Assemble debug APK
         run: ./gradlew :app:assembleDebug -Poperator.metaSdk=true --no-daemon
 
-      - name: Upload debug APK
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: operator-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-
       - name: The screens look as they should
         id: screens
         run: ./gradlew :app:testDebugUnitTest --tests '*ScreensTest' -Poperator.screens=verify -Poperator.metaSdk=true --no-daemon

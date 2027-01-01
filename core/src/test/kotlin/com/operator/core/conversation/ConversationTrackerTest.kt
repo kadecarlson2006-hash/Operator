@@ -207,6 +207,13 @@ class ConversationTrackerTest {
     }
 
     @Test
+    fun `the floor is the user's for eight seconds after the name`() = listOf(8_900L to true, 9_100L to false).forEach { (at, asked) ->
+        val t = ConversationTracker()
+        t.onHeard("Hey Operator.", 0, 1_000)
+        assertEquals(asked, t.onHeard("the tallest mountain in Africa", at, at + 1_500) is Turn.Question, "$at")
+    }
+
+    @Test
     fun `thanks with the name after it ends the conversation`() = listOf("Thanks, Operator.", "thank you operator", "Stop, Operator!").forEach {
         val t = ConversationTracker()
         t.onOperatorFinished(0)

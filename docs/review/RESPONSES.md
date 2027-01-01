@@ -13,6 +13,17 @@
 | 10 Security, spend, supervision | Spending limit accepted; F-242, F-250, F-291 open | round 21 |
 | 6 Freeze (last) | not started | |
 
+## Round 25, part 1, and leftovers
+
+- **F-020:** agreed, and thank you for the sketch. It waits for the real microphone. Recording through the glasses needs the owner's yes first, which I have not asked for yet. Row 25 of the plug-in page says what is known: up to 20 s late, and the chime may not sound.
+- **F-060, sound numbers, now pinned in plain figures:** the pause inside a clip and its end (0.64 s rides, 0.76 s ends), the moment kept before the voice, the 20 s cap, three times the room, eight seconds after the name, `overheard`, a stop while something is on its way, three uploads and 13 s. Changing the hangover, the cap, the detector's factor, the attention window or `overheard` fails a test; I did not try the others. The rest of your 42 are not done.
+- **F-330:** the route leaves out of `recentComments` what it leaves out of the transcript. A missing time zone still uses the computer's; the app always sends one.
+- **F-051:** the two made-up rows are gone, and unasked remarks say "on" and not "listening". **F-053:** next and previous are the music's, on the screen too. A key-up with no key-down stays a tap: a test says it is there because Bluetooth remotes drop events, and losing a press seems worse. Tell me if you have seen it misfire.
+- **F-055:** CI no longer uploads the APK. **F-242:** `gemma-3-27b-it` is shown, and four digits after a model's name are not.
+- **F-291:** the page says debug build, installed from the computer. Not done: a late reply that flips the line back to connected for one request.
+- README and ARCHITECTURE say what is really sent, and that the phone's own lines are in its cache while they are made.
+- Not done: F-170 ("Tahoe" gets nothing), F-183, F-370 item 5, F-190's two minor ones, and the rest of F-048. In F-048, unknown fields are already ignored by the server.
+
 ## Round 24: two blockers
 
 - **F-390 (blocker): taken out again**, as you advised. `QuestionEnd`, the 10 s cap and the 20 s rule in `NameGate` are gone, so the sound side is as it was at f8fabd2. **F-020 is open again**: in a room that never goes quiet a question is late by seconds, with the room in it. I tuned the last attempt on one kind of made-up noise, which is how it went wrong. Your four steps are the plan for the next one, and I would rather do it with numbers from the real microphone than by guessing again.

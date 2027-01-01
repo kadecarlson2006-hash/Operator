@@ -42,7 +42,7 @@ You never have to paste a key or a password anywhere except in Tailscale's own s
 - The computer is on, awake, online, and Operator is running on it. If it goes to sleep, nothing works away from home:
   Windows Settings, System, Power, and set sleep to Never while plugged in.
 - The phone's own Tailscale sign-in runs out too, after some months. Then open Tailscale and sign in again.
-- This works with the app as it is installed now, from your computer. There is no store version.
+- This is a debug build, installed from your computer. It cannot be updated from a store.
 - It may be slower than at home, and it uses some mobile data.
 - **Battery is not known yet.** Compare a day with it and a day without.
 

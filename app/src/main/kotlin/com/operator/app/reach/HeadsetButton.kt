@@ -19,6 +19,9 @@ val REMOTE_KEYS = setOf(
     KeyEvent.KEYCODE_MEDIA_PREVIOUS,
 )
 
+/** Those that ask something of Operator. Next and previous belong to the music. */
+val PRESS_KEYS = REMOTE_KEYS - setOf(KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+
 /**
  * A headset's button while Operator is listening with the screen off (R-30).
  *
@@ -85,7 +88,6 @@ class HeadsetButton(
 
     private companion object {
         /** Next and previous belong to music, and mean nothing to Operator. */
-        val PRESS_KEYS = REMOTE_KEYS - setOf(KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
         const val HAND_BACK_MILLIS = 300L
     }
 }

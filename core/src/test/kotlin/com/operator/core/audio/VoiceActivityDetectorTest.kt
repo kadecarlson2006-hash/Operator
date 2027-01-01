@@ -51,6 +51,14 @@ class VoiceActivityDetectorTest {
     }
 
     @Test
+    fun `a voice has to be three times the room`() = listOf(2.6f to false, 3.5f to true).forEach { (times, heard) ->
+        val vad = VoiceActivityDetector()
+        repeat(100) { vad.accept(tone(0.05f)) }
+        repeat(3) { vad.accept(tone(0.05f * times)) }
+        kotlin.test.assertEquals(heard, vad.speaking, "$times")
+    }
+
+    @Test
     fun `a noisy room raises the floor so room noise alone is not speech`() {
         val vad = VoiceActivityDetector(onsetFrames = 2, minimumRms = 0.001f, calibrationFrames = 2)
         // Steady background hiss well above the absolute minimum, present from the first frame.

@@ -194,7 +194,8 @@ class NothingSaidIsLoggedByTheServerTest {
         assertEquals("OpenRouter 400: … quota_exceeded", ProviderError.forLog("OpenRouter 400: dana/biopsy2 quota_exceeded"))
         assertEquals("ElevenLabs 404: … voice_not_found", ProviderError.forLog("ElevenLabs 404: openai/dana-biopsy2 voice_not_found"))
         assertEquals("model …", ProviderError.forLog("model openai/4417-9911"))
-        listOf("openai/gpt-5.6-luna", "google/gemini-3.5-flash-lite", "openai/whisper-large-v3-turbo", "openai/text-embedding-3-small", "deepseek/deepseek-v4-flash", "openai/gpt-4o", "x-ai/grok-4-fast", "moonshotai/kimi-k2", "perplexity/sonar-pro").forEach { assertEquals("model $it", ProviderError.forLog("model $it")) }
+        assertFalse("4417" in ProviderError.forLog("model openai/gpt-4417").orEmpty())
+        listOf("openai/gpt-5.6-luna", "google/gemini-3.5-flash-lite", "openai/whisper-large-v3-turbo", "openai/text-embedding-3-small", "deepseek/deepseek-v4-flash", "openai/gpt-4o", "x-ai/grok-4-fast", "moonshotai/kimi-k2", "perplexity/sonar-pro", "google/gemma-3-27b-it").forEach { assertEquals("model $it", ProviderError.forLog("model $it")) }
         assertEquals("no reason given", ProviderError.forLog(null))
     }
 }

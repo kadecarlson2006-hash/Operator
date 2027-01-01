@@ -8,6 +8,7 @@ import com.operator.backend.memory.MemoryVoice
 import com.operator.backend.memory.MemoryWriteEngine
 import com.operator.backend.usage.Spender
 import com.operator.backend.usage.UsageTracker
+import com.operator.core.transcription.Speaker
 import com.operator.core.conversation.ConversationTracker
 import com.operator.core.decision.DecisionRequest
 import com.operator.core.decision.DecisionTrigger
@@ -168,7 +169,8 @@ fun Route.decisionRoutes(
             recentTranscript = open(transcript).joinToString("\n"),
             mode = mode,
             wit = wit,
-            recentComments = body.recentComments.map { it.take(MAX_TRANSCRIPT_LINE_CHARS) },
+            // Each is a line of the transcript too, and what is left out there is left out here.
+            recentComments = body.recentComments.filterNot { c -> "${Speaker.OPERATOR.label}: $c".let { it in body.transcript && it !in open(body.transcript) } }.map { it.take(MAX_TRANSCRIPT_LINE_CHARS) },
             muted = body.muted,
             question = question,
             named = body.named,

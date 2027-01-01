@@ -561,6 +561,70 @@ class ListenControllerTest {
         controller.stop()
     }
 
+    /** In plain numbers, so that changing one of them is a decision and not an accident. */
+    @Test
+    fun `a clip keeps a moment before the voice, rides out a pause, and ends soon after`() = runTest {
+        val mic = FakeMic()
+        val backend = FakeBackend()
+        val controller = ListenController(mic, backend, backgroundScope)
+        suspend fun talk(frames: Int) = repeat(frames) { n -> mic.frames.send(speech(0.15f + 0.1f * (n % 4))); runCurrent() }
+        suspend fun quiet(frames: Int) = repeat(frames) { mic.frames.send(silence()); runCurrent() }
+        controller.start(RouteSelection.Default)
+        quiet(55)
+        talk(30); quiet(32); talk(30)
+        assertEquals("0.64 s is a pause for breath", 0, backend.uploads.size)
+        quiet(38)
+        assertEquals("and 0.76 s is the end", 1, backend.uploads.size)
+        // 0.3 s before, 1.84 s of it, and 0.7 s after.
+        assertTrue("${backend.uploads[0].size / 640}", backend.uploads[0].size / 640 in 138..144)
+        controller.stop()
+    }
+
+    @Test
+    fun `a clip is never longer than twenty seconds`() = runTest {
+        val mic = FakeMic()
+        val backend = FakeBackend()
+        val controller = ListenController(mic, backend, backgroundScope)
+        controller.start(RouteSelection.Default)
+        repeat(55) { mic.frames.send(silence()) }
+        repeat(1_050) { n -> mic.frames.send(if (n % 12 > 8) silence() else speech(0.15f + 0.1f * (n % 4))); runCurrent() }
+        assertEquals(1, backend.uploads.size)
+        assertTrue("${backend.uploads[0].size / 640}", backend.uploads[0].size / 640 in 990..1_005)
+        controller.stop()
+    }
+
+    @Test
+    fun `what was only overheard is sent as that`() = runTest {
+        val seen = mutableListOf<Boolean>()
+        for (admission in listOf(Admission.SEND, Admission.OVERHEARD)) {
+            val mic = FakeMic()
+            val fake = FakeBackend()
+            val backend = object : OperatorBackend by fake {
+                override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?, overheard: Boolean): TranscribeResponse { seen += overheard; return fake.transcribe(pcm, sampleRateHz, channels, sessionId, overheard) }
+            }
+            val controller = ListenController(mic, backend, this, admits = { _, _, _, _ -> admission })
+            controller.start(RouteSelection.Default); mic.speakOnce(); advanceUntilIdle(); controller.stop()
+        }
+        assertEquals(listOf(false, true), seen)
+    }
+
+    @Test
+    fun `what was on its way at a stop is not added afterwards`() = runTest {
+        val mic = FakeMic()
+        val answer = kotlinx.coroutines.CompletableDeferred<TranscribeResponse>()
+        val backend = object : OperatorBackend by FakeBackend() {
+            override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?, overheard: Boolean): TranscribeResponse = answer.await()
+        }
+        val window = RollingTranscript()
+        val controller = ListenController(mic, backend, this, window)
+        controller.start(RouteSelection.Default); mic.speakOnce(); runCurrent()
+        controller.stop()
+        answer.complete(TranscribeResponse(text = "late", provider = "fake", audioSeconds = 0.5, latencyMillis = 30, empty = false))
+        advanceUntilIdle()
+        assertTrue(window.entries().isEmpty())
+        assertEquals(3 to 13_000L, ListenController.MAX_UPLOADS_IN_FLIGHT to ListenController.UPLOAD_TIMEOUT_MILLIS)
+    }
+
     @Test
     fun `a failure to be heard is reported`() = runTest {
         val mic = FakeMic()

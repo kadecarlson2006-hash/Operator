@@ -52,7 +52,7 @@ The numbers below are under Settings, Diagnostics.
 | 22 | Ask from the notification on the lock screen, from the quick-settings tile, and from the widget | Each one is answered |
 | 23 | "Operator, remind me at five to call Dana", then "Operator, never mind". Then set it again, ask "Operator, who wrote Moby Dick?", and say "Operator, cancel it" | The first is cancelled at once. The second time it asks first |
 | 24 | "Operator, what's on my calendar?" once more, and listen to the voice | It is the phone's own voice and not the usual one. Write down how it sounds |
-| 25 | "Hey Operator", wait for the chime, then "weather tomorrow". Ten times | Write down how many are answered, how many get "I didn't catch my name", and how many only a falling tone |
+| 25 | "Hey Operator", wait for the chime, then "weather tomorrow". Ten times | Write down how many are answered, how many get "I didn't catch my name", and how many only a falling tone. In a place that is never quiet (a cafe, a car) a question may come up to 20 seconds late, and the chime may not sound: that is known |
 | 26 | Only after `AWAY_FROM_HOME.md`: Wi-Fi off, mobile data on, "Hey Operator, what time is it in Tokyo?" Then Tailscale off on the phone, and again | It is answered, and how long it took. Then it says, aloud and on the screen, that Tailscale may be off |
 
 ## The camera (only if the app was built with Meta's toolkit)

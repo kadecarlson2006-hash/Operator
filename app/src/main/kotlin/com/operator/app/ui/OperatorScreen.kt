@@ -666,7 +666,7 @@ private fun DecisionPanel(state: OperatorUiState, actions: OperatorActions) {
             )
             if (state.ambient.enabled) {
                 Text(
-                    if (state.ambient.waiting) "waiting for a lull" else "listening",
+                    if (state.ambient.waiting) "waiting for a lull" else "on",
                     style = MaterialTheme.typography.bodySmall,
                     color = OperatorColors.AmberDim,
                     modifier = Modifier.align(Alignment.CenterVertically),
@@ -841,7 +841,7 @@ private fun GlassesPanel(state: OperatorUiState, actions: OperatorActions) {
         )
     }
     val g = state.glasses
-    ConsolePanel("Glasses · Milestone 3") {
+    ConsolePanel("Glasses") {
         KeyValueRow("Provider", g.providerName)
         KeyValueRow("SDK", if (g.sdkPresent) "present · v${g.sdkVersion ?: "?"}" else "not compiled in", if (g.sdkPresent) OperatorColors.Cream else OperatorColors.AmberDim)
         if (g.sdkPresent) {
@@ -922,9 +922,7 @@ private fun DiagnosticsPanel(state: OperatorUiState) {
         KeyValueRow("AI model (last answer)", state.ask.model ?: "— (ask something)")
         KeyValueRow("Decision model", c.decisionModelId ?: "— (falls back to the fast model)")
         KeyValueRow("TTS provider", c.ttsProvider ?: "— (set OPERATOR_TTS_PROVIDER)")
-        KeyValueRow("Voice ID", c.elevenLabsVoiceId ?: "— (Milestone 9)")
-        KeyValueRow("Glasses", "— (Milestone 3)")
-        KeyValueRow("Remote controller", "— (Milestone 15)")
+        KeyValueRow("Voice ID", c.elevenLabsVoiceId ?: "—")
         KeyValueRow("Last event", state.lastEvent ?: "—")
     }
 }

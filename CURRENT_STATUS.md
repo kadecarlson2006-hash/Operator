@@ -142,8 +142,8 @@ for closing them is in [TESTING.md](TESTING.md).
   the pgvector version reported.
 - `:core` compiles and its 39 unit tests pass locally and in CI.
 - `:app` and `:glasses-meta` compile (`assembleDebug`, SDK pulled from GitHub Packages with the
-  workflow token) and app unit tests pass in GitHub Actions (run #11); debug APK attached to each
-  green run as `operator-debug-apk` (about 21 MB with the Meta SDK).
+  workflow token) and app unit tests pass in GitHub Actions. The APK is no longer attached: it was
+  signed with a key of that run and not paired, so it could not be used. Build it on the computer.
 
 ## What is implemented but NOT yet exercised for real
 

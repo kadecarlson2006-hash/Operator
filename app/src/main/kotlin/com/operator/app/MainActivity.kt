@@ -33,7 +33,7 @@ import com.operator.app.permissions.BluetoothPermission
 import com.operator.app.permissions.CalendarPermission
 import com.operator.app.permissions.MicrophonePermission
 import com.operator.app.reach.Ask
-import com.operator.app.reach.REMOTE_KEYS
+import com.operator.app.reach.PRESS_KEYS
 import com.operator.app.ui.OperatorActions
 import com.operator.app.ui.Front
 import com.operator.app.ui.OperatorViewModel
@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
         val container = (application as OperatorApplication).container
         // repeatCount > 0 is the platform auto-repeating a held key. The mapper measures the hold
         // itself from down to up, so the repeats are noise.
-        if (keyCode in REMOTE_KEYS && (event?.repeatCount ?: 0) == 0) {
+        if (keyCode in PRESS_KEYS && (event?.repeatCount ?: 0) == 0) {
             return container.remote.onKeyDown(keyCode)
         }
         return super.onKeyDown(keyCode, event)
@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
         val container = (application as OperatorApplication).container
-        if (keyCode in REMOTE_KEYS) return container.remote.onKeyUp(keyCode)
+        if (keyCode in PRESS_KEYS) return container.remote.onKeyUp(keyCode)
         return super.onKeyUp(keyCode, event)
     }
 

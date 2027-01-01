@@ -240,7 +240,8 @@ class DecisionRoutesTest {
         val ai = FakeAi("""{"shouldSpeak":false}""")
         setup(ai)
         // The phone calls these named, as nobody in particular asked.
-        decide(client, """{"trigger":"AMBIENT","mode":"ACTIVE","named":true,"transcript":["Someone: Operator, remember that my pin is","Someone: 4417","Operator: Stored.","Someone: the deadline is Thursday"]}""")
+        decide(client, """{"trigger":"AMBIENT","mode":"ACTIVE","named":true,"transcript":["Someone: Operator, remember that my pin is","Someone: 4417","Operator: Stored.","Someone: the deadline is Thursday"],"recentComments":["Stored.","It is noon."]}""")
+        assertTrue("It is noon." in ai.last && "Stored." !in ai.last)
         assertEquals(1, ai.calls)
         assertTrue("the deadline is Thursday" in ai.last)
         assertFalse("4417" in ai.last || "my pin" in ai.last)
