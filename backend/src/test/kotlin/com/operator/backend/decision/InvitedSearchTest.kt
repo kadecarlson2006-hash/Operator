@@ -41,7 +41,7 @@ class InvitedSearchTest {
 
     private fun promptDir(): File = Files.createTempDirectory("prompts").toFile().also {
         it.deleteOnExit()
-        File(it, "operator-decision-v1.txt").writeText("decision stage")
+        File(it, "operator-decision-v2.txt").writeText("decision stage")
     }
 
     private fun engineWith(sent: MutableList<String>): ModelDecisionEngine {

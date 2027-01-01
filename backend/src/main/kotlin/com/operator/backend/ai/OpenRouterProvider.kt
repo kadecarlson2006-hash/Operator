@@ -32,6 +32,8 @@ class AIProviderException(message: String, val status: Int? = null, val retryabl
 data class OpenRouterCall(
     val fallbacks: List<String> = emptyList(),
     val webSearch: WebSearchOptions? = null,
+    /** Ask for a JSON object. Dropped for a model that refuses it. */
+    val json: Boolean = false,
 )
 
 /**
@@ -59,7 +61,27 @@ class OpenRouterProvider(
     override suspend fun generate(request: AIRequest): AIResponse =
         generate(request, OpenRouterCall(fallbacks, webSearch))
 
+    /**
+     * JSON mode is asked for without knowing that the model behind the request takes it, so a refusal
+     * is answered by asking again without. Only a model that then works is remembered as refusing:
+     * a 400 can be about something else.
+     */
     suspend fun generate(request: AIRequest, call: OpenRouterCall): AIResponse {
+        if (!call.json || request.modelId in refusesJson) return send(request, call.copy(json = false))
+        return try {
+            send(request, call)
+        } catch (e: AIProviderException) {
+            if (e.status !in JSON_REFUSALS) throw e
+            send(request, call.copy(json = false)).also {
+                refusesJson += request.modelId
+                log.info("{} does not take JSON mode; carrying on without it", request.modelId)
+            }
+        }
+    }
+
+    private val refusesJson: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    private suspend fun send(request: AIRequest, call: OpenRouterCall): AIResponse {
         val body = ChatCompletionRequest(
             model = request.modelId,
             messages = buildList {
@@ -72,6 +94,7 @@ class OpenRouterProvider(
             plugins = call.webSearch?.let { listOf(it) },
             provider = providerPreferences,
             reasoning = request.reasoningEffort?.let { ReasoningOptions(effort = it) },
+            responseFormat = if (call.json) ResponseFormat() else null,
         )
         val startedAt = System.nanoTime()
         val response: HttpResponse = try {
@@ -161,5 +184,7 @@ class OpenRouterProvider(
         const val DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
         private val log = LoggerFactory.getLogger(OpenRouterProvider::class.java)
         private const val DEFAULT_TEMPERATURE = 0.7
+        /** Bad request, no endpoint for these parameters, unprocessable. */
+        private val JSON_REFUSALS = setOf(400, 404, 422)
     }
 }

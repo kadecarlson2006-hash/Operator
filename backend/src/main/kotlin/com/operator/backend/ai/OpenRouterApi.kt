@@ -93,7 +93,12 @@ data class ChatCompletionRequest(
     val provider: ProviderPreferences? = null,
     /** Absent unless the caller capped it. Models without reasoning ignore it. */
     val reasoning: ReasoningOptions? = null,
+    @SerialName("response_format") val responseFormat: ResponseFormat? = null,
 )
+
+/** `{ "type": "json_object" }`, as `@openrouter/ai-sdk-provider` 3.1.0 sends it. */
+@Serializable
+data class ResponseFormat(@EncodeDefault val type: String = "json_object")
 
 /**
  * OpenRouter's reasoning control, shape taken from `@openrouter/ai-sdk-provider` 3.1.0:

@@ -78,6 +78,10 @@ data class OperatorConfig(
     val answerDeadlineMillis: Long = 15_000,
     /** How many results to pull in. More context, more cost. */
     val webSearchMaxResults: Int = 3,
+    /** Ask the US National Weather Service directly instead of searching (ADR-058). */
+    val officialWeather: Boolean = true,
+    /** The place meant when none is named, such as "Salina, Kansas". */
+    val homeLocation: String? = null,
     /**
      * Route only to endpoints that do not retain prompts (ADR-053). Off by default because it
      * restricts which providers can serve a model and may make one unavailable - but for a device
@@ -188,6 +192,8 @@ data class OperatorConfig(
                     ?: defaults.answerDeadlineMillis,
                 webSearchMaxResults = str(Keys.WEB_SEARCH_MAX_RESULTS)?.toIntOrNull()?.coerceIn(1, 10)
                     ?: defaults.webSearchMaxResults,
+                officialWeather = flag(Keys.OFFICIAL_WEATHER, str(Keys.OFFICIAL_WEATHER)) ?: defaults.officialWeather,
+                homeLocation = str(Keys.HOME_LOCATION),
                 zeroDataRetention = flag(Keys.ZERO_DATA_RETENTION, str(Keys.ZERO_DATA_RETENTION)) ?: defaults.zeroDataRetention,
                 providerSort = str(Keys.PROVIDER_SORT)?.lowercase()
                     ?.takeIf { it in setOf("latency", "throughput", "price") },
@@ -227,6 +233,8 @@ data class OperatorConfig(
         const val SEARCH_REWRITE_TIMEOUT_MS = "OPERATOR_SEARCH_REWRITE_TIMEOUT_MS"
         const val ANSWER_DEADLINE_SECONDS = "OPERATOR_ANSWER_DEADLINE_SECONDS"
         const val WEB_SEARCH_MAX_RESULTS = "OPERATOR_WEB_SEARCH_MAX_RESULTS"
+        const val OFFICIAL_WEATHER = "OPERATOR_OFFICIAL_WEATHER"
+        const val HOME_LOCATION = "OPERATOR_HOME_LOCATION"
         const val ZERO_DATA_RETENTION = "OPERATOR_ZERO_DATA_RETENTION"
         const val PROVIDER_SORT = "OPERATOR_PROVIDER_SORT"
         const val OPENROUTER_BASE_URL = "OPENROUTER_BASE_URL"

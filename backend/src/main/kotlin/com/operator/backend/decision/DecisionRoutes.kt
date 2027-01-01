@@ -54,6 +54,8 @@ data class DecideResponse(
     val latencyMillis: Long = 0,
     /** True when live search backed the answer rather than the model's own recollection. */
     val searched: Boolean = false,
+    /** Who supplied it, when that was not a web search. */
+    val liveSource: String? = null,
     /** Where the time went: memory retrieval, then the model call including any search. */
     val retrievalMillis: Long = 0,
     val modelMillis: Long = 0,
@@ -173,6 +175,7 @@ fun Route.decisionRoutes(
                 suppressedAfterModel = outcome.suppressedAfterModel,
                 latencyMillis = outcome.latencyMillis,
                 searched = outcome.searched,
+                liveSource = outcome.liveSource,
                 retrievalMillis = outcome.retrievalMillis,
                 modelMillis = outcome.modelMillis,
                 rewriteMillis = outcome.rewriteMillis,

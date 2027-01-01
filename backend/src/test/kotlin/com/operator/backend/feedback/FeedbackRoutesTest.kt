@@ -50,7 +50,7 @@ class FeedbackRoutesTest {
     private fun promptDir(): File = Files.createTempDirectory("prompts").toFile().also {
         it.deleteOnExit()
         File(it, "operator-system-v1.txt").writeText("You are Operator. SILENCE is the default.")
-        File(it, "operator-decision-v1.txt").writeText("You are the decision stage.")
+        File(it, "operator-decision-v2.txt").writeText("You are the decision stage.")
     }
 
     private lateinit var ai: FakeAi

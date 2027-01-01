@@ -2,10 +2,10 @@
 
 | Phase | State | Review up to |
 |---|---|---|
-| 1 "Hey Operator" | READY FOR RE-REVIEW, not accepted yet | this commit |
-| 2 Hearing | READY FOR RE-REVIEW | this commit |
-| 3 One START button | READY FOR RE-REVIEW | this commit |
-| 4 Speed, right day at night | not started | |
+| 1 "Hey Operator" | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
+| 2 Hearing | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
+| 3 One START button | DONE off the hardware, accepted in round 5 | CI green at `4dc3e73` |
+| 4 Speed, right day at night | READY FOR REVIEW, except what needs live runs | the commit that adds ADR-058 |
 | 5 Glasses camera | not started | |
 | 7 Conversation engine | not started | |
 | 8 One-screen app | not started | |
@@ -23,6 +23,25 @@
 - `core/audio/SpeechSegmenter.kt`: minimum speech counts sound only. The 700 ms pause allowance used
   to count, so a 40 ms click was uploaded.
 - Not testable here: chime volume and route on the glasses; the 8 s and 1.5 s windows in real talk.
+
+## Round 5 responses (reviewed at `adf4a6f`)
+
+Phases 1 to 3 are marked DONE: CI passed in all three jobs at `4dc3e73`. `adf4a6f` was red because its
+health check did not send the new token. "Here" is the commit that adds ADR-058. Nothing in it has met
+a live model or either weather service, so wording, accuracy and speed are unmeasured.
+
+| Finding | Reply | Notes |
+|---|---|---|
+| F-010 | FIXED here | Your examples are tests. The list was widened, "open" and "still" need a shape around them, and the model may ask for one search the list missed. Personal questions go to memory first; appointments, calendar and "what did I say" are never searched, even if the model asks. DECLINED: memory alongside every search. It adds an embedding round trip to the questions where the wait is worst |
+| F-013 | FIXED here, unmeasured | `operator-decision-v2` carries persona, modes, wit, mishearing, and numbers for the ear, with a spoken example. STANDBY follows the user's own definition, which allows rare volunteering; the other prompt now agrees |
+| F-015 | FIXED here, unmeasured | `response_format: json_object`, retried without on 400, 404 or 422 and remembered per model |
+| F-047 | FIXED here, unmeasured | Transcript, memories, live data and results are named as data, not instructions; doubtful sources are said to be doubtful. This lowers the odds, no more |
+| F-042 | FIXED here, one part OPEN | Startup warns, and the transcription status line says, that audio is not covered by zero retention. The privacy screen does not exist until Phase 8 and will say it too |
+| F-014 | OPEN, minor | `recordSpoken` for replies the phone never spoke |
+| F-020 | OPEN | As you have it: volunteering mode only |
+
+Also new: US weather straight from the National Weather Service, each period named relative to now. Still
+to do in Phase 4: a second transcription provider, severe weather alerts, and the live runs.
 
 ## Round 3 and 4 responses (reviewed at `48d9a3f` and `4f56ecf`)
 

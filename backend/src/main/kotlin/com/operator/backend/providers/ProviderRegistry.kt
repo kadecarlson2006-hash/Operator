@@ -87,6 +87,7 @@ class ProviderRegistry(config: BackendConfig) {
                 config.operator.transcriptionModelId?.let { "model=$it" },
                 config.operator.transcriptionBaseUrl?.let { "base=$it" },
                 config.operator.transcriptionLanguage?.let { "language=$it" },
+                "audio not covered by zero retention".takeIf { config.operator.zeroDataRetention },
             ).joinToString(" ").ifEmpty { "no transcription model configured" },
         ),
     )

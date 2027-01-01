@@ -53,7 +53,7 @@ class DecisionRoutesTest {
     private fun promptDir(): File = Files.createTempDirectory("prompts").toFile().also {
         it.deleteOnExit()
         File(it, "operator-system-v1.txt").writeText("You are Operator. SILENCE is the default.")
-        File(it, "operator-decision-v1.txt").writeText("You are the decision stage. SILENCE IS THE DEFAULT.")
+        File(it, "operator-decision-v2.txt").writeText("You are the decision stage. SILENCE IS THE DEFAULT.")
     }
 
     private fun ApplicationTestBuilder.setup(ai: AIProvider) {

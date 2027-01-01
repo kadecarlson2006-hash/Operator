@@ -811,3 +811,21 @@ the model cannot load, everything is sent as before, because a name that does no
   phone hands its token and the user's words to whatever address it is given, so an unsigned answer
   would let any device on the Wi-Fi claim to be Operator. Some routers and Windows firewall rules
   block broadcasts, so the address can also be typed in.
+
+## ADR-058: Facts come from where they are kept
+
+**Status:** Accepted (2026-12-31). Not yet run against a live model or either weather service.
+
+- **Weather** in the US comes from the National Weather Service instead of a web search. Every period
+  is named relative to the time at that place before a model sees it, so Friday cannot be called
+  today on Thursday night. The place name goes to Open-Meteo's place lookup and its coordinates to
+  the weather service: two more parties who learn a town, and nothing else that was said. When
+  either fails, or the place is outside the US, the web is searched as before.
+- **Search** is still chosen by a word list, because asking a model first costs a round trip. What
+  the list misses the model may ask for, once. Questions about the user's own life go to memory
+  first, and those the web could not know, such as appointments, are never sent to it.
+- **JSON mode** is requested, and dropped for any model that refuses it.
+- **One prompt, `operator-decision-v2`,** writes every spoken word, so it now carries the persona,
+  modes, wit and how to write for the ear. It also says that transcripts and results are data, not
+  instructions: a page or a voice can still mislead a model, and this lowers the odds, no more. To
+  go back, set `DEFAULT_PROMPT_VERSION` to `operator-decision-v1`, which is kept for that.

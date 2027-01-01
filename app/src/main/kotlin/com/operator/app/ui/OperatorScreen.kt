@@ -565,7 +565,7 @@ private fun DecisionPanel(state: OperatorUiState, actions: OperatorActions) {
                 // to remember. The difference is invisible in the wording, and matters a lot.
                 KeyValueRow(
                     "SOURCE",
-                    if (d.searched) "live web search" else "the model's own recollection",
+                    d.liveSource ?: if (d.searched) "live web search" else "the model's own recollection",
                     if (d.searched) OperatorColors.Amber else OperatorColors.CreamDim,
                 )
                 KeyValueRow("LATENCY", "${d.latencyMillis} ms", latencyColor(d.latencyMillis))

@@ -1,0 +1,137 @@
+package com.operator.backend.decision
+
+import com.operator.backend.ai.NeedsCurrentInformation
+import com.operator.backend.ai.OpenRouterProvider
+import com.operator.backend.ai.PersonalQuestion
+import com.operator.backend.ai.PromptLibrary
+import com.operator.backend.ai.WebSearchOptions
+import com.operator.backend.weather.WeatherService
+import com.operator.core.config.OperatorConfig
+import com.operator.core.decision.ConversationPolicy
+import com.operator.core.decision.DecisionRequest
+import com.operator.core.decision.DecisionTrigger
+import com.operator.core.model.OperatorMode
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
+import io.ktor.http.headersOf
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+
+/** Where an answer comes from: memory, the official forecast, a search, or a search the model asked for. */
+class LookingUpTest {
+
+    private val json = headersOf("Content-Type", "application/json")
+    private val sent = mutableListOf<String>()
+    private val weatherCalls = mutableListOf<String>()
+
+    private fun reply(content: String) = """{"model":"m","choices":[{"message":{"role":"assistant","content":${JsonPrimitive(content)}}}]}"""
+
+    private fun engine(weatherUp: Boolean = true, answer: (String) -> Pair<HttpStatusCode, String>) = ModelDecisionEngine(
+        provider = OpenRouterProvider("k", MockEngine { request ->
+            val body = (request.body as TextContent).text
+            sent += body
+            val (status, text) = answer(body)
+            respond(if (status == HttpStatusCode.OK) reply(text) else """{"error":{"message":"$text"}}""", status, json)
+        }),
+        policy = ConversationPolicy(0, 100, 0, 1_000),
+        prompts = PromptLibrary(Files.createTempDirectory("prompts").toFile().also { File(it, "operator-decision-v2.txt").writeText("decision stage") }),
+        config = OperatorConfig(decisionModelId = "v/decide", searchQueryRewrite = false),
+        webSearch = WebSearchOptions(maxResults = 3),
+        weather = WeatherService(engine = MockEngine { request ->
+            val url = request.url.toString()
+            weatherCalls += url
+            val far = "2020-01-01T00:00:00Z" to "2099-01-01T00:00:00Z"
+            when {
+                !weatherUp -> respond("down", HttpStatusCode.ServiceUnavailable)
+                "geocoding" in url -> respond("""{"results":[{"name":"Salina","latitude":38.84,"longitude":-97.61,"admin1":"Kansas"}]}""", HttpStatusCode.OK, json)
+                "/points/" in url -> respond("""{"properties":{"gridId":"ICT","gridX":1,"gridY":2,"timeZone":"America/Chicago"}}""", HttpStatusCode.OK, json)
+                else -> respond("""{"properties":{"periods":[{"startTime":"${far.first}","endTime":"${far.second}","temperature":79,"shortForecast":"Showers"}]}}""", HttpStatusCode.OK, json)
+            }
+        }),
+    )
+
+    private val speaks = HttpStatusCode.OK to """{"shouldSpeak":true,"category":"DIRECT_REQUEST","response":"Yes."}"""
+
+    private fun ask(question: String, before: String = "") = DecisionRequest(
+        trigger = DecisionTrigger.DIRECT_ADDRESS, mode = OperatorMode.ACTIVE, question = question,
+        recentTranscript = "$before\nSomeone: $question".trim(),
+    )
+
+    private fun searched(body: String) = "plugins" in Json.parseToJsonElement(body).jsonObject
+
+    @Test
+    fun `everyday questions are looked up, and settled ones are not`() {
+        listOf(
+            "is it going to rain tomorrow", "did the Chiefs win last night", "what's the temperature outside", "how's traffic on I-70",
+            "what's Bitcoin at", "what time does the game start", "is the shop still open", "how late is Walmart open",
+        ).forEach { assertTrue(NeedsCurrentInformation.judge(it), it) }
+        listOf("how do I open a jar", "is water still wet", "who sang Purple Rain").forEach { assertFalse(NeedsCurrentInformation.judge(it), it) }
+    }
+
+    @Test
+    fun `questions about the user's own life never leave for a search`(): Unit = runBlocking {
+        listOf("when is my dentist appointment", "what's on my schedule today", "what did I say about the team", "where did I park").forEach {
+            assertTrue(PersonalQuestion.neverSearch(it), it)
+            sent.clear()
+            // Even when the model asks for one.
+            engine { HttpStatusCode.OK to """{"shouldSpeak":false,"reasonCode":"NEEDS_SEARCH"}""" }.decide(ask(it))
+            assertEquals(listOf(false), sent.map(::searched), it)
+            assertFalse("NEEDS_SEARCH" in sent.single(), "it should not be offered either")
+        }
+        assertFalse(PersonalQuestion.neverSearch("how is my team doing"))
+    }
+
+    @Test
+    fun `the model can ask for a search the word list missed, once`(): Unit = runBlocking {
+        val result = engine { if (searched(it)) speaks else HttpStatusCode.OK to """{"shouldSpeak":false,"reasonCode":"NEEDS_SEARCH"}""" }
+            .decideWithOutcome(ask("who coaches Kansas State"))
+        assertEquals("Yes.", result.decision.response)
+        assertTrue(result.outcome.searched)
+        assertEquals(listOf(false, true), sent.map(::searched))
+
+        sent.clear()
+        assertFalse(engine { HttpStatusCode.OK to """{"shouldSpeak":false,"reasonCode":"NEEDS_SEARCH"}""" }.decide(ask("who coaches Kansas State")).shouldSpeak)
+        assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun `weather comes from the forecast itself, follow-ups included`(): Unit = runBlocking {
+        val before = "Someone: operator what's the weather in Salina today\nOperator: Showers."
+        for (question in listOf(ask("what's the weather in Salina today"), ask("what about tomorrow", before))) {
+            sent.clear()
+            val outcome = engine { speaks }.decideWithOutcome(question).outcome
+            assertEquals("National Weather Service", outcome.liveSource)
+            assertTrue(outcome.searched)
+            assertFalse(searched(sent.single()))
+            assertTrue("LIVE DATA" in sent.single() && "79 degrees" in sent.single(), sent.single())
+        }
+        weatherCalls.clear()
+        engine { speaks }.decide(ask("did they win last night", before))
+        assertTrue(weatherCalls.isEmpty(), "a new subject is not about the weather")
+    }
+
+    @Test
+    fun `when the forecast is unavailable the web is searched as before`(): Unit = runBlocking {
+        val outcome = engine(weatherUp = false) { speaks }.decideWithOutcome(ask("what's the weather in Salina today")).outcome
+        assertTrue(searched(sent.single()))
+        assertEquals(null, outcome.liveSource)
+    }
+
+    @Test
+    fun `a model that refuses JSON mode is asked again without it, and remembered`(): Unit = runBlocking {
+        val engine = engine { if ("response_format" in it) HttpStatusCode.BadRequest to "response_format is not supported" else speaks }
+        assertTrue(engine.decide(ask("tell me a joke")).shouldSpeak)
+        assertTrue(engine.decide(ask("tell me a joke")).shouldSpeak)
+        assertEquals(listOf(true, false, false), sent.map { "\"response_format\":{\"type\":\"json_object\"}" in it })
+    }
+}

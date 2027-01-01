@@ -37,7 +37,7 @@ class ModelDecisionEngineTest {
     private fun prompts(): PromptLibrary {
         val dir = Files.createTempDirectory("decision-prompts").toFile()
         dir.deleteOnExit()
-        File(dir, "operator-decision-v1.txt").writeText("You are the decision stage. SILENCE IS THE DEFAULT.")
+        File(dir, "operator-decision-v2.txt").writeText("You are the decision stage. SILENCE IS THE DEFAULT.")
         return PromptLibrary(dir)
     }
 

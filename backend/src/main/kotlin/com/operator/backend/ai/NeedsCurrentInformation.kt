@@ -23,16 +23,30 @@ object NeedsCurrentInformation {
      * "I don't know" searched the web, and "grateful" contained "rate".
      */
     private val TIME_SENSITIVE_WORDS = listOf(
-        "current", "currently", "now", "today", "tonight", "latest", "recent", "recently",
-        "news", "score", "weather", "forecast", "price", "stock", "roster", "schedule",
-        "open", "closed", "update", "version", "still",
+        "current", "currently", "now", "today", "tonight", "latest", "recent",
+        "recently", "news", "score", "weather", "forecast", "price", "stock", "roster", "schedule",
+        "update", "version", "traffic", "bitcoin", "ethereum", "crypto", "standings", "injury", "injured",
     )
 
     /** Phrases specific enough to match anywhere in the line. */
     private val TIME_SENSITIVE_PHRASES = listOf(
         "this season", "this year", "this week", "right now", "at the moment", "these days",
         "cost of", "who is the", "who's the", "who won", "who wears", "release date",
-        "when does", "when is",
+        "when does", "when is", "what time does", "what time is the", "last night", "this morning",
+        "this weekend", "next game", "road conditions", "how much is",
+    )
+
+    /**
+     * Words that only sometimes mean the present. "Open" alone searched "how do I open a jar", and
+     * "still" searched "is water still wet".
+     */
+    private val SHAPES = listOf(
+        Regex("""\b(is|are) .*\b(open|closed)\b"""),
+        Regex("""\b(what time|when|how late) .*\b(open|close|closes|opens|start|starts|kick off)\b"""),
+        Regex("""\bstill (open|closed|alive|playing|married|on|in|with|at|available|going|working|together)\b"""),
+        Regex("""\b(did|do|does|are|is|have|has) (the )?[\w' ]+ (win|won|winning|lose|lost|losing|beat|beating|play|playing)\b"""),
+        Regex("""(^(is|will|any)|\b(is|will) (it|there)|\b(going to|gonna|chance of|supposed to|expecting))\b.*\b(rain|snow|storm|raining|snowing|storming)\b"""),
+        Regex("""\b(temperature|how (hot|cold|warm)) .*\b(outside|is it|will it)\b|\btemperature outside\b"""),
     )
 
     /**
@@ -63,6 +77,7 @@ object NeedsCurrentInformation {
         if (PHRASES.any { p.contains(it) }) return true
         if (WORDS.containsMatchIn(p)) return true
         if (SQUAD_NUMBER.containsMatchIn(p)) return true
+        if (SHAPES.any { it.containsMatchIn(p) }) return true
         return false
     }
 }

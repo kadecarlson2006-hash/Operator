@@ -39,6 +39,7 @@ data class DecisionState(
     val latencyMillis: Long = 0,
     /** True when live search backed the answer rather than the model's own recollection. */
     val searched: Boolean = false,
+    val liveSource: String? = null,
     /** Where the time went: memory retrieval, then the model call including any search. */
     val retrievalMillis: Long = 0,
     val modelMillis: Long = 0,
@@ -246,6 +247,7 @@ class DecisionController(
                 suppressedAfterModel = decision.suppressedAfterModel,
                 latencyMillis = decision.latencyMillis,
                 searched = decision.searched,
+                liveSource = decision.liveSource,
                 retrievalMillis = decision.retrievalMillis,
                 modelMillis = decision.modelMillis,
                 rewriteMillis = decision.rewriteMillis,

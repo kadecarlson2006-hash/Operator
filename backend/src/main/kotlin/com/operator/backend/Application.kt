@@ -5,6 +5,7 @@ import com.operator.backend.db.DatabaseGateway
 import com.operator.backend.db.NoDatabase
 import com.operator.backend.db.PostgresGateway
 import com.operator.backend.health.HealthReporter
+import com.operator.backend.weather.WeatherService
 import com.operator.backend.ai.EmbeddingProvider
 import com.operator.backend.ai.ModelRouter
 import com.operator.backend.ai.NoEmbeddingProvider
@@ -101,6 +102,8 @@ class BackendDependencies(
     val feedback: FeedbackStore = InMemoryFeedbackStore(),
     /** Milestone 16. Off unless a vision model is configured; looking is never the default. */
     val vision: VisionProvider = NoVisionProvider,
+    /** The official forecast (ADR-058). Null searches the web for weather instead; tests never reach out. */
+    val weather: WeatherService? = null,
 ) {
     val modelRouter = ModelRouter(config.operator)
 
@@ -139,6 +142,7 @@ class BackendDependencies(
         retrieval = retrieval,
         unwantedComments = { recentlyUnwanted },
         webSearch = webSearch,
+        weather = weather,
     )
 
     /**
@@ -187,6 +191,7 @@ class BackendDependencies(
 
     fun close() {
         (vision as? OpenRouterVisionProvider)?.close()
+        weather?.close()
         memoryScope.cancel()
         (embeddings as? OpenRouterEmbeddingProvider)?.close()
         database.close()
@@ -227,7 +232,8 @@ class BackendDependencies(
                 log.info("No embedding model configured; memory retrieval will be lexical and structured only")
                 NoEmbeddingProvider
             }
-            return BackendDependencies(config, database, ProviderRegistry(config), memory, embeddings = embeddings, feedback = feedback, vision = vision)
+            return BackendDependencies(config, database, ProviderRegistry(config), memory, embeddings = embeddings, feedback = feedback, vision = vision,
+                weather = if (config.operator.officialWeather) WeatherService(home = config.operator.homeLocation) else null)
         }
     }
 }

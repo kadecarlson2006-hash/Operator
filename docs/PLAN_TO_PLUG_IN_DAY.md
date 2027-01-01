@@ -82,6 +82,9 @@ Phases 1-3 are not negotiable.
 
 ## Plug-in day (in this order; stop and fix at the first failure)
 
+0. In `.env` on the PC, set `OPERATOR_HOME_LOCATION` to your town and state, such as `Salina, Kansas`, so
+   "what's the weather" works with no place in it.
+
 1. Run `start-operator.ps1`, install, open, tap START with the glasses on.
 2. "Hey Operator, what's the weather in Salina today" in one breath.
 3. "Hey Operator" ... pause ... "who do the Chiefs play next?" Then a follow-up without the name.

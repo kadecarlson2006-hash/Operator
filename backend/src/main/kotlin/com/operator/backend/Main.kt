@@ -19,6 +19,9 @@ fun main() {
         ?.let { log.info("Loaded .env from {}", it) }
         ?: log.warn("No .env found (searched the working directory and its parents); using real environment variables only")
     log.info("Config: {}", config.redacted())
+    if (config.operator.zeroDataRetention && config.transcriptionConfigured) {
+        log.warn("Zero data retention covers text, embeddings and images. It is NOT confirmed for the audio sent for transcription: check that provider's own account setting.")
+    }
     val accessToken = AccessToken.resolve(config)
     val deps = BackendDependencies.fromConfig(config)
     // Refuse rather than run: every answer would sound wrong, and nothing would say why.
