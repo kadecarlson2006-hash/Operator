@@ -12,9 +12,27 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.time.Clock
 import java.time.LocalDate
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.coroutineContext
 
 /** Today's money is used up. Nothing was sent. */
 class SpendLimitException : AIProviderException(SpendMeter.REACHED)
+
+/**
+ * Who a paid call is for, which decides how much of the day it may use. Set by the route and carried
+ * by the coroutine, so the clients underneath need not be told.
+ */
+enum class Spender(val share: Double) : CoroutineContext.Element {
+    /** Nobody asked: what was overheard, and whether to remark on it. Goes first, or talk in the room makes Operator deaf to its name. */
+    ROOM(0.60),
+
+    /** Somebody asked. */
+    ASKED(1.0);
+
+    override val key: CoroutineContext.Key<*> get() = Key
+
+    companion object Key : CoroutineContext.Key<Spender>
+}
 
 enum class Paid { MODEL, SEARCH, MEMORY, VISION, HEARING, SPEECH }
 
@@ -34,6 +52,9 @@ data class SpendReport(
  *
  * It sits in the clients that send the requests, not in the routes: one spoken question can be a
  * rewrite, an embedding, a search, a fallback and a voice, and a route sees one answer.
+ *
+ * The day is used up in an order: the room, then searches and pictures, then everything else. What is
+ * left at the end is for hearing and answering a question put to Operator by name.
  *
  * A call that may have been served is counted even when its answer never arrived. What was not
  * priced in the reply is counted at a guess on the high side, since the failure that matters is
@@ -57,6 +78,8 @@ class SpendMeter(
         val todayUsd: Double get() = byKind.values.sum()
     }
 
+    /** Admitted and not yet paid for, so that several at once cannot all fit under the last cent. */
+    private var reservedUsd = 0.0
     private var ledger: Ledger = read() ?: Ledger(today())
 
     private fun today(): String = LocalDate.now(clock).toString()
@@ -64,23 +87,46 @@ class SpendMeter(
     @Synchronized
     private fun current(): Ledger {
         val day = today()
-        if (ledger.day != day) {
+        // A clock put back does not hand the day's money back. One that had been far ahead must not
+        // keep the day from ever ending, so it takes the real date and what was spent goes with it.
+        if (day < ledger.day) {
+            if (LocalDate.parse(day).plusDays(1).toString() < ledger.day) ledger = ledger.copy(day = day)
+        } else if (ledger.day != day) {
             val sameMonth = ledger.day.take(MONTH_CHARS) == day.take(MONTH_CHARS)
             ledger = Ledger(day, monthBeforeUsd = if (sameMonth) ledger.monthBeforeUsd + ledger.todayUsd else 0.0)
         }
         return ledger
     }
 
-    fun spent(): Boolean = limitUsd != null && current().todayUsd >= limitUsd
+    /** Whether one more call of this kind fits in its share of the day. */
+    @Synchronized
+    fun affords(kind: Paid, expectedUsd: Double, spender: Spender = Spender.ASKED): Boolean {
+        val limit = limitUsd ?: return true
+        val share = when (kind) {
+            Paid.SEARCH, Paid.VISION -> minOf(EXTRAS_SHARE, spender.share)
+            // What is about to be said has been paid for already, so it may go a little past the end.
+            Paid.SPEECH -> SPEECH_SHARE
+            else -> spender.share
+        }
+        return current().todayUsd + reservedUsd + expectedUsd <= limit * share
+    }
+
+    @Synchronized
+    private fun reserve(kind: Paid, usd: Double, spender: Spender): Boolean = affords(kind, usd, spender).also { if (it) reservedUsd += usd }
+
+    @Synchronized
+    private fun release(usd: Double) { reservedUsd = (reservedUsd - usd).coerceAtLeast(0.0) }
 
     /** Runs [send], which makes one paid request, unless the day is spent. The caller then [add]s what it cost. */
     suspend fun <T> sending(kind: Paid, expectedUsd: Double, send: suspend () -> T): T {
-        if (spent()) throw SpendLimitException()
+        if (!reserve(kind, expectedUsd, coroutineContext[Spender] ?: Spender.ASKED)) throw SpendLimitException()
         return try {
             send()
         } catch (e: Exception) {
             lost(kind, e, expectedUsd)
             throw e
+        } finally {
+            release(expectedUsd)
         }
     }
 
@@ -89,10 +135,10 @@ class SpendMeter(
         if (!neverLeft(why)) add(kind, null, expectedUsd)
     }
 
-    /** [costUsd] as reported, or null to count [expectedUsd]. */
+    /** [costUsd] as reported, or null to count [expectedUsd]. Free is not believed: it can mean billed elsewhere. */
     @Synchronized
     fun add(kind: Paid, costUsd: Double?, expectedUsd: Double) {
-        val reported = costUsd?.takeIf { it.isFinite() && it >= 0 }
+        val reported = costUsd?.takeIf { it.isFinite() && it > 0 }
         val usd = reported ?: expectedUsd
         val now = current()
         ledger = now.copy(
@@ -105,14 +151,14 @@ class SpendMeter(
 
     private fun Ledger.isSpent() = limitUsd != null && todayUsd >= limitUsd
 
-    /** Something to say once a day, when most of it is gone. */
+    /** Something to say when most of the day's money is gone. Offered until the phone reports that it was [heard]. */
     @Synchronized
-    fun takeWarning(): String? {
-        val now = current()
-        if (limitUsd == null || now.warned || now.todayUsd < limitUsd * WARN_AT) return null
-        ledger = now.copy(warned = true)
+    fun warning(): String? = NEARLY.takeIf { limitUsd != null && !current().warned && current().todayUsd >= limitUsd * WARN_AT }
+
+    @Synchronized
+    fun heard() {
+        ledger = current().copy(warned = true)
         write()
-        return NEARLY
     }
 
     @Synchronized
@@ -145,13 +191,17 @@ class SpendMeter(
 
         // Guesses for replies that carry no price, meant to be high. Not anybody's price list.
         const val MODEL_USD = 0.01
-        const val SEARCH_USD = 0.03
+        private const val SEARCH_BASE_USD = 0.015
+        private const val SEARCH_RESULT_USD = 0.005
+        fun searchUsd(results: Int): Double = SEARCH_BASE_USD + SEARCH_RESULT_USD * results
         const val MEMORY_USD = 0.0001
         const val VISION_USD = 0.01
-        const val HEARING_USD_PER_SECOND = 0.0001
-        const val SPEECH_USD_PER_CHARACTER = 0.0002
+        const val HEARING_USD_PER_SECOND = 0.0002
+        const val SPEECH_USD_PER_CHARACTER = 0.0003
 
         private const val WARN_AT = 0.8
+        private const val EXTRAS_SHARE = 0.85
+        private const val SPEECH_SHARE = 1.25
         private const val MONTH_CHARS = 7
         private const val MAX_CAUSES = 10
         private val JSON = Json { ignoreUnknownKeys = true }

@@ -71,6 +71,7 @@ class ElevenLabsTTSProvider(
             ?: throw IllegalStateException("ElevenLabs voice ID is not configured")
         val modelId = request.modelId?.takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("ElevenLabs model ID is not configured")
+        if (!spend.affords(Paid.SPEECH, request.text.length * SpendMeter.SPEECH_USD_PER_CHARACTER)) throw TTSProviderException(SpendMeter.REACHED, status = 402)
         // Held open by a coroutine of its own: the client streams a body only inside `execute`, and
         // outside it waited for the whole reply to be synthesised before the first byte.
         val opened = CompletableDeferred<TTSAudioStream>()
@@ -84,7 +85,7 @@ class ElevenLabsTTSProvider(
                     setBody(ElevenLabsRequest(request.text, modelId))
                 }.execute { response ->
                     if (response.status.value !in 200..299) throw refusal(response)
-                    // Counted but never refused: what is being spoken has already been paid for.
+                    // Checked above, with room to spare: what is being spoken has already been paid for.
                     spend.add(Paid.SPEECH, null, expectedUsd)
                     opened.complete(
                         ElevenLabsAudioStream(response.bodyAsChannel()) {

@@ -83,7 +83,7 @@ class ListenControllerTest {
             sessionId: String?, question: String?
         ) = throw UnsupportedOperationException("this fake does not decide")
 
-        override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?): TranscribeResponse {
+        override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?, overheard: Boolean): TranscribeResponse {
             uploads += pcm
             lastSampleRate = sampleRateHz
             failure?.let { throw it }
@@ -304,7 +304,7 @@ class ListenControllerTest {
                 throw UnsupportedOperationException()
             override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?) =
                 throw UnsupportedOperationException()
-            override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?): TranscribeResponse {
+            override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?, overheard: Boolean): TranscribeResponse {
                 val n = ++calls
                 started += testScheduler.currentTime
                 if (n == 1) kotlinx.coroutines.delay(12_000)
@@ -511,7 +511,7 @@ class ListenControllerTest {
         val mic = FakeMic()
         val failures = mutableListOf<BackendException>()
         val gone = BackendException("gone", unreachable = true)
-        val controller = ListenController(mic, FakeBackend(failure = gone), this, onFailed = { failures += it })
+        val controller = ListenController(mic, FakeBackend(failure = gone), this, onFailed = { why, _ -> failures += why })
         controller.start(RouteSelection.Default)
         mic.speakOnce()
         advanceUntilIdle()
@@ -564,7 +564,7 @@ class ListenControllerTest {
         val answers = ArrayDeque(listOf(kotlinx.coroutines.CompletableDeferred<TranscribeResponse>(), null))
         val fake = FakeBackend(text = "second")
         val backend = object : OperatorBackend by fake {
-            override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?): TranscribeResponse =
+            override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?, overheard: Boolean): TranscribeResponse =
                 answers.removeFirst()?.await() ?: fake.transcribe(pcm, sampleRateHz, channels, sessionId)
         }
         val window = RollingTranscript()

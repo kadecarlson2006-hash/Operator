@@ -882,3 +882,13 @@ the model cannot load, everything is sent as before, because a name that does no
   is counted; one refused, or that never connected, is not. Whether OpenRouter's reported cost includes
   the search fee, and whether transcription reports one at all, is UNKNOWN TO VERIFY.
 - **Kept in `.operator-spend.json`** beside `.env`: amounts and a date, nothing that was said.
+- **Amended after review (round 8): money runs out in an order.** Overheard talk and unasked remarks may
+  use the first 60% of the day, searches and photographs 85%, and the rest is for hearing and
+  answering what is asked by name. One shared pool let talk in the room make Operator deaf. Searches
+  come after the room, because somebody asked for them. Past 85% it says it cannot look things up,
+  and does not answer from memory.
+- The expected cost is set aside while a call is out, so several at once cannot all pass. Speech may
+  run to 125%, because the answer is paid for by then. So the limit can be passed by about a quarter
+  at most, if the guesses hold: **it is close to a cap, not exactly one.**
+- The 80% notice travels beside the answer, and is repeated until the phone reports it spoken.
+- A clock put back does not return the day's money. A reported price of zero counts as a guess.

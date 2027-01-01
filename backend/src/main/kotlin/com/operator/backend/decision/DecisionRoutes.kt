@@ -4,6 +4,7 @@ import com.operator.backend.usage.SpendMeter
 import com.operator.backend.ai.MAX_TRANSCRIPT_LINES
 import com.operator.backend.ai.MAX_TRANSCRIPT_LINE_CHARS
 import com.operator.backend.memory.MemoryWriteEngine
+import com.operator.backend.usage.Spender
 import com.operator.backend.usage.UsageTracker
 import com.operator.core.decision.DecisionRequest
 import com.operator.core.decision.DecisionTrigger
@@ -16,6 +17,7 @@ import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.post
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -43,6 +45,8 @@ data class DecideResponse(
     /** A short diagnostic label. Never the model's reasoning (ADR-009). */
     val reasonCode: String?,
     val response: String? = null,
+    /** To be said after [response] but no part of it. Sent until POST /usage/heard says it was. */
+    val notice: String? = null,
     val confidence: Float = 0f,
     val urgency: Float = 0f,
     val relevance: Float = 0f,
@@ -145,8 +149,10 @@ fun Route.decisionRoutes(
             timeZone = body.timeZone,
         )
         val (decision, outcome) = try {
-            if (engine is ModelDecisionEngine) engine.decideWithOutcome(request)
-            else ModelDecisionEngine.Result(engine.decide(request), DecisionOutcome())
+            withContext(if (trigger == DecisionTrigger.AMBIENT) Spender.ROOM else Spender.ASKED) {
+                if (engine is ModelDecisionEngine) engine.decideWithOutcome(request)
+                else ModelDecisionEngine.Result(engine.decide(request), DecisionOutcome())
+            }
         } catch (e: DecisionModelNotConfiguredException) {
             return@post call.respond(HttpStatusCode.ServiceUnavailable, mapOf("error" to e.message))
         }
@@ -155,7 +161,6 @@ fun Route.decisionRoutes(
         if (outcome.reasonCode == ModelDecisionEngine.SPEND_LIMIT && trigger != DecisionTrigger.AMBIENT) {
             return@post call.respond(HttpStatusCode.PaymentRequired, mapOf("error" to SpendMeter.REACHED))
         }
-        val warning = if (decision.shouldSpeak && trigger != DecisionTrigger.AMBIENT) spend?.takeWarning() else null
 
         if (outcome.modelCalled) {
             usage.record(
@@ -173,7 +178,8 @@ fun Route.decisionRoutes(
                 shouldSpeak = decision.shouldSpeak,
                 category = decision.category.name,
                 reasonCode = decision.reasonCode,
-                response = listOfNotNull(decision.response, warning).joinToString(" ").ifEmpty { null },
+                response = decision.response,
+                notice = if (decision.shouldSpeak && trigger != DecisionTrigger.AMBIENT) spend?.warning() else null,
                 confidence = decision.confidence,
                 urgency = decision.urgency,
                 relevance = decision.relevance,

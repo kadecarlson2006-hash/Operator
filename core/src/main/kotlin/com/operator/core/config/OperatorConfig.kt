@@ -80,6 +80,8 @@ data class OperatorConfig(
     val webSearchMaxResults: Int = 3,
     /** Dollars a day, after which nothing paid is sent until midnight (ADR-060). Null for no limit. */
     val dailySpendLimitUsd: Double? = 2.0,
+    /** What was written could not be understood, and the usual limit applies. Worth saying at startup. */
+    val dailySpendLimitIgnored: Boolean = false,
     /** Ask the US National Weather Service directly instead of searching (ADR-058). */
     val officialWeather: Boolean = true,
     /** The place meant when none is named, such as "Salina, Kansas". */
@@ -157,11 +159,17 @@ data class OperatorConfig(
          * system properties). Unknown keys are ignored; malformed numbers fall back to defaults.
          * Keys use the OPERATOR_* naming from the project spec.
          */
+private val NO_LIMIT = setOf("off", "none", "no", "false", "unlimited")
+        private val DECIMAL_COMMA = Regex(""",(\d{1,2})$""")
+
         fun fromMap(values: Map<String, String?>): OperatorConfig {
             val defaults = OperatorConfig()
             fun str(key: String): String? = values[key]?.trim()?.takeIf { it.isNotEmpty() }
             fun int(key: String, default: Int): Int = str(key)?.toIntOrNull() ?: default
             fun long(key: String, default: Long): Long = str(key)?.toLongOrNull() ?: default
+            val spendLimit = str(Keys.DAILY_SPEND_LIMIT_USD)?.lowercase()?.removePrefix("$")
+            // "2,50" is two and a half to much of the world. A typo keeps a limit: only saying so turns it off.
+            val spendLimitUsd = spendLimit?.replace(DECIMAL_COMMA, ".$1")?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
             return OperatorConfig(
                 defaultMode = str(Keys.DEFAULT_MODE)?.let { v -> OperatorMode.entries.firstOrNull { it.name.equals(v, ignoreCase = true) } } ?: defaults.defaultMode,
                 defaultWit = str(Keys.DEFAULT_WIT)?.let { v -> WitLevel.entries.firstOrNull { it.name.equals(v, ignoreCase = true) } } ?: defaults.defaultWit,
@@ -194,12 +202,8 @@ data class OperatorConfig(
                     ?: defaults.answerDeadlineMillis,
                 webSearchMaxResults = str(Keys.WEB_SEARCH_MAX_RESULTS)?.toIntOrNull()?.coerceIn(1, 10)
                     ?: defaults.webSearchMaxResults,
-                dailySpendLimitUsd = when (val limit = str(Keys.DAILY_SPEND_LIMIT_USD)?.lowercase()?.removePrefix("$")) {
-                    null -> defaults.dailySpendLimitUsd
-                    "off", "none" -> null
-                    // A typo keeps a limit. Only saying so turns it off.
-                    else -> limit.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: defaults.dailySpendLimitUsd
-                },
+                dailySpendLimitUsd = if (spendLimit in NO_LIMIT) null else spendLimitUsd ?: defaults.dailySpendLimitUsd,
+                dailySpendLimitIgnored = spendLimit != null && spendLimit !in NO_LIMIT && spendLimitUsd == null,
                 officialWeather = flag(Keys.OFFICIAL_WEATHER, str(Keys.OFFICIAL_WEATHER)) ?: defaults.officialWeather,
                 homeLocation = str(Keys.HOME_LOCATION),
                 zeroDataRetention = flag(Keys.ZERO_DATA_RETENTION, str(Keys.ZERO_DATA_RETENTION)) ?: defaults.zeroDataRetention,

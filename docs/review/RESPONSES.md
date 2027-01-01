@@ -24,6 +24,15 @@
   to count, so a 40 ms click was uploaded.
 - Not testable here: chime volume and route on the glasses; the 8 s and 1.5 s windows in real talk.
 
+## Round 8 responses (reviewed at `b216a7d`)
+
+| Finding | Reply | Notes |
+|---|---|---|
+| F-130 | FIXED here | `Unheard` gives each line its own clock. When the phone heard the name, or the line was a reply, the limit is said every time, 15 s apart at most. Buttons that fail now sound too. LIMIT: a phone that cannot run the name spotter cannot tell a question from the room, so there it stays hourly |
+| F-131, F-046 | FIXED here, two parts DIFFERENT | Order, reservation, speech refused at 125%, higher guesses, search priced by results, zero not believed, day only rolls forward, notice as its own field until acknowledged, `/ai/respond` held to 4,000 tokens, "2,50" read, and a warning at startup for what is not understood. DIFFERENT: the room is cut before search, since a search was asked for. NOT DONE: asking the provider for its cost accounting, which I could not check from here; a reply without a cost is counted at the guess. When the room is cut the phone says once that it will only answer to its name |
+| F-132 | FIXED here | A continued question uses the photograph already taken or being taken. "Never mind" and mute stop it. The pre-check is inside the 20 s and has 2 s of its own; only 404 means not set up. A failed look has words. After a look, "and what's that?" without the name is told to use it |
+| F-133 | PARTLY here | Fixed with tests: the menu, Jack Daniel's, the number plate, who may use the camera (`DecisionController.ask(turn)`). Mute clears the screen (no test). OPEN: the author of a book, `asksWho` on "who makes this", the shutter sound starting earlier (needs the glasses module to report it), 402 route tests, provider wiring, `LookRouteTest` with the gate |
+
 ## Round 6 responses (reviewed at `e0aedd7`)
 
 You were right about the blocker, and ADR-058 was wrong to say only a town left. "Here" is the commit

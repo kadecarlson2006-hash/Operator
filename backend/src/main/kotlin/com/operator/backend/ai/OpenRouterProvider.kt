@@ -104,7 +104,7 @@ class OpenRouterProvider(
             responseFormat = if (call.json) ResponseFormat() else null,
         )
         val kind = if (call.webSearch != null) Paid.SEARCH else Paid.MODEL
-        val expectedUsd = if (call.webSearch != null) SpendMeter.SEARCH_USD else SpendMeter.MODEL_USD
+        val expectedUsd = call.webSearch?.let { SpendMeter.searchUsd(it.maxResults ?: DEFAULT_RESULTS) } ?: SpendMeter.MODEL_USD
         val startedAt = System.nanoTime()
         val response: HttpResponse = try {
             spend.sending(kind, expectedUsd) { client.post("$baseUrl/chat/completions") {
@@ -194,6 +194,7 @@ class OpenRouterProvider(
     private fun HttpStatusCode.isSuccess() = value in 200..299
 
     companion object {
+        private const val DEFAULT_RESULTS = 5
         const val DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
         private val log = LoggerFactory.getLogger(OpenRouterProvider::class.java)
         private const val DEFAULT_TEMPERATURE = 0.7

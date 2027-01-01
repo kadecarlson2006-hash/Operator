@@ -102,6 +102,8 @@ data class DecideResponse(
     /** A short diagnostic label, never the model's reasoning. */
     val reasonCode: String? = null,
     val response: String? = null,
+    /** Said after the answer, and not part of it. */
+    val notice: String? = null,
     val confidence: Float = 0f,
     val urgency: Float = 0f,
     val relevance: Float = 0f,
@@ -187,7 +189,10 @@ interface OperatorBackend {
      * AudioRecord produces; sending it raw avoids the third that base64 would add on the
      * latency path.
      */
-    suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int = 1, sessionId: String? = null): TranscribeResponse
+    suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int = 1, sessionId: String? = null, overheard: Boolean = false): TranscribeResponse
+
+    /** The spending notice was spoken, so it need not be sent again. */
+    suspend fun noticeHeard() = Unit
 
     /** Asks whether Operator should say anything at all (Milestone 12). */
     suspend fun decide(
@@ -332,8 +337,8 @@ class OperatorBackendClient(
         transcript: List<String>,
     ): AskResponse = post("/ai/respond", "Asking") { jsonBody(AskRequest(prompt, tier, sessionId, mode, wit, transcript, java.util.TimeZone.getDefault().id)) }
 
-    override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?): TranscribeResponse =
-        post("/transcribe?sampleRateHz=$sampleRateHz&channels=$channels${sessionId?.let { "&sessionId=$it" } ?: ""}", "Transcription") {
+    override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?, overheard: Boolean): TranscribeResponse =
+        post("/transcribe?sampleRateHz=$sampleRateHz&channels=$channels${sessionId?.let { "&sessionId=$it" } ?: ""}${if (overheard) "&overheard=true" else ""}", "Transcription") {
             contentType(ContentType.Application.OctetStream)
             setBody(pcm)
         }
@@ -341,14 +346,21 @@ class OperatorBackendClient(
     override suspend fun canLook(): Boolean {
         val base = base()
         val (status, text) = try {
-            client.get("$base/look") { authorize() }.let { it.status.value to it.bodyAsText() }
+            withTimeoutOrNull(PROBE_TIMEOUT_MILLIS) { client.get("$base/look") { authorize() }.let { it.status.value to it.bodyAsText() } }
+                ?: throw java.io.IOException("no answer")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             throw unreachable()
         }
-        if (status == PAYMENT_REQUIRED) throw BackendException(refusal("Looking", status, text), spent = true)
-        return status in 200..299
+        // Only "not found" means no model is set up. Anything else, such as a phone that is not paired, is its own fault.
+        if (status == NOT_FOUND) return false
+        if (status !in 200..299) throw BackendException(refusal("Looking", status, text), spent = status == PAYMENT_REQUIRED)
+        return true
+    }
+
+    override suspend fun noticeHeard() {
+        client.post("${base()}/usage/heard") { authorize() }
     }
 
     override suspend fun look(question: String, image: ByteArray, mimeType: String): LookResponse =
@@ -440,6 +452,7 @@ class OperatorBackendClient(
         const val TAG = "OperatorBackendClient"
         /** Past the longest deadline the backend can be given (25 s), so its own apology arrives first. */
         const val DECIDE_TIMEOUT_MILLIS = 30_000L
+        const val NOT_FOUND = 404
         const val PROBE_TIMEOUT_MILLIS = 2_000L
         const val PAYMENT_REQUIRED = 402
     }

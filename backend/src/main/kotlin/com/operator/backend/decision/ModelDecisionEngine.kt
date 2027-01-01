@@ -83,6 +83,8 @@ class ModelDecisionEngine(
     private val unwantedComments: () -> List<String> = ::emptyList,
     /** Live search for invited questions only (ADR-052). Null disables it entirely. */
     private val webSearch: WebSearchOptions? = null,
+    /** Whether today's money still stretches to a search. An answer without one costs far less. */
+    private val affordsSearch: () -> Boolean = { true },
     /** The official forecast, asked before the web is (ADR-058). */
     private val weather: WeatherService? = null,
     private val promptVersion: String = DEFAULT_PROMPT_VERSION,
@@ -134,7 +136,7 @@ class ModelDecisionEngine(
 
     /** Asked for by the user, search is on, and it is not about their private life. */
     private fun maySearch(request: DecisionRequest): Boolean =
-        request.trigger != DecisionTrigger.AMBIENT && webSearch != null && question(request)?.let { !PersonalQuestion.neverSearch(it) } == true
+        request.trigger != DecisionTrigger.AMBIENT && webSearch != null && affordsSearch() && question(request)?.let { !PersonalQuestion.neverSearch(it) } == true
 
     /** [search] is the second look, after the model said it needed one. */
     private suspend fun attempt(request: DecisionRequest, startedAt: Long, notes: Notes, search: Boolean): Result {
@@ -262,7 +264,11 @@ class ModelDecisionEngine(
             .let {
                 if (!searched) {
                     // Set apart by its heading, so the rule about data not being orders applies to it.
-                    if (report == null) it else it + "\n\nLIVE DATA\n" + report.text
+                    when {
+                        report != null -> it + "\n\nLIVE DATA\n" + report.text
+                        invited && webSearch != null && !affordsSearch() -> it + "\n\n" + NO_SEARCH_LEFT
+                        else -> it
+                    }
                 } else {
                     // When the query was rewritten the model must still answer what was said, so
                     // that goes here; the user message is then the query, for the search to use.
@@ -669,6 +675,8 @@ class ModelDecisionEngine(
         /** What the first model leaves for the fallback to join it with. */
         private const val FALLBACK_RESERVE_MILLIS = 5_000L
         const val SPEND_LIMIT = "SPEND_LIMIT"
+        private const val NO_SEARCH_LEFT = "Searching the web is off for the rest of today, to stay inside the user's spending limit. " +
+            "If the answer depends on current information, say that you can't look it up until tomorrow. Do not answer it from memory."
         private val WHICH_TOWN = Regex("""\b(which|what) (town|city|place)\b""", RegexOption.IGNORE_CASE)
         private val WARNINGS = Regex("""\b(warnings?|watch|watches|alerts?|advisor(y|ies)|tornado(es)?|hurricane|severe)\b""", RegexOption.IGNORE_CASE)
         /** A search asked for late has no time to have its words improved first. */

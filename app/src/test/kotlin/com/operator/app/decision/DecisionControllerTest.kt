@@ -40,7 +40,7 @@ class DecisionControllerTest {
         override suspend fun ask(prompt: String, tier: String?, sessionId: String?, mode: String?, wit: String?, transcript: List<String>): AskResponse =
             throw UnsupportedOperationException("this fake only decides")
 
-        override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?): TranscribeResponse =
+        override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?, overheard: Boolean): TranscribeResponse =
             throw UnsupportedOperationException("this fake only decides")
 
         override suspend fun decide(
@@ -251,7 +251,7 @@ class DecisionControllerTest {
         val finished = mutableListOf<String?>()
         override suspend fun ask(prompt: String, tier: String?, sessionId: String?, mode: String?, wit: String?, transcript: List<String>): AskResponse =
             throw UnsupportedOperationException()
-        override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?): TranscribeResponse =
+        override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?, overheard: Boolean): TranscribeResponse =
             throw UnsupportedOperationException()
         override suspend fun decide(
             trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>,
@@ -408,5 +408,34 @@ class DecisionControllerTest {
         c.ask("second with its ending", replaces = true)
         advanceUntilIdle()
         assertEquals(listOf("answer to first", "answer to second with its ending"), spoken)
+    }
+
+    @Test
+    fun `the spending notice is spoken and reported, and is no part of what was said`() = runTest {
+        var reported = 0
+        val backend = object : OperatorBackend by SlowBackend(reply = { speaks.copy(response = "Yes.", notice = "Nearly out.") }) {
+            override suspend fun noticeHeard() { reported++ }
+        }
+        val spoken = mutableListOf<String>()
+        val transcript = RollingTranscript()
+        var allowed = false
+        val c = DecisionController(backend, transcript, this, speak = { spoken += it; allowed }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) })
+        c.ask("is it on"); advanceUntilIdle()
+        assertEquals(0, reported)
+        allowed = true
+        c.ask("is it on"); advanceUntilIdle()
+        assertEquals("Yes. Nearly out.", spoken.last())
+        assertEquals(1, reported)
+        assertEquals(listOf("Yes."), transcript.entries().map { it.text })
+    }
+
+    @Test
+    fun `a button that could not be answered is heard to fail`() = runTest {
+        var failures = 0
+        val cues = object : Cues { override fun attention() = Unit; override fun working() = Unit; override fun failed() { failures++ } }
+        val c = DecisionController(SlowBackend(reply = { throw BackendException("x") }), RollingTranscript(), this, speak = { true },
+            stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) }, cues = cues)
+        listOf("DIRECT_ADDRESS", "COMMENT_NOW", "AMBIENT").forEach { c.request(it); advanceUntilIdle() }
+        assertEquals(2, failures)
     }
 }

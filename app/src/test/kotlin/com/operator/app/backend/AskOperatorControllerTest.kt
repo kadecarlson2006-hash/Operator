@@ -36,7 +36,7 @@ class AskOperatorControllerTest {
             return reply!!
         }
 
-        override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?) =
+        override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?, overheard: Boolean) =
             throw UnsupportedOperationException("this fake only answers text questions")
         override suspend fun decide(
             trigger: String,

@@ -38,7 +38,8 @@ class NameGateTest {
     @Test
     fun `the phone hearing the name travels with the utterance, even when the room is sent`() {
         assertEquals(Admission.SEND_NAMED, NameGate(spotter, { true }, { false }).admit(named, 0, 1))
-        assertEquals(Admission.SEND, NameGate(spotter, { true }, { false }).admit(other, 0, 1))
+        assertEquals(Admission.OVERHEARD, NameGate(spotter, { true }, { false }).admit(other, 0, 1))
+        assertEquals(Admission.SEND, NameGate(spotter, { true }, { true }).admit(other, 0, 1), "a reply is for Operator, whatever else it hears")
     }
 
     @Test

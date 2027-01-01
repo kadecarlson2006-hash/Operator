@@ -42,6 +42,9 @@ interface Cues {
     /** It may not be asked: today's spending limit is reached. */
     fun spent() = failed()
 
+    /** What is left of today's money is kept for questions. */
+    fun savingMoney() = Unit
+
     fun failed(why: Throwable) {
         val failure = why as? BackendException
         if (failure?.unreachable == true) unreachable() else if (failure?.spent == true) spent() else failed()
@@ -73,6 +76,7 @@ class CuePlayer(
     override fun failed() = play(Tone(440.0, 80), Tone(330.0, 80))
     override fun unreachable() = say(UNREACHABLE)
     override fun spent() = say(SPENT)
+    override fun savingMoney() = say(SAVING)
 
     private fun say(text: String) = line(text)?.takeIf { it.channels == 1 }?.let(::play) ?: failed()
 
@@ -140,6 +144,7 @@ class CuePlayer(
 
     companion object {
         const val UNREACHABLE = "I can't reach your computer."
+        const val SAVING = "To save money, I'll only answer to my name for the rest of today."
         const val SPENT = "I've reached today's spending limit."
         private const val TAG = "CuePlayer"
         private const val SAMPLE_RATE_HZ = 16_000

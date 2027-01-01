@@ -53,7 +53,7 @@ class LookingRulesTest {
 
     @Test
     fun `numbers that could be somebody's are left out, each kind on its own`() {
-        listOf("It says jo@example.com.", "Call 785-555-0142.", "It reads 4111 1111 1111 1111.", "The license plate reads ABC 1234.").forEach {
+        listOf("It says jo@example.com.", "Call 785-555-0142.", "It reads 4111 1111 1111 1111.", "The license plate reads ABC 1234.", "The plate is ABC 1234.").forEach {
             assertEquals("A red truck. " + VisionConstraints.NUMBER_LEFT_OUT, VisionConstraints.review("A red truck. $it"), it)
         }
     }
@@ -70,7 +70,7 @@ class LookingRulesTest {
         listOf(
             "Two people are crossing the street. The light is red.", "This is Mount Rushmore.", "A white cup on a black table.", "They are tall bookshelves.",
             "The sign says open nine to five.", "A can of Diet Coke, 12 ounces.", "An old building with a young tree.", "There's someone at the door.",
-            "The Golden Gate Bridge.", "A maple tree.", "The menu has soup for six dollars and a turkey sandwich for nine.", "St. John Street.", "It says Main Street Bakery.",
+            "The Golden Gate Bridge.", "A menu: burger 12 dollars, fries 4 dollars.", "A bottle of Jack Daniel's.", "A maple tree.", "The menu has soup for six dollars and a turkey sandwich for nine.", "St. John Street.", "It says Main Street Bakery.",
         ).forEach { assertEquals(it, VisionConstraints.review(it)) }
         listOf("It is safe to cross. A man is cycling.", "A kitchen. Call 785-555-0142.", "He is tired.").map(VisionConstraints::review).forEach { assertEquals(it, VisionConstraints.review(it)) }
     }

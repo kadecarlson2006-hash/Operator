@@ -165,6 +165,8 @@ class DecisionRoutesTest {
         suspend fun said(trigger: String) = decide(client, """{"trigger":"$trigger","transcript":["Someone: the deadline?"]}""").bodyAsText()
         assertFalse(SpendMeter.NEARLY in said("AMBIENT"))
         assertTrue(SpendMeter.NEARLY in said("DIRECT_ADDRESS"))
+        assertTrue(SpendMeter.NEARLY in said("DIRECT_ADDRESS"), "until the phone says it was heard")
+        client.post("/usage/heard")
         assertFalse(SpendMeter.NEARLY in said("DIRECT_ADDRESS"))
         assertTrue("\"limitUsd\": 1.0" in client.get("/usage").bodyAsText())
     }

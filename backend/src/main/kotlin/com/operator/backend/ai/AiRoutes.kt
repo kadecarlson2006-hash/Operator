@@ -211,7 +211,7 @@ fun Route.aiRoutes(
                         "It is ${LocalClock.now(request.timeZone)} where the user is.",
                     ).joinToString("\n\n"),
                     userContent = request.prompt,
-                    maxOutputTokens = request.maxOutputTokens,
+                    maxOutputTokens = request.maxOutputTokens?.coerceIn(1, MAX_REPLY_TOKENS),
                 ),
             )
         } catch (e: AIProviderException) {
@@ -262,6 +262,10 @@ fun Route.aiRoutes(
         )
     }
 
+    post("/usage/heard") {
+        spend?.heard()
+        call.respond(HttpStatusCode.NoContent)
+    }
     get("/usage") { call.respond(usage.report().copy(spend = spend?.report())) }
 }
 
@@ -281,3 +285,6 @@ const val MAX_TRANSCRIPT_LINE_CHARS = 500
 // "speaks readily" - which is not what an unspecified mode should get. This also matches
 // the app's own OPERATOR_DEFAULT_MODE.
 private val DEFAULT_MODE = OperatorMode.STANDBY
+
+/** The caller may ask for less. */
+private const val MAX_REPLY_TOKENS = 4_000

@@ -12,6 +12,14 @@ import com.operator.core.glasses.GlassesProvider
 import com.operator.core.glasses.PhotoResult
 import com.operator.core.model.OperatorMode
 import com.operator.core.decision.ResponseCategory
+import com.operator.app.backend.BackendException
+import com.operator.core.transcription.Speaker
+import com.operator.core.transcription.TranscriptEntry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -23,36 +31,66 @@ import kotlinx.coroutines.withTimeoutOrNull
 class Looker(
     private val glasses: GlassesProvider,
     private val backend: OperatorBackend,
+    private val scope: CoroutineScope,
     private val policy: CameraContextPolicy = CameraContextPolicy(),
     private val onPhoto: () -> Unit = {},
 ) {
-    /** The answer, or null when the question is not about something in view. */
-    suspend fun answer(question: String, mode: OperatorMode, muted: Boolean): DecideResponse? {
-        if (!LookQuestion.judge(question)) return null
+    /** One photograph, kept for a few seconds in case the question turns out not to be finished. */
+    private class Shot(val photo: Deferred<PhotoResult>)
+    private var shot: Shot? = null
+
+    /** The answer, or null when the question is not about something in view. [continues] adds to the one before. */
+    suspend fun answer(question: String, mode: OperatorMode, muted: Boolean, continues: Boolean = false): DecideResponse? {
+        // "What is this" ... "on the table" is one question, and one photograph.
+        val taken = shot?.takeIf { continues }
+        if (!LookQuestion.judge(question) && (taken == null || !SAYS_WHERE.containsMatchIn(question))) return null
         if (VisionConstraints.asksWho(question)) return say(VisionConstraints.WILL_NOT_IDENTIFY, "WILL_NOT_IDENTIFY")
         // Permission and glasses are asked of the glasses themselves, when the picture is taken.
         val refused = policy.gate(LookRequest(LookTrigger.USER_REQUEST, mode, muted, cameraPermissionGranted = true, glassesReady = true))
         if (refused == CameraRefusal.MUTED || refused == CameraRefusal.MODE_OFF) return DecideResponse(reasonCode = refused)
-        if (refused != null) return say(excuse(refused), refused)
-        if (!backend.canLook()) return say("Looking isn't set up on your computer yet.", "NO_VISION_MODEL")
-        return withTimeoutOrNull(TOTAL_MILLIS) { look(question) } ?: say("That took too long to look at. Try again.", "TOOK_TOO_LONG")
+        if (refused != null && taken == null) return say(excuse(refused), refused)
+        return withTimeoutOrNull(TOTAL_MILLIS) {
+            if (taken == null && !backend.canLook()) say("Looking isn't set up on your computer yet.", "NO_VISION_MODEL") else look(question, taken ?: take())
+        } ?: say("That took too long to look at. Try again.", "TOOK_TOO_LONG").also { stop() }
     }
 
-    private suspend fun look(question: String): DecideResponse {
-        return when (val photo = glasses.takePhoto()) {
+    /** Stops a photograph being taken, and lets go of one that was. */
+    fun stop() {
+        shot?.photo?.cancel()
+        shot = null
+    }
+
+    /** In a scope of its own, so that finishing the question does not take a second one. */
+    private fun take(): Shot {
+        stop()
+        val next = Shot(scope.async {
+            // Counted once there is a picture: failing to take one should not use up the next try.
+            glasses.takePhoto().also { if (it is PhotoResult.Taken) { policy.recordLook(); onPhoto() } }
+        })
+        shot = next
+        scope.launch {
+            next.photo.join()
+            delay(KEPT_MILLIS)
+            if (shot === next) shot = null
+        }
+        return next
+    }
+
+    private suspend fun look(question: String, shot: Shot): DecideResponse {
+        return when (val photo = shot.photo.await()) {
             is PhotoResult.Refused -> say(excuse(photo.reason), photo.reason)
             is PhotoResult.Taken -> {
-                // Counted once there is a picture: failing to take one should not use up the next try.
-                policy.recordLook()
-                onPhoto()
-                val seen = backend.look(question, photo.image, photo.mimeType)
+                val seen = try {
+                    backend.look(question, photo.image, photo.mimeType)
+                } catch (e: BackendException) {
+                    // These two have words of their own.
+                    if (e.spent || e.unreachable) throw e
+                    return say("I took a picture but couldn't make it out. Try again.", "LOOK_FAILED")
+                }
                 say(VisionConstraints.review(seen.text), LOOKED).copy(modelCalled = true, model = seen.model, modelMillis = seen.latencyMillis, latencyMillis = seen.latencyMillis, searched = true, liveSource = "glasses camera")
             }
         }
     }
-
-    private fun say(text: String, reason: String) =
-        DecideResponse(shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = reason, response = text, confidence = 1f, relevance = 1f)
 
     private fun excuse(reason: String): String = when (reason) {
         CameraRefusal.NO_PERMISSION -> "I'm not allowed to use the camera yet. Allow it in the app first."
@@ -63,6 +101,23 @@ class Looker(
     }
 
     companion object {
+        /**
+         * "And what's that next to it?" after a look, without the name. It may not take a picture, and
+         * the model that would answer it cannot see, so the way to ask is said instead.
+         */
+        fun askByName(question: String, said: List<TranscriptEntry>): DecideResponse? =
+            if (said.lastOrNull { it.speaker == Speaker.OPERATOR }?.text == PLACEHOLDER && (LookQuestion.judge(question) || POINTS.containsMatchIn(question))) {
+                say("I'd have to look again. Say my name when you ask.", "NAME_NEEDED")
+            } else {
+                null
+            }
+
+        private fun say(text: String, reason: String) =
+            DecideResponse(shouldSpeak = true, category = ResponseCategory.DIRECT_REQUEST.name, reasonCode = reason, response = text, confidence = 1f, relevance = 1f)
+
+        private val POINTS = Regex("""\b(this|that|these|those)\b""", RegexOption.IGNORE_CASE)
+        private val SAYS_WHERE = Regex("""\b(on|in|by|next to|under|near|behind|beside|over|above|at) (the|my|your|this|that)\b""", RegexOption.IGNORE_CASE)
+        private const val KEPT_MILLIS = 6_000L
         const val LOOKED = "LOOKED"
         const val PLACEHOLDER = "(Said what the glasses camera saw.)"
         /** Camera, photograph and answer together. How long the glasses really take is UNKNOWN TO VERIFY. */

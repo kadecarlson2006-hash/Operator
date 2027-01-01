@@ -3,6 +3,7 @@ package com.operator.backend.transcription
 import com.operator.backend.usage.SpendLimitException
 import com.operator.backend.ai.AIProviderException
 import com.operator.backend.providers.ProviderNotConfiguredException
+import com.operator.backend.usage.Spender
 import com.operator.backend.usage.UsageTracker
 import com.operator.core.audio.PcmClip
 import com.operator.core.transcription.TranscriptionProvider
@@ -14,6 +15,7 @@ import io.ktor.server.routing.post
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
 import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.slf4j.LoggerFactory
 
@@ -31,7 +33,7 @@ data class TranscribeResponse(
 /**
  * Milestone 8 hearing.
  *
- *   POST /transcribe?sampleRateHz=16000&channels=1[&sessionId=]
+ *   POST /transcribe?sampleRateHz=16000&channels=1[&sessionId=][&overheard=true]
  *   body: raw little-endian PCM-16, content type application/octet-stream
  *
  * Raw PCM rather than JSON because base64 would add a third to every upload on the latency
@@ -82,7 +84,9 @@ fun Route.transcriptionRoutes(
         val clip = PcmClip(samples = bytes.toLittleEndianShorts(), sampleRateHz = sampleRateHz, channels = channels)
         val startedAt = System.currentTimeMillis()
         try {
-            val transcript = provider.transcribe(clip)
+            val transcript = 
+                // Something only overheard may not use up what hearing a question will need.
+                withContext(if (params["overheard"] == "true") Spender.ROOM else Spender.ASKED) { provider.transcribe(clip) }
             val elapsed = System.currentTimeMillis() - startedAt
             usage.record(
                 kind = "transcription",

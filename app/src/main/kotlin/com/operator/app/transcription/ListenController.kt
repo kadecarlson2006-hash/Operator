@@ -109,7 +109,7 @@ class ListenController(
     private val admits: (PcmClip, Long, Long) -> Admission = { _, _, _ -> Admission.SEND },
     private val admitOn: CoroutineContext = EmptyCoroutineContext,
     /** Something said was sent and never came back as words. */
-    private val onFailed: (BackendException) -> Unit = {},
+    private val onFailed: (BackendException, Admission) -> Unit = { _, _ -> },
     /** Whether a sound about to be discarded as noise is wanted after all: the clip, and the time now. */
     private val spares: (PcmClip, Long) -> Boolean = { _, _ -> false },
     /** Where to listen now, asked again after a failure: Android renumbers a headset that reconnects. */
@@ -140,7 +140,7 @@ class ListenController(
         val startedAtMillis: Long get() = endedAtMillis - clip.samples.size * 1_000L / clip.sampleRateHz
     }
 
-    private class Sent(val utterance: Utterance, val named: Boolean, val result: Deferred<Result<TranscribeResponse>>)
+    private class Sent(val utterance: Utterance, val admission: Admission, val result: Deferred<Result<TranscribeResponse>>)
 
     override val listening: Boolean get() = listenJob?.isActive == true
 
@@ -171,7 +171,7 @@ class ListenController(
             val inOrder = Channel<Sent>(capacity = MAX_UPLOADS_IN_FLIGHT)
             launch {
                 earlier.joinAll()
-                for (sent in inOrder) deliver(sent.utterance, sent.named, sent.result.await())
+                for (sent in inOrder) deliver(sent.utterance, sent.admission, sent.result.await())
             }
             for (utterance in channel) {
                 // One at a time and before anything is queued: whether this one may go can depend
@@ -181,10 +181,9 @@ class ListenController(
                     _state.update { it.copy(keptOnPhone = it.keptOnPhone + 1) }
                     continue
                 }
-                val named = admitted == Admission.SEND_NAMED
-                if (named) _state.update { it.copy(nameHeard = it.nameHeard + 1) }
+                if (admitted == Admission.SEND_NAMED) _state.update { it.copy(nameHeard = it.nameHeard + 1) }
                 permits.acquire()
-                inOrder.send(Sent(utterance, named, async { try { upload(utterance) } finally { permits.release() } }))
+                inOrder.send(Sent(utterance, admitted, async { try { upload(utterance, admitted) } finally { permits.release() } }))
             }
             inOrder.close()
         }
@@ -330,7 +329,7 @@ class ListenController(
     }
 
     /** The network half: may run alongside other uploads. Only a backend failure is caught. */
-    private suspend fun upload(utterance: Utterance): Result<TranscribeResponse> {
+    private suspend fun upload(utterance: Utterance, admission: Admission): Result<TranscribeResponse> {
         _state.update { it.copy(status = ListenStatus.TRANSCRIBING) }
         return try {
             // Capped because lines are delivered in order: past this, everything said since is being
@@ -341,6 +340,7 @@ class ListenController(
                     sampleRateHz = utterance.clip.sampleRateHz,
                     channels = utterance.clip.channels,
                     sessionId = sessionId,
+                    overheard = admission == Admission.OVERHEARD,
                 )
             }?.let { Result.success(it) } ?: Result.failure(BackendException("That took too long to write down."))
         } catch (e: CancellationException) {
@@ -352,7 +352,7 @@ class ListenController(
     }
 
     /** The delivery half: strictly one at a time, in the order the utterances were spoken. */
-    private fun deliver(utterance: Utterance, named: Boolean, result: Result<TranscribeResponse>) {
+    private fun deliver(utterance: Utterance, admission: Admission, result: Result<TranscribeResponse>) {
         try {
             val response = result.getOrThrow()
             val line = TranscriptLine(
@@ -364,7 +364,7 @@ class ListenController(
             )
             // Joins the rolling window (Milestone 11). Speaker is UNKNOWN: the provider returns
             // text, not diarisation. Empty results are not turns and are not added.
-            if (!line.empty) transcript.add(response.text, Speaker.UNKNOWN, utterance.endedAtMillis, utterance.startedAtMillis, named)
+            if (!line.empty) transcript.add(response.text, Speaker.UNKNOWN, utterance.endedAtMillis, utterance.startedAtMillis, admission == Admission.SEND_NAMED)
             _state.update {
                 it.copy(
                     transcripts = (it.transcripts + line).takeLast(maxTranscripts),
@@ -377,7 +377,7 @@ class ListenController(
         } catch (e: BackendException) {
             // Deliberately no transcript text in the log: transcript logging is off by default.
             Log.w(TAG, "Transcription failed")
-            onFailed(e)
+            onFailed(e, admission)
             _state.update {
                 it.copy(
                     failed = it.failed + 1,

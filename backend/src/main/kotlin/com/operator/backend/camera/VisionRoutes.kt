@@ -4,6 +4,7 @@ import com.operator.backend.usage.SpendLimitException
 import com.operator.backend.ai.AIProviderException
 import com.operator.core.tts.SpeakableText
 import com.operator.backend.transcription.readBounded
+import com.operator.backend.usage.Paid
 import com.operator.backend.usage.SpendMeter
 import com.operator.backend.usage.UsageTracker
 import com.operator.core.camera.VisionConstraints
@@ -52,7 +53,7 @@ fun Route.visionRoutes(
     get("/look") {
         when {
             !provider.configured -> call.respond(HttpStatusCode.NotFound, mapOf("error" to "No vision model configured"))
-            spend?.spent() == true -> call.respond(HttpStatusCode.PaymentRequired, mapOf("error" to SpendMeter.REACHED))
+            spend?.affords(Paid.VISION, SpendMeter.VISION_USD) == false -> call.respond(HttpStatusCode.PaymentRequired, mapOf("error" to SpendMeter.REACHED))
             else -> call.respond(mapOf("available" to true))
         }
     }

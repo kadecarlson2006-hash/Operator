@@ -1,5 +1,6 @@
 package com.operator.backend
 
+import com.operator.backend.usage.Paid
 import com.operator.backend.usage.SpendMeter
 import com.operator.backend.config.BackendConfig
 import com.operator.backend.db.DatabaseGateway
@@ -148,6 +149,7 @@ class BackendDependencies(
         retrieval = retrieval,
         unwantedComments = { recentlyUnwanted },
         webSearch = webSearch,
+        affordsSearch = { spend.affords(Paid.SEARCH, SpendMeter.searchUsd(config.operator.webSearchMaxResults)) },
         weather = weather,
     )
 
@@ -227,6 +229,9 @@ class BackendDependencies(
             val feedback: FeedbackStore = (database as? PostgresGateway)?.let { PostgresFeedbackStore(it.dataSource) }
                 ?: InMemoryFeedbackStore()
             val spend = SpendMeter(config.operator.dailySpendLimitUsd, file = File(BackendConfig.homeDirectory(), SpendMeter.FILE_NAME))
+            if (config.operator.dailySpendLimitIgnored) {
+                log.warn("OPERATOR_DAILY_SPEND_LIMIT_USD was not understood, so the limit is \${}. Write an amount like 2.50, or off.", config.operator.dailySpendLimitUsd)
+            }
             val vision: VisionProvider = config.openRouterApiKey
                 ?.takeIf { it.isNotBlank() && !config.operator.visionModelId.isNullOrBlank() }
                 ?.let { OpenRouterVisionProvider(it, config.operator.visionModelId!!, routing = pictureRouting(config.operator), spend = spend) }

@@ -8,6 +8,7 @@ import com.operator.app.backend.OperatorBackend
 import com.operator.core.model.OperatorMode
 import com.operator.core.model.WitLevel
 import com.operator.core.decision.DecisionTrigger
+import com.operator.core.conversation.Turn
 import com.operator.core.transcription.RollingTranscript
 import com.operator.core.transcription.Speaker
 import kotlinx.coroutines.CancellationException
@@ -73,7 +74,9 @@ class DecisionController(
     private val awaitSpeechFree: suspend () -> Unit = {},
     private val cues: Cues = SilentCues,
     /** Answers a question about what is in view. Null from it means the question is not one. */
-    private val look: suspend (question: String, mode: OperatorMode, muted: Boolean) -> DecideResponse? = { _, _, _ -> null },
+    private val look: suspend (question: String, mode: OperatorMode, muted: Boolean, continues: Boolean) -> DecideResponse? = { _, _, _, _ -> null },
+    /** The question is no longer wanted, so neither is a picture being taken for it. */
+    private val onDropped: () -> Unit = {},
 ) {
     private val _state = MutableStateFlow(DecisionState())
     val state: StateFlow<DecisionState> = _state.asStateFlow()
@@ -84,7 +87,7 @@ class DecisionController(
     /** Asked while another question was being answered. One, the newest: older ones have gone stale. */
     private var pending: Asked? = null
 
-    private class Asked(val question: String, val mayLook: Boolean)
+    private class Asked(val question: String, val mayLook: Boolean, val continues: Boolean)
 
     /** Returns false when a decision is already in flight or the backend is not configured. */
     fun request(trigger: String): Boolean {
@@ -101,7 +104,7 @@ class DecisionController(
      * Operator's name: without it nothing said, by anyone, can reach the camera.
      */
     fun ask(question: String, replaces: Boolean = false, mayLook: Boolean = false): Boolean {
-        val asked = Asked(question, mayLook)
+        val asked = Asked(question, mayLook, replaces)
         if (job?.isActive == true) {
             // What it completes is the newest question, which may be the one still waiting.
             if (answeringQuestion && (!replaces || pending != null)) {
@@ -113,23 +116,32 @@ class DecisionController(
         return start(DecisionTrigger.DIRECT_ADDRESS.name, asked)
     }
 
+    /** Only a question that used Operator's name may reach the camera. */
+    fun ask(turn: Turn.Question): Boolean = ask(turn.text, replaces = turn.continues, mayLook = !turn.unnamed)
+
     /** "Never mind." Drops the question in flight and anything queued behind it. */
     fun cancelQuestion() {
         pending = null
         if (answeringQuestion) job?.cancel()
+        onDropped()
     }
 
     /** Muted: nothing being worked out now, asked for or not, may be said later. */
     fun abandon() {
         pending = null
         job?.cancel()
+        onDropped()
+        // Off the screen as well, like the rest of what was being talked about.
+        _state.update { it.copy(spoken = null) }
     }
 
     private fun start(trigger: String, asked: Asked?): Boolean {
         val question = asked?.question
+        // Somebody pressed or said something and is waiting, even where there are no words to show for it.
+        val wanted = trigger != DecisionTrigger.AMBIENT.name
         if (!backend.configured) {
             _state.update { it.copy(error = "No backend URL configured. Set OPERATOR_BACKEND_URL in local.properties.") }
-            if (question != null) cues.failed()
+            if (wanted) cues.failed()
             return false
         }
         val (mode, wit, muted) = stateSupplier()
@@ -140,7 +152,7 @@ class DecisionController(
         lateinit var started: Job
         started = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                val decision = asked?.takeIf { it.mayLook }?.let { look(it.question, mode, muted) } ?: backend.decide(
+                val decision = asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window) } ?: backend.decide(
                     trigger = trigger,
                     transcript = window.map { "${it.speaker.label}: ${it.text}" },
                     mode = mode.name,
@@ -160,7 +172,7 @@ class DecisionController(
             } catch (e: Exception) {
                 Log.w(TAG, "Decision failed: ${e::class.simpleName}")
                 _state.update { it.copy(inFlight = false, error = e.message) }
-                if (question != null) cues.failed(e)
+                if (wanted) cues.failed(e)
             }
             if (job === started) pending?.let { next ->
                 pending = null
@@ -236,7 +248,11 @@ class DecisionController(
         val text = decision.response?.takeIf { decision.shouldSpeak && it.isNotBlank() }
         // Speech can still be refused downstream — muted, already speaking, no TTS configured — so
         // a decision to speak is not the same as having spoken.
-        val actuallySpoke = text != null && speak(text)
+        val actuallySpoke = text != null && speak(listOfNotNull(text, decision.notice).joinToString(" "))
+        if (actuallySpoke && decision.notice != null) scope.launch {
+            // If this is lost the notice is only said again.
+            try { backend.noticeHeard() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w(TAG, "Notice not acknowledged") }
+        }
         // What the camera saw is said once. Kept here it would go out again with every later question.
         val looked = decision.reasonCode == Looker.LOOKED
         if (actuallySpoke) transcript.add(if (looked) Looker.PLACEHOLDER else text, Speaker.OPERATOR)

@@ -74,7 +74,7 @@ object VisionConstraints {
         "street st. avenue ave road rd drive boulevard lane highway route interstate bridge park garden gardens building tower center centre mall plaza square station airport terminal gate lake river creek mount mountain mountains canyon beach island bay ocean sea " +
             "forest falls valley hill hills city town county state states university college school library museum church cathedral temple hospital clinic pharmacy hotel motel inn restaurant cafe café coffee bakery bar grill diner kitchen pizza burger " +
             "market store shop shops company co inc corp bank post office statue monument memorial liberty north south east west new san santa los las fort national american united great golden grand old big main " +
-            "coke cola pepsi pepper tea water juice milk beer wine soup cheese chocolate cereal sauce bread chips cream ice whole free organic diet light zero " +
+            "daniel's coke cola pepsi pepper tea water juice milk beer wine soup cheese chocolate cereal sauce bread chips cream ice whole free organic diet light zero " +
             "open closed exit entrance stop sale hours parking speed limit school zone menu special specials daily private no do not danger warning caution " +
             "pro max plus mini ultra galaxy iphone ford chevrolet chevy toyota honda dodge harley model series edition " +
             "monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december",
@@ -96,6 +96,7 @@ object VisionConstraints {
         Regex("""(?<!\d)(?:\+?\d[ .-]?)?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}(?!\d)"""),
         Regex("""\b(?:\d[ -]?){12,}"""),
         Regex("""\blicen[sc]e plate\b[^!?]*\d""", RegexOption.IGNORE_CASE),
+        Regex("""\b(number )?plate (is|reads|says|number)\b[^!?]*\d""", RegexOption.IGNORE_CASE),
     )
 
     private const val HOW_MANY = "a|one|two|three|four|five|six|several|some|a few|a couple of|many|no|a group of|a crowd of|lots of"
@@ -112,7 +113,7 @@ object VisionConstraints {
 
     private val WORD = Regex("""[\p{L}\p{M}][\p{L}\p{M}'’-]*""")
     private val CAPITALS = Regex("""\p{Lu}[\p{L}\p{M}'’.-]*(?: (?:de |la |van |von |bin |al-)?\p{Lu}[\p{L}\p{M}'’.-]*)+""")
-    private val ENGLISH = words("the is are it of says and to this that with in on at you there i not for from an open")
+    private val ENGLISH = words("the is are it of says and to this that with in on at you there i not for from an open menu dollar dollars red blue green black white small large")
     private const val LONG_ENOUGH_TO_TELL = 6
 
     private fun words(list: String): Set<String> = list.split(' ').toSet()

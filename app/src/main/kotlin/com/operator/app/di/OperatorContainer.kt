@@ -11,7 +11,7 @@ import com.operator.app.audio.AudioRouteMonitor
 import com.operator.app.audio.AudioSubsystemReporter
 import com.operator.app.audio.CommunicationLink
 import com.operator.app.audio.PhoneVoice
-import com.operator.app.backend.BackendException
+import com.operator.app.audio.Unheard
 import com.operator.app.backend.BackendLocator
 import com.operator.app.backend.Reach
 import com.operator.app.config.OperatorSettings
@@ -184,23 +184,13 @@ class OperatorContainer(app: Application) {
     private val phoneVoice = PhoneVoice(app)
     private val cues = CuePlayer(appScope, audioRouteMonitor, selectionSupplier = ::audioSelection, line = phoneVoice::line)
 
-    /** Said once, not for each thing that went unheard while the computer was away. */
-    private fun onNotHeard(failure: BackendException) {
-        val now = SystemClock.elapsedRealtime()
-        // With the room being sent, most of what is lost was never meant for Operator.
-        // Being out of money is said even so, or a question would meet silence, but not often.
-        if (!nameGate.guarding && !failure.spent || now < quietAboutFailuresUntil) return
-        quietAboutFailuresUntil = now + if (nameGate.guarding) FAILURE_REPEAT_MILLIS else SPENT_REPEAT_MILLIS
-        cues.failed(failure)
-    }
-
-    private var quietAboutFailuresUntil = 0L
-
     /** Whether what is heard is meant for Operator: the name, the pause after it, and follow-ups. */
     private val conversation = ConversationTracker()
 
     /** Listens for the name without sending anything. Null when this phone cannot. */
     val nameSpotter: NameSpotter? = OnDeviceNameSpotter.load(app.assets)
+
+    private val unheard = Unheard(cues, clock = SystemClock::elapsedRealtime, spotsName = nameSpotter != null)
 
     private val nameGate = NameGate(nameSpotter, hearsEverything = ::volunteering, attentive = conversation::attentive)
 
@@ -208,7 +198,7 @@ class OperatorContainer(app: Application) {
 
     /** Milestone 8: open microphone, gated by voice-activity detection before anything is sent. */
     private val continuousMicrophone = ContinuousMicrophone(app, audioRouteMonitor, communicationLink)
-    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, ignoring = { cues.sounding }, admits = nameGate::admit, admitOn = Dispatchers.Default, onFailed = ::onNotHeard, spares = nameGate::spares, reselect = { audioSelection() })
+    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, ignoring = { cues.sounding }, admits = nameGate::admit, admitOn = Dispatchers.Default, onFailed = unheard::report, spares = nameGate::spares, reselect = { audioSelection() })
 
     /**
      * Milestone 10 decides *who holds the microphone*; Milestone 11's TranscriptionService keeps
@@ -226,7 +216,7 @@ class OperatorContainer(app: Application) {
 
     /** Meta Wearables toolkit when compiled in, otherwise an honest no-op (ADR-004 / ADR-013). */
     val glasses: GlassesProvider = GlassesProviderLoader.load(app, appScope)
-    private val looker = Looker(glasses, backendClient, onPhoto = { cues.looked() })
+    private val looker = Looker(glasses, backendClient, appScope, onPhoto = { cues.looked() })
 
     /**
      * Milestone 12: whether Operator says anything at all. Speech goes through the coordinator so
@@ -241,6 +231,7 @@ class OperatorContainer(app: Application) {
         awaitSpeechFree = { withTimeoutOrNull(SPEECH_WAIT_MILLIS) { speech.state.first { !it.busy } } },
         cues = cues,
         look = looker::answer,
+        onDropped = looker::stop,
     )
 
     /**
@@ -253,7 +244,7 @@ class OperatorContainer(app: Application) {
         decide = { trigger -> decision.request(trigger = trigger) },
         audioAllowed = { stateManager.current.let { !it.muted && it.isProcessing } },
         conversation = conversation,
-        ask = { question -> decision.ask(question.text, replaces = question.continues, mayLook = !question.unnamed) },
+        ask = { question -> decision.ask(question) },
         onAddressed = { turn ->
             when (turn) {
                 Turn.Attention -> cues.attention()
@@ -334,7 +325,7 @@ class OperatorContainer(app: Application) {
         bluetoothStatus.start()
         audioSubsystemReporter.start(appScope)
         glassesSubsystemReporter.start(appScope)
-        phoneVoice.prepare(listOf(CuePlayer.UNREACHABLE, CuePlayer.SPENT))
+        phoneVoice.prepare(listOf(CuePlayer.UNREACHABLE, CuePlayer.SPENT, CuePlayer.SAVING))
         locator.state
             .onEach { c ->
                 stateManager.updateSubsystem(
@@ -416,7 +407,5 @@ class OperatorContainer(app: Application) {
         /** Longer than any reply Operator gives; past it, something is stuck and the answer goes anyway. */
         const val SPEECH_WAIT_MILLIS = 30_000L
         const val ROUTE_SETTLE_MILLIS = 700L
-        const val FAILURE_REPEAT_MILLIS = 15_000L
-        const val SPENT_REPEAT_MILLIS = 3_600_000L
     }
 }

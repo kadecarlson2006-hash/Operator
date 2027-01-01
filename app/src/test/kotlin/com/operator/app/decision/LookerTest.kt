@@ -14,6 +14,8 @@ import com.operator.core.model.OperatorMode
 import com.operator.core.model.WitLevel
 import com.operator.core.transcription.RollingTranscript
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -26,6 +28,7 @@ import org.junit.Test
 class LookerTest {
     private var photos = 0
     private var looks = 0
+    private var lookFails: com.operator.app.backend.BackendException? = null
     private var decisions = 0
     private var visionReady = true
     private var seen = "A red barn."
@@ -37,16 +40,16 @@ class LookerTest {
     private val backend = object : OperatorBackend {
         override val configured = true
         override suspend fun ask(prompt: String, tier: String?, sessionId: String?, mode: String?, wit: String?, transcript: List<String>): AskResponse = error("not asked")
-        override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?): TranscribeResponse = error("not asked")
+        override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?, overheard: Boolean): TranscribeResponse = error("not asked")
         override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?): DecideResponse {
             decisions++
             return DecideResponse(shouldSpeak = true, response = "From the model.")
         }
         override suspend fun canLook() = visionReady
-        override suspend fun look(question: String, image: ByteArray, mimeType: String): LookResponse { looks++; return LookResponse(seen) }
+        override suspend fun look(question: String, image: ByteArray, mimeType: String): LookResponse { looks++; lookFails?.let { throw it }; kotlinx.coroutines.delay(100); return LookResponse(seen) }
     }
 
-    private fun looker(glasses: GlassesProvider = glasses(), policy: CameraContextPolicy = CameraContextPolicy(minIntervalSeconds = 0)) = Looker(glasses, backend, policy)
+    private fun TestScope.looker(glasses: GlassesProvider = glasses(), policy: CameraContextPolicy = CameraContextPolicy(minIntervalSeconds = 0)) = Looker(glasses, backend, this, policy)
 
     @Test
     fun `looking answers from the camera, and anything else does not touch it`() = runTest {
@@ -116,5 +119,56 @@ class LookerTest {
         slow.answer("what is this", OperatorMode.ACTIVE, false)
         assertEquals(CameraRefusal.TOO_SOON, slow.answer("what is this", OperatorMode.ACTIVE, false)!!.reasonCode)
         assertEquals(1, looks)
+    }
+
+    private fun TestScope.asking(looker: Looker, transcript: RollingTranscript = RollingTranscript(), said: MutableList<String> = mutableListOf()) = DecisionController(
+        backend, transcript, this, speak = { said += it; true }, stateSupplier = { Triple(OperatorMode.ACTIVE, WitLevel.NORMAL, false) }, look = looker::answer, onDropped = looker::stop,
+    )
+
+    private fun slow() = object : GlassesProvider by NoGlassesProvider() {
+        override suspend fun takePhoto(): PhotoResult { kotlinx.coroutines.delay(1_000); photos++; return PhotoResult.Taken(byteArrayOf(1)) }
+    }
+
+    @Test
+    fun `finishing the question uses the photograph already being taken`() = runTest {
+        // Before the photograph exists, and after it.
+        for (wait in listOf(300L, 1_050L)) {
+            photos = 0
+            val said = mutableListOf<String>()
+            val c = asking(looker(slow(), CameraContextPolicy(minIntervalSeconds = 60)), said = said)
+            c.ask("what is this", mayLook = true); advanceTimeBy(wait)
+            c.ask("what is this on the table", replaces = true, mayLook = true); advanceUntilIdle()
+            assertEquals(1, photos)
+            assertEquals(listOf("A red barn."), said)
+        }
+    }
+
+    @Test
+    fun `never mind stops the camera, and a later question takes a new photograph`() = runTest {
+        val c = asking(looker(slow()))
+        c.ask("what is this", mayLook = true); advanceTimeBy(300)
+        c.cancelQuestion(); advanceUntilIdle()
+        assertEquals(0, photos)
+        repeat(2) { c.ask("what is this", mayLook = true); advanceUntilIdle() }
+        assertEquals(2, photos)
+    }
+
+    @Test
+    fun `a picture that could not be looked at is admitted in words`() = runTest {
+        lookFails = com.operator.app.backend.BackendException("Looking failed (502)")
+        assertEquals("LOOK_FAILED", looker().answer("what is this", OperatorMode.ACTIVE, false)!!.reasonCode)
+    }
+
+    @Test
+    fun `only the spoken turn decides whether the camera may be used`() = runTest {
+        val said = mutableListOf<String>()
+        val c = asking(looker(), said = said)
+        c.ask(com.operator.core.conversation.Turn.Question("what is this", unnamed = true)); advanceUntilIdle()
+        assertEquals(0, photos)
+        c.ask(com.operator.core.conversation.Turn.Question("what is this")); advanceUntilIdle()
+        assertEquals(1, photos)
+        c.ask(com.operator.core.conversation.Turn.Question("and what's that next to it", unnamed = true)); advanceUntilIdle()
+        assertEquals(1, photos)
+        assertTrue("Say my name" in said.last())
     }
 }

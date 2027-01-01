@@ -13,6 +13,9 @@ enum class Admission(val sent: Boolean) {
     KEEP(false),
     SEND(true),
 
+    /** Sent only because the user lets Operator listen to the room. First to go when money is short. */
+    OVERHEARD(true),
+
     /** Sent, and the phone heard the name in it, whatever the transcript makes of the name. */
     SEND_NAMED(true),
 }
@@ -49,7 +52,8 @@ class NameGate(
             openUntil = endedAtMillis + attentionMillis
             Admission.SEND_NAMED
         }
-        spotter == null || hearsEverything() || expecting(startedAtMillis) -> Admission.SEND
+        spotter == null || expecting(startedAtMillis) -> Admission.SEND
+        hearsEverything() -> Admission.OVERHEARD
         else -> Admission.KEEP
     }
 

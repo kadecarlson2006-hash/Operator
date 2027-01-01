@@ -7,14 +7,18 @@ import com.operator.backend.ai.WebSearchOptions
 import com.operator.backend.camera.OpenRouterVisionProvider
 import com.operator.backend.transcription.OpenAiCompatibleTranscriptionProvider
 import com.operator.backend.tts.ElevenLabsTTSProvider
+import com.operator.backend.tts.TTSProviderException
 import com.operator.core.ai.AIRequest
 import com.operator.core.audio.PcmClip
 import com.operator.core.tts.TTSRequest
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
@@ -49,9 +53,9 @@ class SpendMeterTest {
         val spend = SpendMeter(1.0, kansas)
         spend.add(Paid.MODEL, 1.0, 0.0)
         now = Instant.parse("2026-09-06T04:59:00Z")
-        assertTrue(spend.spent())
+        assertFalse(spend.affords(Paid.MODEL, 0.01))
         now = Instant.parse("2026-09-06T05:01:00Z")
-        assertFalse(spend.spent())
+        assertTrue(spend.affords(Paid.MODEL, 0.01))
         spend.add(Paid.MODEL, 0.5, 0.0)
         near(1.5, spend.report().monthUsd)
         now = Instant.parse("2026-10-01T12:00:00Z")
@@ -61,10 +65,10 @@ class SpendMeterTest {
     @Test
     fun `a restart does not hand the day's money back, and a damaged file does not stop it starting`() {
         val file = File(Files.createTempDirectory("spend").toFile(), SpendMeter.FILE_NAME)
-        SpendMeter(1.0, kansas, file).apply { add(Paid.SPEECH, 0.9, 0.0); takeWarning() }
+        SpendMeter(1.0, kansas, file).apply { add(Paid.SPEECH, 0.9, 0.0); heard() }
         val again = SpendMeter(1.0, kansas, file)
         near(0.9, again.report().todayUsd)
-        assertNull(again.takeWarning(), "already said today")
+        assertNull(again.warning(), "already said today")
         file.writeText("{ not json")
         near(0.0, SpendMeter(1.0, kansas, file).report().todayUsd)
     }
@@ -117,5 +121,53 @@ class SpendMeterTest {
         assertEquals(0, sent)
         ElevenLabsTTSProvider("k", engine, spend = spend).open(TTSRequest("Yes.", "voice", "model")).close()
         assertEquals(1, sent)
+        spend.add(Paid.SPEECH, 0.25, 0.0)
+        assertFailsWith<TTSProviderException> { ElevenLabsTTSProvider("k", engine, spend = spend).open(TTSRequest("Yes.", "voice", "model")) }
+        assertEquals(1, sent)
+    }
+
+    @Test
+    fun `talk in the room stops first, then searches, and a question is heard to the end`(): Unit = runBlocking {
+        fun at(usd: Double) = SpendMeter(1.0).apply { add(Paid.MODEL, usd, 0.0) }
+        fun SpendMeter.allows() = listOf(
+            affords(Paid.HEARING, 0.001, Spender.ROOM), affords(Paid.SEARCH, 0.03), affords(Paid.VISION, 0.01), affords(Paid.HEARING, 0.001), affords(Paid.MODEL, 0.01),
+        )
+        assertEquals(listOf(true, true, true, true, true), at(0.5).allows())
+        assertEquals(listOf(false, true, true, true, true), at(0.6).allows())
+        assertEquals(listOf(false, false, false, true, true), at(0.85).allows())
+        assertEquals(listOf(false, false, false, false, false), at(1.0).allows())
+
+        val ears = OpenAiCompatibleTranscriptionProvider("k", "w", engine = answering("""{"text":"hi"}"""), spend = at(0.6))
+        val clip = PcmClip(ShortArray(16_000), 16_000, 1)
+        assertFailsWith<SpendLimitException> { withContext(Spender.ROOM) { ears.transcribe(clip) } }
+        assertEquals("hi", ears.transcribe(clip).text)
+    }
+
+    @Test
+    fun `several at once cannot all use the last of it`(): Unit = runBlocking {
+        val spend = SpendMeter(1.0).apply { add(Paid.MODEL, 0.985, 0.0) }
+        val results = List(5) { async { runCatching { spend.sending(Paid.MODEL, 0.01) { delay(50) } }.isSuccess } }.awaitAll()
+        assertEquals(1, results.count { it })
+        assertTrue(spend.affords(Paid.MODEL, 0.01), "and what was set aside is given back")
+    }
+
+    @Test
+    fun `a clock put back does not start the day again, and one far ahead does not stop it ending`() {
+        val spend = SpendMeter(1.0, kansas).apply { add(Paid.MODEL, 1.0, 0.0) }
+        now = Instant.parse("2026-09-05T03:00:00Z")
+        near(1.0, spend.report().todayUsd)
+        now = Instant.parse("2026-09-06T12:00:00Z")
+        near(0.0, spend.report().todayUsd)
+        now = Instant.parse("2027-09-06T12:00:00Z")
+        spend.add(Paid.MODEL, 0.4, 0.0)
+        now = Instant.parse("2026-09-07T12:00:00Z")
+        near(0.4, spend.report().todayUsd)
+        now = Instant.parse("2026-09-08T12:00:00Z")
+        near(0.0, spend.report().todayUsd)
+    }
+
+    @Test
+    fun `a price of nothing is not believed`() {
+        near(0.01, SpendMeter().apply { add(Paid.MODEL, 0.0, 0.01) }.report().todayUsd)
     }
 }

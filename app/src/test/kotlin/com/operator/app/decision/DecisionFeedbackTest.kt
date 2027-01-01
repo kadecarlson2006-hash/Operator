@@ -41,7 +41,7 @@ class DecisionFeedbackTest {
         override suspend fun ask(prompt: String, tier: String?, sessionId: String?, mode: String?, wit: String?, transcript: List<String>): AskResponse =
             throw UnsupportedOperationException("this fake only decides")
 
-        override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?): TranscribeResponse =
+        override suspend fun transcribe(pcm: ByteArray, sampleRateHz: Int, channels: Int, sessionId: String?, overheard: Boolean): TranscribeResponse =
             throw UnsupportedOperationException("this fake only decides")
 
         override suspend fun decide(
