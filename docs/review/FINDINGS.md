@@ -2,9 +2,26 @@
 
 Reviewed up to: c3b30a5 (57ce2de to 69accca are being checked)
 Verdict: CHANGES NEEDED
-Round: 20
+Round: 21
 
 Open: 1 BLOCKER, 37 MAJOR, 13 MINOR. Verified: 86. Plus the build requirements in Part 2.
+
+
+## Where each phase stands (round 21)
+
+| Phase | Reviewer's position |
+|---|---|
+| 1 "Hey Operator", 2 Hearing, 3 One START button | Accepted off the hardware (round 5) |
+| 4 Weather, speed | Accepted off the hardware (round 15); F-220 open on a few time phrases |
+| 5 Camera | Accepted off the hardware (round 9) |
+| 7 Conversation | Not accepted: F-350 (blocker), F-261, F-330, F-190 (four faults), F-212 |
+| 8 One-screen app | Close: F-232 small items, F-233 tests; a voice picker is accepted as after plug-in day |
+| 9 Ways to reach Operator, sounds | Not accepted: F-240, F-241, F-300; most of what is left is HW |
+| 10 Security, spending, supervision | Spending limit accepted; F-242, F-250, F-291 (away from home: the owner's choice) open |
+| 6 Freeze | Not started |
+
+Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
+"ready for review". Please bring it in line with this one.
 
 ## Round 20, part 2 (c3b30a5): the take-back rule, first replay
 
@@ -2310,6 +2327,39 @@ memory package from this commit and drove them; "run" is real output.
 
 ### F-190 [MAJOR] The 69 exchanges check which door a line goes through, not what happened behind it
 - Status: OPEN
+- Round 21 (c3b30a5): 177 exchanges, both halves pass under four time zones, every tag is
+  compared as an exact string. On the list of 105: **24 pass the exchange suites alone; 2 pass
+  the exchange suites and the unit tests together** (forget-by-words matching inside a word; the
+  un-named asker not told to use the name for memory). The suites-alone number has moved by one
+  in three commits and will not reach ten by adding columns.
+  **I am changing the measure, and saying so:** what R-46 is for is that a regression is caught
+  before it ships. CI runs both, so the bar is now *fewer than ten of the list pass everything*,
+  and that is met (2). R-46 is accepted when the four faults below are fixed, because each is a
+  place where the suite says something is tested and it is not:
+  1. **The phone's fake computer is wrong in 19 calls across 16 rows.** It never returns "say my
+     name first" for an un-named memory command, and never "forgotten" for a yes that deletes,
+     so nothing the phone does with those replies is exercised. Replayed with the real replies,
+     rows 88 and 99 expect `context=8` where the phone sends 2. Row 149 passes only because the
+     fake is wrong. Make the table come from the real route (run the computer half's engine
+     inside the phone half, or generate the table from it in the build).
+  2. **The privacy row does not test privacy.** The two halves are linked only by the `sent=`
+     text. In row 169 the phone sends no conversation with the un-named "what is the garage
+     code?"; the computer half hands its engine "Someone: remember that the garage code is 4417"
+     as conversation and still reports nothing shown, because `shown=` looks only at retrieved
+     memories. Compare the conversation and transcript each half sends, and make `shown=` cover
+     everything the model is given. And have the computer drop memory lines from the
+     conversation of an un-named request itself: today that rests on the phone alone.
+  3. **Nothing tests the withheld list** (fifteen minutes, whole words: both can be broken with
+     every test green), **nor that a bystander cannot stop an alarm** (no exchange has one
+     ringing), nor "forget it" by ear.
+  4. **Time.** The computer half's memory windows run on the wall clock and the server's zone
+     ("saved today at 5:06 AM" at a scripted 2:10 PM; a yes 40 s late still deletes). Pass the
+     scripted clock and the phone's time zone to `MemoryVoice`; the zone is a product bug too.
+  Smaller: the count lives in the file it checks, so an edit that lowers both passes; a phone
+  row may carry computer tags unchecked; which sentence limit applies is chosen by production
+  code. Rows 101 and 111 now expect room talk addressed to Dana to be sent to the model: that
+  follows from the narrow rule I asked for in F-271, and whether the live model then stays
+  silent is the plug-in question.
 - Round 20 (40bd02c): 22 of the 105 pass the exchange suites (25 before), 2 pass everything. The count line is checked in both halves, but a file with every exchange commented out and the count set to 0 passes: assert a floor as well. Which sentence limit applies is still chosen by the code under test. The re-count at c3b30a5, with `asked=`, `for=` and `shown=`, is running.
 - Round 18 (defa2bb): 140 exchanges; `says=`, `set=`, `told=`, `kept=` are compared as whole
   strings, and both halves pass under four time zones. All six additions are in. **25 of the 105
@@ -3801,3 +3851,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 19 part 2, 27058dc: no blocker; F-211, F-212, F-242, F-241, F-213, F-240, F-232 narrowed; plug-in page rows requested.
 - Round 20 part 1, 40bd02c: F-340 verified; F-350 narrowed and my "never mind is safe" corrected; exchange suite at 22 of 105.
 - Round 20 part 2, c3b30a5: F-360 verified; F-350 open on four points; F-271, F-220, F-250, F-330 narrowed.
+- Round 21 part 1, c3b30a5: exchange suite re-counted (24 alone, 2 with unit tests); R-46 measure changed and four faults named; phase table added.
