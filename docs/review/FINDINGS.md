@@ -1,10 +1,10 @@
 # Review findings
 
-Reviewed up to: a991471 (0838205 is being checked)
+Reviewed up to: 0838205 (the head of main; nothing is waiting to be reviewed)
 Verdict: CHANGES NEEDED
 Round: 24
 
-Open: 1 BLOCKER, 25 MAJOR, 18 MINOR. Verified: 96. Plus the build requirements in Part 2.
+Open: 2 BLOCKER, 24 MAJOR, 18 MINOR. Verified: 96. Plus the build requirements in Part 2.
 
 
 ## Where each phase stands (round 21)
@@ -14,7 +14,7 @@ Open: 1 BLOCKER, 25 MAJOR, 18 MINOR. Verified: 96. Plus the build requirements i
 | 1 "Hey Operator", 2 Hearing, 3 One START button | Accepted off the hardware (round 5) **as they stood at f8fabd2. Withdrawn for 1 and 2 at a991471: F-390 (blocker)** |
 | 4 Weather, speed | Accepted off the hardware (round 15); F-220 open on a few time phrases |
 | 5 Camera | Accepted off the hardware (round 9) |
-| 7 Conversation | No blocker of its own (F-380 verified). Not accepted yet: F-370 (a yes after a by-ear sentence still deletes a memory), F-330, F-261, F-190, F-212 |
+| 7 Conversation | Not accepted: **F-330 (blocker: a stored value still reaches un-named requests)**, F-370 (a yes after a by-ear sentence still deletes a memory), F-261, F-190 (two additions), F-212 |
 | 8 One-screen app | Close: F-232 small items, F-233 tests; a voice picker is accepted as after plug-in day |
 | 9 Ways to reach Operator, sounds | Not accepted: F-240, F-241, F-300; most of what is left is HW |
 | 10 Security, spending, supervision | Spending limit accepted; F-242, F-250 open; F-291 away from home: items 1 to 5 verified, small things left, then the real tunnel decides |
@@ -22,6 +22,18 @@ Open: 1 BLOCKER, 25 MAJOR, 18 MINOR. Verified: 96. Plus the build requirements i
 
 Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
 "ready for review". Please bring it in line with this one.
+
+## Round 24, part 3 (0838205): memory said in pieces
+
+- **F-330 is raised to blocker.** The two-breath fix holds for the case in its test and no
+  further: a value said as its own short utterance before Operator answers, three breaths, the
+  answer to "Tell me the whole thing", and a bystander's question glued on all still reach the
+  model in a request made for somebody un-named. One of them is a value stored at the time.
+  F-330 gives one rule that closes three of them.
+- Unasked remarks: fixed on the computer.
+- **Two blockers are open: F-390 (sound) and F-330 (memory). In order, for the build agent:**
+  F-390; F-330; F-370 item 1 (one line) and its missing test; then F-291's small items,
+  F-190's two additions, and the stock-take lists.
 
 ## Round 24, part 2 (a991471): the conversation side
 
@@ -1106,6 +1118,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-048 [MINOR] Smaller backend items
 - Status: OPEN
+- Round 24 (0838205): `.env` parsing is right for a comment after quotes, a byte-order mark, `export`, CRLF; an unquoted `p #ss` is cut at " #" (say so in `.env.example`). The secret check now knows `sk-proj-`, `sk-svcacct-`, `sk-ant-`, `sk-or-v1-`; it still misses **ElevenLabs keys (`sk_` + hex; `xi-` is the header name, not a key prefix)**, `xai-`, `gsk_`, `tskey-auth-` (Tailscale, now that the owner uses it) and a password inside a Postgres URL. No false positive on the tree.
 - Round 22 stock-take (079ddab): five of thirteen fixed. Left: a database down at start is never retried; editing a memory keeps the old embedding, and a changed embedding model is mis-compared silently; feedback with a session id nothing fills is a foreign-key error, and that store has no test; `KEY="v" # comment` keeps the quotes and a byte-order mark joins the first key; the secret scan misses `sk-proj-` keys; "Sir" in the prompt is the owner's call.
 - Commit: 25fae9d
 - `.env.example:80` ships `OPERATOR_DEMO_SEED_ENABLED=true` under a comment saying keep it false;
@@ -1254,6 +1267,7 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-062 [MINOR] Ways CI is green without proof, and docs that contradict the code
 - Status: OPEN
+- Round 24 (0838205): four of the six documents now match the code. README and `ARCHITECTURE.md` are still inexact: when the phone cannot run the name spotter everything is sent, and after the name or after Operator speaks anything in the next eight seconds is sent, not "only the name"; and "never in a file" is untrue for Operator's own synthesized lines, reminder texts included, which are written to the cache directory and deleted. Say both.
 - Round 22 stock-take (079ddab): an emulator job exists. Left: no lint; cancel-in-progress on pushes; the database job calls only health and one memory test. Documents that contradict the code: `ARCHITECTURE.md` "no files, no uploads", README "silence never leaves the device", the prompts README "No prompt is committed yet", `MEMORY_SCHEMA.md` "Not yet" for things that exist, `CURRENT_STATUS.md` saying the glasses are not wired.
 - Commit: 25fae9d
 - No lint, no instrumented or emulator test; `allWarningsAsErrors` only on core and backend;
@@ -2437,6 +2451,7 @@ memory package from this commit and drove them; "run" is real output.
 
 ### F-190 [MAJOR] The 69 exchanges check which door a line goes through, not what happened behind it
 - Status: OPEN
+- Round 24 (0838205): the by-ear row now fails without the by-ear check (run). Whole-words is still not pinned: substring matching passes everything. Still open, as the build agent says: computer tags on a phone row; an unknown call answered "An answer."; a zone whose date differs from UTC. Of the 105, 2 pass everything. The phone half and the real route still differ in two calls ("I've kept that memory." before a model answer after a lapsed deletion question). **R-46 is accepted when the whole-words case fails under substring matching and an unknown call fails the phone half**; the other two are minor.
 - Round 23 (fe72591): 203 exchanges; both halves pass under four time zones with a byte-identical replies file. Of the list of 105, 22 pass the exchange suites alone and **2 pass everything**; the measure holds. The four faults:
   1. **Fixed.** The phone half now answers from what the real route says: 201 calls replayed, 0 differ (19 before). Rows 88, 99 and 149 are right.
   2. **Partly.** `shown=` now covers everything the model is given, and removing the computer's own filter fails row 169. But that is the only row: six partial breakages of the filter pass everything (keeps Operator's answer; does not take the name off; only "remember" lines; the transcript window not filtered).
@@ -3602,8 +3617,18 @@ transcription calls cost money: get the owner's yes first.
 
 ### AH. Round 17, part 2 (f052559): what is left of the name rule and of Stop
 
-### F-330 [MAJOR] After the blocker fixes: a refused memory stays in the conversation, and the edges of "by ear"
+### F-330 [BLOCKER] After the blocker fixes: a refused memory stays in the conversation, and the edges of "by ear"
 - Status: OPEN
+- Round 24 (0838205): **raised to BLOCKER: a value that is stored at the time still reaches the model in a request made for somebody un-named.** Run through the real tracker, controller and `/decide` route. What is fixed: the scripted case (two lines, pause up to 1.5 s, any tail length); unasked remarks (the computer filters whatever `named` says); a request made while the store is in flight; "Stored." alone; "forget about it, we are late". The wearer's own named follow-ups lose nothing. What still leaks, each followed by a named question and anyone's un-named follow-up:
+  1. **Stored value.** "Operator, remember that my pin is" / 1.6 s / "123" / "Tell me the whole thing ..." / "Operator, remember that my pin is 123" / "Stored." The model is then given `Someone: 123`. The stray "123" was its own utterance, said before Operator answered: it is not one of the question's lines, it lies before the fifteen-second window (which starts at Operator's line), and the word match ignores anything of five characters or fewer. Same with "Bob". The same line goes out in unasked remarks and the remark button.
+  2. Three or more breaths: "Operator, remember that" / "my pin" / "is 123": `Someone: is 123`. The tracker joins one continuation and the computer's join drops one following line.
+  3. **The answer to "Tell me the whole thing" is sent to the model and kept for ten minutes.** "Operator, remember my wife's birthday" / "Tell me the whole thing ..." / "Operator, it's May third": nothing is stored (the model is asked instead), and every un-named request for ten minutes carries `Someone: it's May third`. The fifteen seconds cover the transcript window only, not the conversation list. Better: let the second step complete the memory; at least keep that exchange for the user alone.
+  4. A bystander's question glued on: "Operator, remember that my pin is 123" (no full stop from the transcriber) + within 1.5 s "Did you feed the dog?": the joined line ends in "?", is not a command, is answered by the model, nothing is stored, and the joined line stays in the conversation. With a lower-case line the memory is stored as "My pin is 123 did you feed the dog".
+  5. By ear with no word standing for the name: "[ear] remember that my pin is 123" is cut to the question "is 123" (the first word is dropped unconditionally, `ConversationTracker.kt:329`) and sent un-named.
+  - One rule closes 1, 2 and 5: **from the first line of anything that begins as a memory command until Operator's reply to it, every transcript line is withheld from un-named and unasked requests, by line, whatever its length**, and the same range again when the command is said whole afterwards. Do not append to a question that is already a whole memory command (4). On the computer, keep joining while the joined text is still half a command.
+  - How often the orderings in 1 and 2 happen on the phone is HW (the stray value's text must arrive before Operator's line); the logic is not.
+  - Nothing pins the new line logic: 18 of 55 one-line changes pass everything, among them "only the last line of a two-line question is remembered" and "lines of a refused attempt are not withheld"; the container's `decision.ask(question, ambient.line)` is run by no test; the new exchange fails only through its replies row.
+  - Small: the route does not filter `recentComments`; a missing time zone silently uses the computer's.
 - Round 23 (fe72591): two leaks found while checking the exchange suite (run through the real route):
   - **A memory said in two breaths reaches the next un-named speaker.** "Operator, remember that my pin is" / half a second / "123": stored. Then, within the minute, "Operator, who wrote Moby Dick?" and anyone's "when was he born?": the request carries `Someone: Operator, remember that my pin is` and `Someone: 123`, and the computer passes both to the model. The phone withholds by words (a tail of three characters is too short to match, and the first half is kept because it holds the name); the computer's filter looks at one line at a time, and half a command is not a command. Withhold the transcript entries that made up a memory question by identity, not by their words; on the computer, join consecutive lines before testing.
   - **The computer strips memory lines only when the request says "un-named", and the phone leaves unasked remarks and the remark button marked as named.** An unasked decision whose transcript holds the command and "Stored." reaches the model whole unless the phone's own filter caught it. Strip unless the request is a named direct address.
@@ -4155,3 +4180,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 23 part 2, fe72591: exchange suite: faults 1 and 4 fixed, 2 and 3 partly; two leaks added to F-330; review up to date with main.
 - Round 24 part 1, a991471: F-390 (blocker) opened; F-291 items 1-5 verified; notes on F-020, F-023, F-211, F-212, F-242.
 - Round 24 part 2, a991471: F-380 verified; F-370 narrowed to eight items; F-023 conversation side.
+- Round 24 part 3, 0838205: F-330 raised to blocker (five sequences); F-190, F-048, F-062 notes. Review up to date with main.
