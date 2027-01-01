@@ -37,7 +37,7 @@ class MemoryScopePolicyTest {
     @Test
     fun `writes default to the scope of the mode they were spoken in`() {
         assertEquals(PrivacyScope.WORK, MemoryScopePolicy.defaultWriteScope(OperatorMode.WORK))
-        assertEquals(PrivacyScope.PERSONAL, MemoryScopePolicy.defaultWriteScope(OperatorMode.SOCIAL))
+        assertEquals(PrivacyScope.PRIVATE, MemoryScopePolicy.defaultWriteScope(OperatorMode.SOCIAL))
         assertFalse(MemoryScopePolicy.mayWrite(OperatorMode.OFF, PrivacyScope.PERSONAL))
         assertFalse(MemoryScopePolicy.mayWrite(OperatorMode.WORK, PrivacyScope.RESTRICTED))
     }

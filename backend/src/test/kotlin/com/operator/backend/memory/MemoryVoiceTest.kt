@@ -12,9 +12,13 @@ class MemoryVoiceTest {
     private val store = InMemoryMemoryStore()
     private val voice = MemoryVoice(MemoryWriteEngine(store, FakeEmbeddings())) { now }
 
-    private suspend fun say(text: String, named: Boolean = true) = voice.answer(text, OperatorMode.STANDBY, named = named)?.text
+    /** The time it was saved is the clock's, so it is left out of what is compared. */
+    private fun untimed(text: String?) = text?.replace(Regex(" at \\d+:\\d\\d [AP]M"), "")
+
+    private suspend fun say(text: String, named: Boolean = true) = untimed(voice.answer(text, OperatorMode.STANDBY, named = named)?.text)
     private suspend fun kept() = store.search(DEFAULT_USER_ID, MemorySearch()).map { it.content }.sorted()
     private val code = "The garage code is 4417"
+    private val lapsed = "Nothing was forgotten. If you still want it gone, ask me again."
     private val ask = "Forget the one about the garage code, saved today? Say: Operator, yes."
 
     @Test
@@ -57,7 +61,7 @@ class MemoryVoiceTest {
             assertNull(say("yes"), "after: $it")
         }
         say("forget the garage code"); now += 31_000
-        assertNull(say("yes"))
+        assertEquals(lapsed, say("yes"))
         say("forget the garage code")
         assertEquals("Okay, I'll keep it.", say("no"))
         assertEquals(2, kept().size)
@@ -143,21 +147,21 @@ class MemoryVoiceTest {
     fun `it can say what it knows`() = runTest {
         assertEquals("You haven't asked me to remember anything.", say("what do you know about me?"))
         say("remember that my dentist is Dr Lee")
-        assertEquals("I remember one thing: your dentist. Ask me about one to hear it.", say("what do you know about me?"))
+        assertEquals("I remember one thing, saved today. Ask me about something to hear it, or see the list in the app.", say("what do you know about me?"))
         val told = listOf("the truck is red", "Chris likes tea", "my SSN is 123 45 6789", "the password for the bank is hunter2", "my HIV test on March 3 was negative", "my credit card ends in 4242")
         told.forEach { now += 1; say("remember that $it") }
         val all = say("what do you remember")!!
-        assertTrue(all.startsWith("I remember 7 things: ") && all.endsWith(" and 3 more. Ask me about one to hear it."), all)
+        assertEquals("I remember 7 things, saved today. Ask me about something to hear it, or see the list in the app.", all)
         listOf("6789", "hunter2", "negative", "4242", "is red", "tea", "Lee").forEach { assertTrue(it !in all, all) }
     }
 
     @Test
     fun `forget that is about the last thing said, wherever it was answered`() = runTest {
-        suspend fun at(turn: Long, text: String) = voice.answer(text, OperatorMode.STANDBY, turn = turn)?.text
+        suspend fun at(turn: Long, text: String) = untimed(voice.answer(text, OperatorMode.STANDBY, turn = turn)?.text)
         at(1, "remember that the garage code is 4417")
         assertEquals("I've dropped this conversation. Nothing saved has changed.", at(3, "forget that"), "a timer was set in between")
         assertEquals(ask, at(4, "forget the garage code"))
-        assertNull(at(6, "yes"), "never mind, and something else, in between")
+        assertEquals(lapsed, at(6, "yes"), "never mind, and something else, in between")
         assertEquals(ask, at(7, "forget the garage code"))
         assertEquals("Forgotten.", at(8, "yes"))
         at(9, "remember that the garage code is 4417")
@@ -165,12 +169,12 @@ class MemoryVoiceTest {
     }
 
     @Test
-    fun `only whole words find what to forget, and it is named by its own`() = runTest {
+    fun `only whole words find what to forget, and it is named in the words used`() = runTest {
         say("remember that my carpenter is Bob"); say("remember that the catalog is in the drawer"); say("remember that Dana prefers email")
         listOf("the car", "the cat").forEach { assertEquals("I don't have anything about $it.", say("forget $it")) }
-        assertEquals("Forget the one about your carpenter, saved today? Say: Operator, yes.", say("forget about Bob"))
+        assertEquals("Forget the one about bob, saved today? Say: Operator, yes.", say("forget about Bob"))
         now += 86_400_000L
-        assertEquals("Forget the one about Dana, saved yesterday? Say: Operator, yes.", say("forget what you know about Dana's email"))
+        assertEquals("Forget the one about dana's email, saved yesterday? Say: Operator, yes.", say("forget what you know about Dana's email"))
         assertEquals(3, kept().size)
     }
 
@@ -180,5 +184,33 @@ class MemoryVoiceTest {
         assertNull(say("what's the weather"))
         assertTrue(voice.takeLeft())
         assertTrue(!voice.takeLeft(), "once")
+    }
+
+    @Test
+    fun `a yes to something else Operator said deletes nothing, and the user hears that it was kept`() = runTest {
+        say("remember that the garage code is 4417"); say("forget the garage code")
+        voice.saidElse()
+        assertNull(say("yes"), "it answers what was said last")
+        assertTrue(voice.takeLeft())
+        assertNull(say("yes")); assertTrue(!voice.takeLeft())
+        say("remember that Dana prefers email"); voice.saidElse()
+        assertEquals("I've dropped this conversation. Nothing saved has changed.", say("forget that"))
+        assertEquals(listOf("Dana prefers email", code), kept())
+    }
+
+    @Test
+    fun `nothing stored is spoken that was not just said`() = runTest {
+        say("remember that swordfish is the wifi password"); say("remember that my herpes medication is in the drawer"); say("remember that Dana is having an affair")
+        listOf("forget my password", "no", "forget the drawer", "no", "forget Dana", "no", "what do you know about me").forEach { said ->
+            val heard = say(said)!!.lowercase()
+            listOf("swordfish", "herpes", "affair").forEach { assertTrue(it !in heard, "$said: $heard") }
+        }
+    }
+
+    @Test
+    fun `a plural is only what English makes one`() = runTest {
+        say("remember that Dana cares about being on time"); say("remember that the spare glasses are upstairs"); say("remember that the boss hates email")
+        assertEquals("I don't have anything about the car.", say("forget the car"))
+        listOf("the spare glasses", "the boss").forEach { assertEquals("Forget the one about $it, saved today? Say: Operator, yes.", say("forget $it")) }
     }
 }

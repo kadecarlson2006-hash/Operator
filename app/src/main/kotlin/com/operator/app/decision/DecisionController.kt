@@ -118,7 +118,7 @@ class DecisionController(
     private class Asked(val question: String, val mayLook: Boolean, val continues: Boolean, val named: Boolean, val replyTo: String?, val turn: Long)
 
     /**
-     * Counts what was said to Operator by name, and what ended a conversation. The computer does not
+     * Counts what was said to Operator by name, what the phone said to anyone, and what ended a conversation. The computer does not
      * hear about what the phone answers, and by a gap it knows that "yes" and "forget that" may be
      * about something else.
      */
@@ -195,7 +195,7 @@ class DecisionController(
             try {
                 // What is being said now may be the rest of it, and then this is cancelled and asked again whole.
                 if (question != null && changes(question)) awaitQuiet()
-                val decision = (asked?.let { onPhone(it.question, it.continues, it.named)?.let(::done) ?: notMeant(it) } ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window) } ?: withTimeoutOrNull(ANSWER_MILLIS) { backend.decide(
+                val decision = (asked?.let { onPhone(it.question, it.continues, it.named)?.let { said -> if (!it.named) turn++; done(said) } ?: notMeant(it) } ?: asked?.let { if (it.mayLook) look(it.question, mode, muted, it.continues) else Looker.askByName(it.question, window) } ?: withTimeoutOrNull(ANSWER_MILLIS) { backend.decide(
                     trigger = trigger,
                     transcript = window.map { "${it.speaker.label}: ${it.text}" },
                     mode = mode.name,

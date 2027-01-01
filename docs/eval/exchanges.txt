@@ -55,7 +55,7 @@ phone | PHONE | - | Operator, what time is it?
 phone | PHONE | - | Operator, what's the date today?
 phone | PHONE | - | Operator, set a timer for ten minutes
 phone | PHONE | - | Operator, remind me at five to call Dana
-phone | PHONE | - | Operator, remind me to call Dana / at five
+phone | PHONE | - | Operator, remind me to call Dana / Operator, at five
 phone | PHONE | - | Operator, set a timer for ten minutes / how long is left?
 phone | STOP | - | Operator, set a timer for ten minutes / never mind
 phone | PHONE | - | Operator, what's next on my calendar?

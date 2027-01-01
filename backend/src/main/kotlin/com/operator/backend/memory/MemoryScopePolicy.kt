@@ -40,7 +40,7 @@ object MemoryScopePolicy {
         else -> true
     }
 
-    /** The scope an explicit "remember that…" defaults to, given the mode it was spoken in. */
+    /** What "remember that…" is stored as. Nobody said it may be brought up in front of others, so it waits to be asked for. */
     fun defaultWriteScope(mode: OperatorMode): PrivacyScope =
-        if (mode == OperatorMode.WORK) PrivacyScope.WORK else PrivacyScope.PERSONAL
+        if (mode == OperatorMode.WORK) PrivacyScope.WORK else PrivacyScope.PRIVATE
 }

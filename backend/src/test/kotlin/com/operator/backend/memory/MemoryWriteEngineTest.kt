@@ -49,7 +49,7 @@ class MemoryWriteEngineTest {
         assertEquals(SourceType.EXPLICIT_USER, result.memory.sourceType)
         assertEquals(0.95f, result.memory.confidence)
         assertTrue(result.memory.importance >= 0.8f)
-        assertEquals(PrivacyScope.PERSONAL, result.memory.privacyScope)
+        assertEquals(PrivacyScope.PRIVATE, result.memory.privacyScope)
         assertTrue(result.embedded)
         assertFalse(result.updatedExisting)
         assertTrue(result.confirmation.length < 30, "confirmations stay short: '${result.confirmation}'")

@@ -571,4 +571,20 @@ class DecisionControllerTest {
         assertEquals(listOf("(Read from the calendar.)"), transcript.entries().map { it.text })
         assertTrue(transcript.conversation().none { "Dentist" in it })
     }
+
+    @Test
+    fun `the computer can tell that something was said in between`() = runTest {
+        val turns = mutableListOf<Long?>()
+        val backend = object : OperatorBackend by FakeBackend() {
+            override suspend fun decide(trigger: String, transcript: List<String>, mode: String?, wit: String?, recentComments: List<String>, muted: Boolean, sessionId: String?, question: String?, conversation: List<String>, replyTo: String?, named: Boolean, turn: Long?): DecideResponse {
+                turns += turn
+                return speaks
+            }
+        }
+        val c = DecisionController(backend, RollingTranscript(), this, speak = { true }, stateSupplier = { Triple(OperatorMode.STANDBY, WitLevel.NORMAL, false) },
+            onPhone = { q, _, _ -> "It's noon.".takeIf { q == "what time is it" } })
+        suspend fun ask(q: String, named: Boolean = true) { c.ask(q, named = named); advanceUntilIdle() }
+        ask("one"); ask("two"); ask("what time is it"); ask("three"); ask("what time is it", named = false); ask("four"); c.cancelQuestion(); ask("five")
+        assertEquals(listOf<Long?>(1, 2, 4, 6, 8), turns)
+    }
 }

@@ -139,6 +139,8 @@ fun Route.decisionRoutes(
         // said, with no model call. Spoken requests arrive here, so without this the one way people
         // naturally ask for something to be remembered got a promise from a model that stored nothing.
         if (question != null && trigger == DecisionTrigger.DIRECT_ADDRESS && !body.muted && mode != OperatorMode.OFF) {
+            // Operator asked something else, and this answers that.
+            if (body.replyTo != null) memory?.saidElse()
             memory?.answer(question, mode, sourceReference = body.sessionId?.let { "session:$it" }, named = body.named, turn = body.turn)?.let { done ->
                 return@post call.respond(
                     DecideResponse(
@@ -194,6 +196,7 @@ fun Route.decisionRoutes(
             )
         }
 
+        if (decision.shouldSpeak) memory?.saidElse()
         call.respond(
             DecideResponse(
                 shouldSpeak = decision.shouldSpeak,

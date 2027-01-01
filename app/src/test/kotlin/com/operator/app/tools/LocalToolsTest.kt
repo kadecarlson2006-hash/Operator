@@ -48,9 +48,9 @@ class LocalToolsTest {
     @Test
     fun `a reminder missing its time or its words is asked about`() = runTest {
         val r = reminders(); val t = tools(r)
-        assertEquals("When should I remind you?", t.answer("remind me to call Dana"))
+        assertEquals("Start with my name: when should I remind you?", t.answer("remind me to call Dana"))
         assertEquals("I'll remind you in 10 minutes: call Dana.", t.answer("ten minutes"))
-        assertEquals("I'll remind you at 5:30 PM. What about?", t.answer("remind me at 5:30"))
+        assertEquals("I'll remind you at 5:30 PM. Start with my name: what about?", t.answer("remind me at 5:30"))
         assertEquals("I'll remind you at 5:30 PM: the oven.", t.answer("about the oven"))
         assertEquals(listOf("Reminder: call Dana.", "Reminder: the oven."), r.all().map { it.line })
         t.answer("remind me to eat")
@@ -105,7 +105,9 @@ class LocalToolsTest {
         t.answer("remind me at 5:30")
         assertNull(t.answer("pass the salt please", named = false))
         t.answer("remind me to eat")
-        assertEquals("I'll remind you in 10 minutes: eat.", t.answer("ten minutes", named = false))
+        assertEquals(LocalTools.WITH_NAME, t.answer("ten minutes", named = false))
+        assertNull("said once", t.answer("ten minutes", named = false))
+        assertEquals("I'll remind you in 10 minutes: eat.", t.answer("ten minutes"))
         r.clear()
     }
 
@@ -131,14 +133,33 @@ class LocalToolsTest {
     fun `somebody else's words do not become the reminder, nor end the wait for the user's`() = runTest {
         val r = reminders(); val t = tools(r)
         t.answer("remind me in an hour")
-        assertEquals("I heard: pass the salt. Is that right?", t.answer("pass the salt", named = false))
+        assertEquals(LocalTools.WITH_NAME, t.answer("pass the salt", named = false))
         assertEquals("It's 2:10 PM.", t.answer("what time is it", named = false))
+        listOf("yes", "no", "call Dana").forEach { assertNull(it, t.answer(it, named = false)) }
         assertEquals("You asked me to remind you now.", r.all().single().line)
-        assertEquals("Then what about?", t.answer("no", named = false))
-        assertEquals("I heard: call Dana. Is that right?", t.answer("call Dana", named = false))
-        assertEquals("I'll remind you in 1 hour: call Dana.", t.answer("yes", named = false))
+        assertEquals("I'll remind you in 1 hour: call Dana.", t.answer("call Dana"))
+        t.answer("remind me in an hour")
+        assertEquals("Okay. I'll just tell you it's time.", t.answer("no"))
         t.answer("remind me in an hour"); t.answer("what time is it", named = false)
         assertEquals("I'll remind you in 1 hour: eat.", t.answer("eat"))
+        r.clear()
+    }
+
+    @Test
+    fun `nothing said without the name touches what is set, however it is heard`() = runTest {
+        val r = reminders(); val t = tools(r)
+        t.answer("remind me at 5 to call mom")
+        t.answer("what time", named = false)
+        assertEquals("It's 2:10 PM.", t.answer("what time is it", continues = true, named = false))
+        assertEquals(1, r.all().size)
+        listOf("set a timer", "set an alarm").forEach { asked ->
+            t.answer(asked)
+            listOf("two hours", "three", "at nine").forEach { t.answer(it, named = false) }
+            assertEquals(asked, 1, r.all().size)
+        }
+        t.answer("remind me in an hour to eat"); advanceTimeBy(16_000)
+        t.answer("remind me in an hour to eat lunch", continues = true)
+        assertEquals("too late to be the same sentence", 3, r.all().size)
         r.clear()
     }
 
@@ -192,11 +213,11 @@ class LocalToolsTest {
     @Test
     fun `the day is kept when the time comes later, and any words will do for what it is about`() = runTest {
         val r = reminders(); val t = tools(r)
-        assertEquals("When should I remind you?", t.answer("remind me tomorrow to call Sam"))
+        assertEquals("Start with my name: when should I remind you?", t.answer("remind me tomorrow to call Sam"))
         assertEquals("I'll remind you tomorrow at 9:00 AM: call Sam.", t.answer("at 9"))
         t.answer("remind me at 5:30")
         assertEquals("I'll remind you at 5:30 PM: Call your mom.", t.answer("Call my mom."))
-        assertEquals("For how long?", t.answer("set a timer"))
+        assertEquals("Start with my name: for how long?", t.answer("set a timer"))
         assertEquals("5 minutes, starting now.", t.answer("5"))
         assertEquals("Alarm set for tomorrow at 6:00 AM.", t.answer("wake me up tomorrow at 6"))
         r.clear()
