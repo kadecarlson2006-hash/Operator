@@ -4599,77 +4599,94 @@ that states in plain words what leaves the phone and when, matched by tests.
 call including searches, rewrites, embeddings and speech. Battery: target under 8 % per hour
 listening with the screen off (HW).
 
-### R-70 Candidates for after the freeze (ideas put to the owner on 2027-01-02; none is agreed, none is to be built until the owner picks)
+### R-70 Nine things to build (asked for by the owner on 2027-01-02: "All of them")
 
-Each keeps the standing rules: nothing without the name; nothing of the room leaves the phone
-that does not today; the owner can see, stop and forget everything.
+The owner was shown nine ideas and answered "All of them". That is the owner's yes to build
+them. It is not a yes to skip anything: **the open findings and the plug-in page come first**
+unless the owner says otherwise, because each of these stands on what those fix (the name
+rule, what is the user's alone, the mute, the spending meter).
 
-1. **Carry it through.** "Operator, text Dana I'm ten minutes out", "add milk to my list",
-   "put lunch with Sam on Friday at noon": a small set of actions on the phone (message, list,
-   calendar entry, navigation), each read back and confirmed by name before it is done.
-2. **A morning and an evening line.** On the first "Operator" of the day: the weather, the
-   first appointment, what is due. At night, on request: "what did I ask you to remember
-   today?". Opt-in, once, never unasked during the day.
-3. **Remember where.** "Operator, remember I parked here" stores the place; "where did I
-   park?" answers with the street and walking time. The same for "remind me when I get home".
-4. **Look and keep.** "Operator, remember this" while looking: a receipt, a whiteboard, a
-   wine label, stored as words (not the picture) in memory; "what was that wine?" later.
-5. **Translate what I hear / what I read.** "Operator, what does that sign say?" already fits
-   the camera; add "translate for me" for a short exchange: the other person's sentence in
-   the owner's ear, the owner's reply shown large on the phone.
-6. **A quiet mode that knows the room.** With the calendar showing a meeting, or the phone on
-   do-not-disturb, answers come as a short tone and wait to be asked for ("Operator, go on").
-7. **Ask again later.** "Operator, I'll get back to that": the unfinished question is kept and
-   offered once, at the next quiet moment or when asked "what was I asking?".
-8. **A day's page.** In the app, one screen for today: what was asked, what was answered, what
-   was stored, what it cost, each removable. It is also the honest answer to "what did you
-   hear?".
-9. **Its own health, said plainly.** "Operator, how are you doing?": battery of the glasses,
-   connection, spend so far today, anything it could not do and why.
+**Rules for all nine**
+- One at a time, in the order below, each in its own commits, each reviewed before the next
+  is started. A thing is done when the review says so.
+- The standing rules hold without exception: nothing is created, changed, sent or removed
+  without the name; a reply counts only as a direct reply; nothing more of the room leaves the
+  phone than does today; everything stored can be listed and forgotten by voice and in
+  Settings; everything answered from the user's own data is the user's alone (F-330).
+- **Anything that acts outside the phone's own data (sends a message, writes to the calendar)
+  is read back and done only on a named yes**, and says what it did. There is no undo for a
+  sent message: say so in the read-back.
+- No new provider, no new permission and no new spending without the owner's yes for that
+  thing; each new permission is asked for when first needed, with one sentence of why.
+- Each comes with exchanges in `docs/eval/exchanges.txt`, unit tests that fail when its rule is
+  removed, and rows for the plug-in page.
 
----
+**R-71 Carry it through** (first)
+- "Operator, text Dana I'm ten minutes out" / "add milk to my list" / "put lunch with Sam on
+  Friday at noon" / "take me home".
+- Messages: through the phone's own messaging (an intent the owner confirms, or SMS with the
+  permission; decide with the owner), to a contact matched by name; two Danas ask which.
+  Read back word for word: "To Dana Carlson: I'm ten minutes out. Say: Operator, send it."
+  Nothing is sent on "yes" from anybody un-named, after a tone, or after anything else was
+  said (the rule of F-370).
+- List: a list kept on the phone ("what's on my list?", "take milk off"); the user's alone.
+- Calendar entry: written to the phone's calendar the owner chooses once; read back with day,
+  date and time; clashes said.
+- Directions: hands over to the phone's maps app; says it did.
+- Acceptance: a bystander cannot send, add or remove (un-named and by ear: 0 changes over the
+  hard-rule sets); a mis-heard name is heard in the read-back; "Operator, no" sends nothing.
 
-### R-60 Knowing who is speaking (asked for by the owner on 2027-01-01; build it AFTER the first hardware run, not before the freeze)
+**R-72 Remember where**
+- "Operator, remember I parked here" stores the place (location at that moment, asked for
+  only then); "where did I park?" gives the street and the walking time; "remind me when I
+  get home / when I leave work" fires once on arrival.
+- Location is read on the phone only when the owner asks, or for a reminder the owner set;
+  never kept as a trail; the place is the user's alone; "forget where I parked".
+- Acceptance: with location off it says so and stores nothing; no location in any request
+  except the one that needs a place name looked up, and then only that point.
 
-The owner's words: "is he going to be able to detect other people's voices? ... somebody new
-speaking, like, I give it a name, and then, like, when they're talking again, they recognize?
-... if it is [possible], it should be in there."
+**R-73 Look and keep**
+- "Operator, remember this" while looking: what the camera saw is turned into words and stored
+  as a memory; the picture is not kept. Read back what was stored (it came from a picture:
+  say it back, always).
+- Never a person: the camera's existing rule stands.
+- Waits on the glasses' camera being usable at all (Meta's developer account, F-114).
 
-Where things stand: Operator recognises nobody's voice today, the owner's included
-(`docs/RISKS_AND_UNKNOWNS.md` row 59). Every line is "Someone:", and the name rule stands in for
-knowing who spoke.
+**R-74 A morning and an evening line**
+- Opt-in in Settings. On the first named request of the day, before the answer or after it
+  (the owner's choice): weather, the first appointment, what is due today. In the evening, on
+  "Operator, how was today?": what was stored, what is still open.
+- Never unasked, never twice, never when muted or on a call.
 
-It is possible, on the phone, with the library the app already ships for the name spotter
-(sherpa-onnx has speaker-embedding models). Build it in two steps, each useful alone:
+**R-75 Ask again later**
+- "Operator, I'll get back to that" keeps the question; "Operator, what was I asking?" gives
+  it back; at most one is kept, for the day.
 
-1. **The owner's own voice.** A short enrolment at first run ("say these three sentences").
-   Each clip gets a speaker score on the phone. Use it to label lines "You:" against "Someone:",
-   to make the name rule harder to trigger from a television or a bystander, and to let a
-   follow-up from the owner be told from one by somebody else. **It adds confidence; it never
-   replaces the name rule**: a voice match is not a lock, and nothing that today needs the
-   name may be done on a voice match alone.
-2. **People the owner names.** "Operator, this is Dana" while Dana is talking (or just after)
-   keeps a voice sample of Dana under that name; later lines that match are labelled "Dana:",
-   so "what did Dana just say about Friday?" can work.
+**R-76 A quiet mode**
+- When the phone is on do-not-disturb, or the calendar shows the owner in a meeting (opt-in),
+  an answer is held: a soft tone, and it is said on "Operator, go on". Reminders the owner
+  set still sound.
 
-Rules, not negotiable:
-- **A voiceprint is biometric data of another person.** It is made only on the owner's spoken
-  command, one person at a time, never in the background, and never for anyone the owner has
-  not named. Operator says aloud what it did ("I'll recognise Dana's voice from now on.").
-- **It never leaves the phone**: computed on the phone, stored on the phone, not sent to the
-  computer, the model, or any provider, and not in logs. Only the label travels.
-- "Operator, forget Dana's voice" and "forget all voices" remove them at once; Settings lists
-  who is known and removes any of them; removing the app removes all.
-- A label is a guess: below a set confidence the line stays "Someone:". Operator never says
-  who somebody is to anyone but the owner, and never names a person from the camera (that rule
-  is unchanged).
-- The owner is told plainly, at enrolment, that recording another person's voice is regulated
-  in some places (Illinois and Texas among them) and that asking them first is theirs to do.
-- Tests: a wrong speaker is not labelled as a known one at the set threshold (give the
-  numbers on the model's own evaluation set, and on recordings from the real glasses once
-  they exist); nothing of a voiceprint appears in any request or log.
-- HW: how well it tells two people apart through the glasses' microphones, in a room and
-  outdoors, is unknown until tried.
+**R-77 Translate**
+- "Operator, what does that say?" for text in view (camera). "Operator, translate for me" for
+  a short exchange: what the other person says is said to the owner in English; the owner's
+  reply is shown large on the phone in their language. It ends on "Operator, stop" or after
+  a minute of quiet.
+- This sends another person's speech to the transcriber and the model while it is on. It is on
+  only while the owner holds it on, shows on the phone that it is on, and nothing of it is
+  kept.
+
+**R-78 Today's page**
+- One screen: what was asked, what was answered, what was stored, what was done (R-71), what
+  it cost (real and guessed apart, F-410), each removable; and how many clips left the phone
+  and why (named, inside the window, overheard).
+- It is kept on the phone, for today and yesterday, and not backed up.
+
+**R-79 "Operator, how are you doing?"**
+- The glasses' battery if the glasses give it, the connection (home or Tailscale), spent
+  today against the limit, and anything it could not do since the last time it was asked and
+  why ("I could not reach your computer twice this afternoon").
+- Answered on the phone, with the computer down too.
 
 ## Part 3 - What only the phone and glasses can settle
 
@@ -4755,3 +4772,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 29, ae1f6af: R-60 stage two reviewed: no blocker; F-420 items 1 to 10; safe to install, not yet to teach a voice.
 - Round 30, d6c8044: F-420 items 1-2 fixed, 3 partly (lesson hang); F-053 way 1 closed; F-231 minor; F-410 item 1; F-430 opened (server errors are a quiet tone).
 - Round 30: R-70 added: nine candidates for after the freeze, put to the owner; none agreed.
+- Round 30: R-70 rewritten as R-71 to R-79 on the owner's "All of them"; open findings and the plug-in page first.
