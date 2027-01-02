@@ -4599,6 +4599,34 @@ that states in plain words what leaves the phone and when, matched by tests.
 call including searches, rewrites, embeddings and speech. Battery: target under 8 % per hour
 listening with the screen off (HW).
 
+### R-70 Candidates for after the freeze (ideas put to the owner on 2027-01-02; none is agreed, none is to be built until the owner picks)
+
+Each keeps the standing rules: nothing without the name; nothing of the room leaves the phone
+that does not today; the owner can see, stop and forget everything.
+
+1. **Carry it through.** "Operator, text Dana I'm ten minutes out", "add milk to my list",
+   "put lunch with Sam on Friday at noon": a small set of actions on the phone (message, list,
+   calendar entry, navigation), each read back and confirmed by name before it is done.
+2. **A morning and an evening line.** On the first "Operator" of the day: the weather, the
+   first appointment, what is due. At night, on request: "what did I ask you to remember
+   today?". Opt-in, once, never unasked during the day.
+3. **Remember where.** "Operator, remember I parked here" stores the place; "where did I
+   park?" answers with the street and walking time. The same for "remind me when I get home".
+4. **Look and keep.** "Operator, remember this" while looking: a receipt, a whiteboard, a
+   wine label, stored as words (not the picture) in memory; "what was that wine?" later.
+5. **Translate what I hear / what I read.** "Operator, what does that sign say?" already fits
+   the camera; add "translate for me" for a short exchange: the other person's sentence in
+   the owner's ear, the owner's reply shown large on the phone.
+6. **A quiet mode that knows the room.** With the calendar showing a meeting, or the phone on
+   do-not-disturb, answers come as a short tone and wait to be asked for ("Operator, go on").
+7. **Ask again later.** "Operator, I'll get back to that": the unfinished question is kept and
+   offered once, at the next quiet moment or when asked "what was I asking?".
+8. **A day's page.** In the app, one screen for today: what was asked, what was answered, what
+   was stored, what it cost, each removable. It is also the honest answer to "what did you
+   hear?".
+9. **Its own health, said plainly.** "Operator, how are you doing?": battery of the glasses,
+   connection, spend so far today, anything it could not do and why.
+
 ---
 
 ### R-60 Knowing who is speaking (asked for by the owner on 2027-01-01; build it AFTER the first hardware run, not before the freeze)
@@ -4726,3 +4754,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 28, e53f704: R-60 first stage reviewed: wired to nothing (verified); F-420 opened.
 - Round 29, ae1f6af: R-60 stage two reviewed: no blocker; F-420 items 1 to 10; safe to install, not yet to teach a voice.
 - Round 30, d6c8044: F-420 items 1-2 fixed, 3 partly (lesson hang); F-053 way 1 closed; F-231 minor; F-410 item 1; F-430 opened (server errors are a quiet tone).
+- Round 30: R-70 added: nine candidates for after the freeze, put to the owner; none agreed.
