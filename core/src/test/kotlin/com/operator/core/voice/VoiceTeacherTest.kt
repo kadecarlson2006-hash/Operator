@@ -78,9 +78,28 @@ class VoiceTeacherTest {
         teacher.begin()
         teacher.take(clip(1))
         now = VoiceTeacher.GIVE_UP_MILLIS + 1
-        assertFalse(teacher.take(clip(1)), "and so this is judged as anything else said is")
-        assertEquals(Teaching.Idle, teacher.state.value)
+        assertTrue(teacher.take(clip(1)), "the screen still said nothing is sent, so this is kept on the phone too")
+        assertEquals(Teaching.Failed(VoiceTeacher.TOO_LONG), teacher.state.value)
         assertTrue(prints.names().isEmpty())
+        assertFalse(teacher.take(clip(1)), "the lesson is over and shown as over: this is judged as anything else is")
+    }
+
+    @Test
+    fun `a timer ends the lesson without anything being said, and not a moment early`() {
+        teacher.begin()
+        teacher.take(clip(1)); teacher.take(clip(1))
+        now = VoiceTeacher.GIVE_UP_MILLIS
+        teacher.expire()
+        assertEquals(Teaching.Hearing("You", 2, 3), teacher.state.value)
+        now++
+        teacher.expire()
+        assertEquals(Teaching.Failed(VoiceTeacher.TOO_LONG), teacher.state.value)
+        teacher.begin()
+        repeat(2) { teacher.take(clip(1)) }
+        assertEquals(Teaching.Hearing("You", 2, 3), teacher.state.value, "the two from before the time ran out are gone")
+        teacher.cancel()
+        teacher.expire()
+        assertEquals(Teaching.Idle, teacher.state.value, "a timer left over from a stopped lesson does nothing")
     }
 
     @Test

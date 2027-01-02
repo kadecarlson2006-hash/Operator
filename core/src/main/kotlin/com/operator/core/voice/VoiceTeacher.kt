@@ -67,15 +67,27 @@ class VoiceTeacher(
         _state.value = Teaching.Idle
     }
 
+    /**
+     * Ends a lesson that has run out of time, keeping nothing. For a timer: without it the lesson
+     * would end only when the next thing was said, with the screen still showing it.
+     */
+    @Synchronized
+    fun expire() {
+        if (_state.value is Teaching.Hearing && clock() - began > GIVE_UP_MILLIS) {
+            samples.clear()
+            _state.value = Teaching.Failed(TOO_LONG)
+        }
+    }
+
     /** True when [clip] was said during a lesson, whether or not it was any use. It must not leave the phone. */
     @Synchronized
     fun take(clip: PcmClip): Boolean {
         val hearing = _state.value as? Teaching.Hearing ?: return false
         if (clock() - began > GIVE_UP_MILLIS) {
-            // Left open and forgotten: what is said an hour later is not a lesson.
+            // The screen still said a lesson was on and that nothing is sent, so this one is kept too.
             samples.clear()
-            _state.value = Teaching.Idle
-            return false
+            _state.value = Teaching.Failed(TOO_LONG)
+            return true
         }
         val sample = runCatching { embedder()?.embed(clip) }.getOrNull() ?: return true
         samples += sample
@@ -111,6 +123,7 @@ class VoiceTeacher(
         const val BAD_NAME = "That isn't a name a voice can be kept under."
         const val FULL = "That's as many voices as can be kept. Forget one first."
         const val GIVE_UP_MILLIS = 120_000L
+        const val TOO_LONG = "The lesson ran out of time. Nothing was kept."
         const val CANNOT = "This phone can't tell voices apart."
         const val NOT_ONE_VOICE = "Those didn't sound like one voice. Try again somewhere quieter."
 

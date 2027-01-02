@@ -31,6 +31,8 @@ import com.operator.core.model.OperatorMode
 import com.operator.core.model.WitLevel
 import com.operator.core.state.OperatorEvent
 import com.operator.core.voice.Teaching
+import com.operator.core.voice.VoiceTeacher
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -198,7 +200,14 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
     val teaching: StateFlow<Teaching> = container.voiceTeacher.state
 
     // Off the screen's thread: the first lesson loads the model.
-    fun teachVoice() { viewModelScope.launch(Dispatchers.Default) { container.voiceTeacher.begin() } }
+    fun teachVoice() {
+        viewModelScope.launch(Dispatchers.Default) {
+            if (!container.voiceTeacher.begin()) return@launch
+            // The lesson ends by the clock, not when something is next said: until it has, the screen says nothing is sent.
+            delay(VoiceTeacher.GIVE_UP_MILLIS + 1)
+            container.voiceTeacher.expire()
+        }
+    }
     fun stopTeaching() = container.voiceTeacher.cancel()
     fun forgetVoice(name: String) { container.voiceTeacher.cancel(); container.voiceTeacher.forget(name) }
 

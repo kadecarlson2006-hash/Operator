@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -651,10 +652,39 @@ class ListenControllerTest {
         val line = window.entries().single()
         assertEquals("You", line.voice)
         assertEquals("You", line.shownAs)
-        assertEquals("the computer is still told Someone", "Someone: lights down", window.render())
+        assertEquals("what travels is who the speaker is, and that is still Someone", "Someone", line.speaker.label)
+        assertFalse("a voice is not the name: the line was not said to Operator", line.named)
+        assertEquals(0, controller.state.value.nameHeard)
         assertEquals("You", controller.state.value.transcripts.single().voice)
         assertEquals(1, controller.state.value.voicesKnown)
         controller.stop()
+    }
+
+    @Test
+    fun `a voice model that never answers, or dies, costs the label and nothing else`() = runTest {
+        val hang = java.util.concurrent.CountDownLatch(1)
+        val stuck = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            val cases = listOf<Pair<kotlin.coroutines.CoroutineContext, (com.operator.core.audio.PcmClip) -> String?>>(
+                stuck.asCoroutineDispatcher() to { hang.await(); "You" },
+                kotlin.coroutines.EmptyCoroutineContext to { throw OutOfMemoryError("thirty megabytes") },
+            )
+            for ((where, whose) in cases) {
+                val mic = FakeMic()
+                val window = RollingTranscript()
+                val controller = ListenController(mic, FakeBackend(), this, window, whose = whose, voiceOn = where)
+                controller.start(RouteSelection.Default)
+                repeat(3) { mic.speakOnce(); advanceUntilIdle() }
+                assertEquals("every line is written down", 3, window.entries().size)
+                assertTrue(window.entries().all { it.voice == null && !it.named })
+                assertTrue("and it is still listening", controller.listening)
+                assertEquals(ListenStatus.LISTENING, controller.state.value.status)
+                controller.stop()
+            }
+        } finally {
+            hang.countDown()
+            stuck.shutdownNow()
+        }
     }
 
     @Test

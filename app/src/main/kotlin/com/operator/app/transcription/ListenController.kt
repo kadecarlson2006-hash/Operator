@@ -16,6 +16,8 @@ import com.operator.core.wake.NameChime
 import com.operator.core.wake.NameFollower
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -136,7 +138,37 @@ class ListenController(
     private val taken: () -> Boolean = { false },
     /** Whose voice a clip is, if it is one this phone was taught. Worked out on the phone; only asked of what is sent. */
     private val whose: (PcmClip) -> String? = { null },
+    /** Where [whose] runs. Its own place: a model that is slow, or never comes back, must hold up nothing else. */
+    private val voiceOn: CoroutineContext = EmptyCoroutineContext,
 ) : ListeningSession {
+    /** One clip at a time is asked whose it is. While one is being worked out, the next is nobody's. */
+    private val tellingVoice = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private fun known(voice: Deferred<String?>): String? = if (voice.isCompleted && !voice.isCancelled) voice.getCompleted() else null
+
+    /**
+     * Whose voice, for the screen. Not a child of the uploads: it can fail, or never end, and the
+     * line is written down all the same.
+     */
+    private fun voiceOf(clip: PcmClip): Deferred<String?> {
+        // Not CompletableDeferred(null): that is one with no parent, and never done.
+        if (!tellingVoice.compareAndSet(false, true)) return CompletableDeferred<String?>().apply { complete(null) }
+        return scope.async(voiceOn + SupervisorJob()) {
+            try {
+                whose(clip)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // An Error too: out of memory loading the model must not end the listening.
+                Log.w(TAG, "Could not tell the voice: ${e::class.simpleName}")
+                null
+            } finally {
+                tellingVoice.set(false)
+            }
+        }
+    }
+
     private val _state = MutableStateFlow(ListenState())
     val state: StateFlow<ListenState> = _state.asStateFlow()
 
@@ -197,7 +229,12 @@ class ListenController(
             val inOrder = Channel<Sent>(capacity = MAX_UPLOADS_IN_FLIGHT)
             launch {
                 earlier.joinAll()
-                for (sent in inOrder) deliver(sent.utterance, sent.admission, sent.result.await(), sent.voice.await())
+                for (sent in inOrder) {
+                    val result = sent.result.await()
+                    // Whose voice is for the screen only, so the words do not wait long for it.
+                    val voice = if (sent.voice.isCompleted) known(sent.voice) else withTimeoutOrNull(VOICE_WAIT_MILLIS) { sent.voice.join(); known(sent.voice) }
+                    deliver(sent.utterance, sent.admission, result, voice)
+                }
             }
             for (utterance in channel) {
                 // One at a time and before anything is queued: whether this one may go can depend
@@ -209,8 +246,8 @@ class ListenController(
                 }
                 if (admitted == Admission.SEND_NAMED) _state.update { it.copy(nameHeard = it.nameHeard + 1) }
                 permits.acquire()
-                // Alongside the upload, so that knowing the voice never makes an answer later.
-                val voice = async(admitOn) { try { whose(utterance.clip) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } }
+                // Alongside the upload. The line waits for it a moment at most, see [deliver]'s caller.
+                val voice = voiceOf(utterance.clip)
                 inOrder.send(Sent(utterance, admitted, async { try { upload(utterance, admitted) } finally { permits.release() } }, voice))
             }
             inOrder.close()
@@ -538,6 +575,9 @@ class ListenController(
 
         /** Uploads allowed at once. Bounded because each holds an utterance's audio in memory. */
         const val MAX_UPLOADS_IN_FLIGHT = 3
+
+        /** How long a line that has been written down waits to learn whose voice it was. */
+        const val VOICE_WAIT_MILLIS = 250L
 
         /** Room for the backend's own two attempts of 6 s. */
         const val UPLOAD_TIMEOUT_MILLIS = 13_000L

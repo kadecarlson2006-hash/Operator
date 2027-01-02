@@ -129,6 +129,19 @@ class DecisionControllerTest {
     }
 
     @Test
+    fun `a line in a voice the phone knows is sent as Someone's`() = runTest {
+        val window = RollingTranscript()
+        window.add("are we still on for Thursday", Speaker.UNKNOWN, voice = "You")
+        assertFalse("a voice does not make a line named", window.entries().single().named)
+        val backend = FakeBackend(silent)
+
+        controller(backend, window, this).request("AMBIENT")
+        advanceUntilIdle()
+
+        assertEquals(listOf("Someone: are we still on for Thursday"), backend.lastTranscript)
+    }
+
+    @Test
     fun `the window and Operator's own lines are both sent`() = runTest {
         val window = RollingTranscript()
         window.add("are we still on for Thursday", Speaker.UNKNOWN)

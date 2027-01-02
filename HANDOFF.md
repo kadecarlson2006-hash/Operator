@@ -11,6 +11,9 @@ phone, then the fixes.
 
 - **First:** [docs/PLUG_IN_DAY.md](docs/PLUG_IN_DAY.md), in order, one short step at a time for the owner. `start-operator.ps1` runs before
   the app is built, because the first start makes the pairing key. Ask before stopping whatever is on port 8080, and before
+- **Restart the computer's half after rebuilding `:core` or `:backend`.** It runs from `build/`, and classes changed under it fail
+  later with `NoClassDefFoundError` on the first request that needs one (2027-01-01: `/decide` answered 500 and the phone fell back
+  to its own voice). If you started it, stop and start it; if the owner did, ask.
   uninstalling the app. Write the results to `docs/PLUG_IN_RESULTS.md` and push it.
 - **Then** [docs/AWAY_FROM_HOME.md](docs/AWAY_FROM_HOME.md) (Tailscale). The owner has made an account and nothing else. Before HTTPS is
   switched on, check whether the computer's name has their own name in it: it goes on a public list.

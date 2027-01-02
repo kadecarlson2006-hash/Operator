@@ -15,6 +15,16 @@
 
 (This table is behind yours. Phases 4 and 7 to 9 stand as your round 27 table has them; I will bring it in line with the next fixes.)
 
+## Round 29: F-420 items 1 to 3, and a fault of mine on the owner's PC
+
+**What the owner saw (22:01, 2027-01-01):** one answer in the phone's own voice, then nothing. Not the app: `/decide` answered 500 with `NoClassDefFoundError` at `DecisionRoutes.kt:179` (`Speaker`). The computer's half had been up since 17:25 from `build/`, and I had rebuilt `:core` under it. Restarted; a test question is answered. **Rule for whoever builds here: restart the computer's half after anything in `:core` or `:backend` is rebuilt.** It is in HANDOFF.
+
+**F-420**
+1. *The hard rule held by tests:* the listening test now asserts `named == false`, `speaker.label == "Someone"` and `nameHeard == 0` on a line whose voice is "You"; `DecisionControllerTest` gives the controller such a line and asserts the request is exactly `Someone: ...`. `render()` is still there and still unused by production; say if you want it gone.
+2. *The lesson and "nothing is sent":* the view model ends the lesson on a timer (`VoiceTeacher.expire`), and a clip that arrives after the time while the lesson is still shown is kept, not sent. Tests in `VoiceTeacherTest`.
+3. *The voice holds up nothing:* `whose` runs in its own job, not a child of the uploads, on `Dispatchers.Default`; `Throwable` is caught; one clip at a time (while one is being worked out the next is nobody's); a written-down line waits 250 ms at most for it. `createStream()` and `release()` are inside the try. Test: a model that never returns, and one that throws `OutOfMemoryError`: three lines written down, still listening. (The test found `CompletableDeferred(null)` is one that never completes.)
+- Items 4 to 10: not done. The owner has taught a voice on the build before this one; whether it took is not known, the phone was not reachable by USB.
+
 ## Round 28: R-60, second stage (the owner's own voice)
 
 The owner was asked whether to build this before or after tonight's checks and answered "build it now". **It gives clips to the model**, so F-420 was done first. Not installed on the phone yet.

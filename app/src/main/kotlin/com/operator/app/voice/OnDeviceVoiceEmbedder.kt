@@ -21,7 +21,12 @@ class OnDeviceVoiceEmbedder private constructor(private val engine: SpeakerEmbed
     override fun embed(clip: PcmClip): FloatArray? {
         // Too little speech says too little about who is speaking, and a wrong name is worse than none.
         if (clip.samples.size < clip.sampleRateHz * clip.channels * MIN_MILLIS / 1_000) return null
-        val stream = engine.createStream()
+        val stream = try {
+            engine.createStream()
+        } catch (e: Throwable) {
+            Log.w(TAG, "Could not tell the voice: ${e::class.simpleName}")
+            return null
+        }
         return try {
             stream.acceptWaveform(mono(clip), clip.sampleRateHz)
             stream.inputFinished()
@@ -30,7 +35,7 @@ class OnDeviceVoiceEmbedder private constructor(private val engine: SpeakerEmbed
             Log.w(TAG, "Could not tell the voice: ${e::class.simpleName}")
             null
         } finally {
-            stream.release()
+            try { stream.release() } catch (e: Throwable) { Log.w(TAG, "Could not tell the voice: ${e::class.simpleName}") }
         }
     }
 

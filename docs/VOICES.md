@@ -25,7 +25,7 @@ Asked for by the owner, and confirmed by them on 2027-01-01 ("On the knowing who
 | Labels in what the model is given | | Not built, and not before there are numbers from the real glasses |
 
 How it is held to the rules:
-- A lesson starts only from the button in Settings, ends after three clips, when the sheet closes, or after two minutes, and
+- A lesson starts only from the button in Settings, ends after three clips, when the sheet closes, or on a timer after two minutes, and
   what is said during it is kept on the phone (`Admission.KEEP`), not sent to be written down.
 - Only what would be sent anyway is judged, and only once a voice has been taught. Until then the model is not even loaded.
 - The label is its own field (`TranscriptEntry.voice`). What the computer is given still says "Someone", and whether a line was

@@ -439,7 +439,7 @@ class OperatorContainer(app: Application) {
     private fun admit(clip: PcmClip, from: Long, to: Long, named: Boolean): Admission =
         if (voiceTeacher.take(clip)) Admission.KEEP else nameGate.admit(clip, from, to, named)
 
-    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, whose = ::whose, ignoring = { cues.sounding }, admits = ::admit, follows = { rate -> nameSpotter()?.follow(rate) }, onName = { attend(true) }, onNameAlone = ::acknowledgeName, admitOn = Dispatchers.Default, onFailed = { failure, admission ->
+    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, whose = ::whose, voiceOn = Dispatchers.Default, ignoring = { cues.sounding }, admits = ::admit, follows = { rate -> nameSpotter()?.follow(rate) }, onName = { attend(true) }, onNameAlone = ::acknowledgeName, admitOn = Dispatchers.Default, onFailed = { failure, admission ->
         if (failure.spent && admission == Admission.OVERHEARD) nameGate.roomRefused(System.currentTimeMillis())
         unheard.report(failure, admission)
     }, spares = { clip, at -> nameGate.expecting(at) || loadingSpotter.isCompleted && nameGate.spares(clip, at) }, reselect = { audioSelection() }, taken = { calls.micTaken.value })
