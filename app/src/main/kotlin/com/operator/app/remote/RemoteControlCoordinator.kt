@@ -22,7 +22,20 @@ data class RemoteState(
     val lastKeyCode: Int? = null,
     val presses: Int = 0,
     val awaitingSecondPress: Boolean = false,
+    /** The last key and what came of it, for Diagnostics: "126 PLAY, ignored (muted)". Tells a key that was refused from no key at all. */
+    val lastButton: String? = null,
 )
+
+/** A key as Diagnostics shows it. The names are Android's, without the prefix. */
+fun keyName(keyCode: Int): String = "$keyCode " + when (keyCode) {
+    KeyEvent.KEYCODE_HEADSETHOOK -> "HEADSETHOOK"
+    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "PLAY_PAUSE"
+    KeyEvent.KEYCODE_MEDIA_PLAY -> "PLAY"
+    KeyEvent.KEYCODE_MEDIA_PAUSE -> "PAUSE"
+    KeyEvent.KEYCODE_MEDIA_NEXT -> "NEXT"
+    KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "PREVIOUS"
+    else -> "key"
+}
 
 /**
  * Drives Operator from a physical button (Milestone 15).
@@ -84,7 +97,7 @@ class RemoteControlCoordinator(
         val sure = pressed && keyCode != KeyEvent.KEYCODE_MEDIA_PLAY && keyCode != KeyEvent.KEYCODE_MEDIA_PAUSE
         val event = ButtonEvent(keyCode, down, clock())
 
-        _state.update { it.copy(seen = true, lastKeyCode = keyCode, presses = it.presses + 1) }
+        _state.update { it.copy(seen = true, lastKeyCode = keyCode, presses = it.presses + 1, lastButton = keyName(keyCode) + if (whole == null) ", end only" else "") }
 
         val immediate = mapper.onPress(event, speaking())
         if (immediate != null) {
@@ -96,7 +109,7 @@ class RemoteControlCoordinator(
 
         // A tap that might yet become a double press. Wait exactly as long as the window, then
         // ask the mapper again.
-        _state.update { it.copy(awaitingSecondPress = mapper.hasPendingTap()) }
+        _state.update { it.copy(awaitingSecondPress = mapper.hasPendingTap(), lastButton = it.lastButton + if (mapper.hasPendingTap()) ", waiting for a second press" else ", nothing") }
         pendingJob?.cancel()
         pendingJob = scope.launch {
             val wait = mapper.millisUntilResolvable(clock()) ?: return@launch
@@ -106,6 +119,9 @@ class RemoteControlCoordinator(
         }
         return true
     }
+
+    /** The key without what was last said of it. */
+    private fun String?.key() = this?.substringBefore(", waiting")?.substringBefore(", nothing") ?: "no key"
 
     /** Drops any half-finished gesture, so a stale tap cannot fire after the screen comes back. */
     fun reset() {
@@ -118,9 +134,9 @@ class RemoteControlCoordinator(
 
     /** [sure] when it cannot have been anything but the user. Nothing less ends a mute, or turns on the phone's microphone for the glasses'. */
     private fun fire(action: RemoteAction, sure: Boolean) {
-        if (!sure && silenced()) return _state.update { it.copy(awaitingSecondPress = false) }
+        if (!sure && silenced()) return _state.update { it.copy(awaitingSecondPress = false, lastButton = it.lastButton.key() + ", ${action.name} ignored (muted)") }
         Log.i(TAG, "Remote action ${action.name}")
-        _state.update { it.copy(lastAction = action.name, awaitingSecondPress = false) }
+        _state.update { it.copy(lastAction = action.name, awaitingSecondPress = false, lastButton = it.lastButton.key() + ", ${action.name}") }
         onAction(action)
     }
 

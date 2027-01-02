@@ -37,6 +37,8 @@ data class OperatorUiState(
     val speech: SpeechState = SpeechState(),
     /** Milestone 8: the hearing path — level, status, and the transcripts held in memory. */
     val listen: ListenState = ListenState(),
+    /** The last button the phone was sent and what came of it, or null when none has been. */
+    val lastButton: String? = null,
     /** From START to STOP, including while the microphone is closed for Operator to speak. */
     val inSession: Boolean = false,
     /** The name was just heard, or the orb was tapped. */

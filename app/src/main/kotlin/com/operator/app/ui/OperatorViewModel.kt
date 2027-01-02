@@ -56,7 +56,7 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
         val events: List<RouteEvent>,
     )
 
-    private data class BluetoothSection(val status: BluetoothStatus, val granted: Boolean)
+    private data class BluetoothSection(val status: BluetoothStatus, val granted: Boolean, val lastButton: String?)
 
     private data class AiSection(
         val ask: AskState,
@@ -86,7 +86,8 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
     private val bluetoothSection = combine(
         container.bluetoothStatus.status,
         container.bluetoothPermission.granted,
-    ) { status, granted -> BluetoothSection(status, granted) }
+        container.remote.state.map { it.lastButton }.distinctUntilChanged(),
+    ) { status, granted, button -> BluetoothSection(status, granted, button) }
 
     private val aiSection = combine(
         container.ask.state,
@@ -117,6 +118,7 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
             microphonePermissionGranted = audio.micGranted,
             bluetooth = bt.status,
             bluetoothPermissionGranted = bt.granted,
+            lastButton = bt.lastButton,
             bluetoothPermissionIsRuntime = container.bluetoothPermission.isRuntimePermission,
             routeEvents = audio.events,
             ask = ai.ask,

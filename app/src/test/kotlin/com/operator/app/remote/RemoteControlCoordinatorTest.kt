@@ -35,6 +35,37 @@ class RemoteControlCoordinatorTest {
     )
 
     @Test
+    fun `Diagnostics is told the last button and what came of it`() = runTest {
+        val clock = Clock()
+        val actions = mutableListOf<RemoteAction>()
+        val c = coordinator(this, clock, actions = actions)
+        assertEquals(null, c.state.value.lastButton)
+
+        c.onKeyDown(79)
+        clock.now += 900
+        c.onKeyUp(79)
+        assertEquals("79 HEADSETHOOK, PUSH_TO_TALK", c.state.value.lastButton)
+
+        c.onKeyUp(126)
+        assertTrue(c.state.value.lastButton, c.state.value.lastButton!!.startsWith("126 PLAY, end only"))
+        assertEquals("200 key", keyName(200))
+    }
+
+    @Test
+    fun `a press refused while muted is shown as refused, not as no press`() = runTest {
+        val clock = Clock()
+        val actions = mutableListOf<RemoteAction>()
+        val c = RemoteControlCoordinator(this, silenced = { true }, onAction = { actions += it }, clock = clock)
+        c.onKeyDown(126)
+        clock.now += 900
+        c.onKeyUp(126)
+        advanceUntilIdle()
+        assertTrue(actions.toString(), actions.isEmpty())
+        val shown = c.state.value.lastButton!!
+        assertTrue(shown, shown.startsWith("126 PLAY") && shown.endsWith("ignored (muted)"))
+    }
+
+    @Test
     fun `a hold fires push to talk without waiting`() = runTest {
         val clock = Clock()
         val actions = mutableListOf<RemoteAction>()

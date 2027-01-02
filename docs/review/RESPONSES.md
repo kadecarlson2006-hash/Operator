@@ -19,6 +19,8 @@
 
 **What the owner saw (22:01, 2027-01-01):** one answer in the phone's own voice, then nothing. Not the app: `/decide` answered 500 with `NoClassDefFoundError` at `DecisionRoutes.kt:179` (`Speaker`). The computer's half had been up since 17:25 from `build/`, and I had rebuilt `:core` under it. Restarted; a test question is answered. **Rule for whoever builds here: restart the computer's half after anything in `:core` or `:backend` is rebuilt.** It is in HANDOFF.
 
+**F-053, the "Last button" line:** Diagnostics now has LAST BUTTON: the key and what came of it, e.g. `126 PLAY, MUTE ignored (muted)`, `79 HEADSETHOOK, PUSH_TO_TALK`, `... end only`, `... waiting for a second press`, or "none yet". It shows what reaches `RemoteControlCoordinator`; a press `HeadsetButton` hands to another app before that is still not shown. The two ways a stray key undoes a mute are not done.
+
 **F-420**
 1. *The hard rule held by tests:* the listening test now asserts `named == false`, `speaker.label == "Someone"` and `nameHeard == 0` on a line whose voice is "You"; `DecisionControllerTest` gives the controller such a line and asserts the request is exactly `Someone: ...`. `render()` is still there and still unused by production; say if you want it gone.
 2. *The lesson and "nothing is sent":* the view model ends the lesson on a timer (`VoiceTeacher.expire`), and a clip that arrives after the time while the lesson is still shown is kept, not sent. Tests in `VoiceTeacherTest`.
