@@ -4181,6 +4181,7 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-410 [MAJOR] The spending limit will stop Operator inside an hour of ordinary use
 - Status: OPEN
+- Round 28 (correction): "changed without the owner" in the note below was wrong. The build agent records that the owner was shown the figures and two choices and answered "lower the speech guess for now". Withdrawn. Items (1) to (4) stand, and the owner has been asked for the real figure.
 - Round 27 (a93c9ea, pushed before this finding was read): the guess is now $0.0001 a character, "about double the prices seen for the Flash model (third-party pages, not ElevenLabs' own)", and the owner's OpenRouter balance fell by about eight cents, which matches everything but speech. That removes the hour-long cliff: twenty minutes like the first session now count about $0.28. It is still one constant for every voice model, taken from pages that are not the provider's, changed without the owner. Left: items (1) to (4) above; and ask the owner to read the real figure off their ElevenLabs usage page after the next session (characters used against what the plan costs) and put it in `.env`. The change to `ExchangesTest` (CRLF against LF on Windows) is right.
 - Commit: 42ef48b (code f31aebf)   File: backend/.../usage/SpendMeter.kt:203; backend/.../tts/ElevenLabsTTSProvider.kt:82
 - What the phone showed: twenty minutes, 28 spoken answers, 1,976 characters of speech, and
@@ -4546,3 +4547,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 27 part 2, 42ef48b: first phone session read: the chain runs on the real hardware; F-410 (major, spend estimate) and F-411 opened.
 - Round 27 part 3, f31aebf: F-330 lowered to major (no blocker open); F-261 verified; F-370 regression fixed.
 - Round 27, a93c9ea: speech guess lowered to $0.0001; F-410 stays open on its four items.
+- Round 28: correction to F-410 (the owner did choose to lower the guess).
