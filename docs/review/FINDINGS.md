@@ -1,8 +1,8 @@
 # Review findings
 
-Reviewed up to: e53f704 (the head of main; nothing is waiting to be reviewed)
+Reviewed up to: ae1f6af (the head of main; nothing is waiting to be reviewed)
 Verdict: CHANGES NEEDED
-Round: 28
+Round: 29
 
 Open: 0 BLOCKER, 13 MAJOR, 23 MINOR. Verified: 108. Plus the build requirements in Part 2.
 
@@ -22,6 +22,17 @@ Open: 0 BLOCKER, 13 MAJOR, 23 MINOR. Verified: 108. Plus the build requirements 
 
 Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
 "ready for review". Please bring it in line with this one.
+
+## Round 29 (ae1f6af): the owner's own voice, now wired
+
+- **No blocker.** A voice label makes nothing named and reaches neither the computer, the model
+  nor the logs; no print leaves the phone or lies unencrypted; the lesson cannot open a
+  microphone or run while muted; the sound path is unchanged when no voice is taught.
+- **Safe to install; not yet right to teach a voice.** Three things first (F-420, round 29,
+  items 1 to 3): the hard rule is held by no test; the lesson screen says nothing is sent when,
+  after two minutes, it is; and every answer waits for the voice model without a limit, and an
+  error in it leaves Operator deaf.
+- Settings has seven rows where the brief said six.
 
 ## Round 28 (e53f704): knowing who is speaking, first stage
 
@@ -4228,6 +4239,23 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-420 [MAJOR] Voiceprints: what must be right before a single clip is given to it
 - Status: OPEN
+- Round 29 (ae1f6af, stage two: it now gives clips to the model): **no blocker. The three questions, run on the real `ListenController`, `NameGate`, `VoiceTeacher` and `VoicePrints` with a stand-in for the model:**
+  - **A. Can a label make anything named, or reach the computer, the model or the logs? No.** An un-named line by the taught owner is `voice=You named=false`; the upload carries sound, rate, channels, session and one flag; the tracker calls it room talk; outside the window it stays on the phone. The only readers of the label are the Diagnostics transcript and a count. Both places that build what is sent use the old "Someone".
+  - **B. Does a print or lesson audio leave the phone or lie unencrypted? No for the print** (fresh 12-byte IV per write, no plaintext in the file, any damage or lost key reads as empty without a crash; the real sealing class was driven through a software key store, not a phone's). **One narrow yes for audio: item 2.**
+  - **C. The microphone.** The lesson never opens one and cannot run while muted. During a lesson Operator answers nothing, its name included, for up to two minutes. Items 3 and 5.
+  - The sound path with no voice taught is unchanged: 756 of 756 grid cells identical.
+  - Round 28's items: 1 to 5 fixed and run; 6 fixed (the old file lingers); 7 fixed; the bar is pinned now (0.5999 nobody, 0.60 matched).
+  **Until items 1 to 3 are done, it is safe to install and not yet right to teach a voice.** Nothing is judged before a voice is taught.
+  1. **The hard rule rests on the code alone.** `admission == SEND_NAMED || voice == "You"` in `ListenController.kt:455`, and `named || voice == "You"` in `RollingTranscript.add`, pass all 59 tests; so would `shownAs` in place of `speaker.label` at `DecisionController.kt:270` or `OperatorContainer.kt:265`. The new test "is not what travels" asserts on `render()`, which nothing in production calls. Assert `named == false` on the line; give `DecisionController` an entry with `voice = "You"` and assert the request says "Someone:" and `named = false`; delete `render()` or use it.
+  2. **The lesson screen says "Nothing you say now is sent" when it is.** Begin, say one sentence, wait two minutes and a second, speak: the screen still shows the lesson, and that clip goes through the ordinary gate and is uploaded if it would have been. The two minutes are checked only when a clip arrives (`VoiceTeacher.kt:74`), and until one does the samples stay in memory. End the lesson on a timer; keep, do not send, a clip that arrives after.
+  3. **Every answer now waits for the voice, with no limit, and only `Exception` is caught** (`ListenController.kt:200,213`). With a voice taught: a model that takes three seconds makes the transcript line three seconds late (the upload itself is not delayed; the claim "never makes an answer later" is untrue); one that hangs leaves every later line undelivered with the status stuck; one that throws an `Error` (out of memory loading thirty megabytes, a missing native symbol) kills the upload job with the microphone open: **Operator deaf, listening shown.** `createStream()` is outside the try. The first clip after each start loads the model inside this wait. Bound the wait to a few hundred milliseconds after the transcript is back and deliver the line without a label if it is not ready; catch `Throwable`; load the model off the path. HW: how long one clip takes on the phone.
+  4. Anyone's three clips become "You": a bystander or a television during the lesson is taught as the owner; the same clip three times passes. The screen says only "Say each of these, with a pause between them". Say "be somewhere quiet, and alone", and end with a check ("Say something: ... I heard you").
+  5. During a lesson Operator still chimes at its name and then does nothing, and uses that clip as a sample. The lesson goes on with the row collapsed, the app in the background or the screen off, and nothing shows it. End it when the row closes or the app stops; show "learning your voice" where "listening" is shown.
+  6. "Forget my voice" is immediate where Memory asks; before the lesson the owner is not told that it listens now, for how long, through which microphone, or that Operator will not answer meanwhile. **Settings has seven rows; R-30 says at most six**, and "Voice" and "Voices" are two rows apart: put this under Voice.
+  7. Latent (no way to reach it in the app yet): look-alike names pass ("Yoυ" with a Greek letter, full-width "Ｙｏｕ", "Y ou", "Operator's", "Dana:x"), and names with combining marks are refused (NFD "José", Hindi). Normalise (NFKC), one script per name, before stage three.
+  8. A store from another model or one that cannot be read is treated as empty and left on disk with "Forget my voice" hidden; the key is never deleted; a failed write still shows "Learned". The sealing, the file read and the store write run on the main thread.
+  9. Unpinned: 58 of 175 one-line changes in `VoicePrints` and `VoiceTeacher` pass (the pairwise rule weakened; too-alike at 0.60; eight as seven or nine; the lesson's time as a minute or an hour; samples kept after cancel), 10 of 31 in `ListenController` and `RollingTranscript`; the container's wiring has no test.
+  10. `VOICES.md`: "ends after two minutes" is untrue as in item 2; the script does not measure how often one real voice is refused by the lesson's own rule; every sent clip of three seconds or more is run through the model once a voice is taught, battery unmeasured.
 - Commit: e53f704   File: core/.../voice/VoicePrints.kt; app/.../voice/OnDeviceVoiceEmbedder.kt;
   scripts/measure-voices.py; docs/VOICES.md
 - **Verified: nothing heard, sent, stored or logged has changed.** The new classes are used by
@@ -4636,3 +4664,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 27, a93c9ea: speech guess lowered to $0.0001; F-410 stays open on its four items.
 - Round 28: correction to F-410 (the owner did choose to lower the guess).
 - Round 28, e53f704: R-60 first stage reviewed: wired to nothing (verified); F-420 opened.
+- Round 29, ae1f6af: R-60 stage two reviewed: no blocker; F-420 items 1 to 10; safe to install, not yet to teach a voice.
