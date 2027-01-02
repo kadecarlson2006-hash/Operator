@@ -641,6 +641,50 @@ class ListenControllerTest {
     }
 
     @Test
+    fun `a voice the phone was taught is shown beside the line, and is not what travels`() = runTest {
+        val mic = FakeMic()
+        val window = RollingTranscript()
+        val controller = ListenController(mic, FakeBackend(), this, window, whose = { "You" })
+        controller.start(RouteSelection.Default)
+        mic.speakOnce()
+        advanceUntilIdle()
+        val line = window.entries().single()
+        assertEquals("You", line.voice)
+        assertEquals("You", line.shownAs)
+        assertEquals("the computer is still told Someone", "Someone: lights down", window.render())
+        assertEquals("You", controller.state.value.transcripts.single().voice)
+        assertEquals(1, controller.state.value.voicesKnown)
+        controller.stop()
+    }
+
+    @Test
+    fun `a voice nobody was taught, or one that cannot be told, is Someone`() = runTest {
+        for (whose in listOf<(com.operator.core.audio.PcmClip) -> String?>({ null }, { error("no model") })) {
+            val mic = FakeMic()
+            val window = RollingTranscript()
+            val controller = ListenController(mic, FakeBackend(), this, window, whose = whose)
+            controller.start(RouteSelection.Default)
+            mic.speakOnce()
+            advanceUntilIdle()
+            assertEquals("Someone", window.entries().single().shownAs)
+            assertEquals(0, controller.state.value.voicesKnown)
+            controller.stop()
+        }
+    }
+
+    @Test
+    fun `what stays on the phone is never asked whose voice it is`() = runTest {
+        val mic = FakeMic()
+        var asked = 0
+        val controller = ListenController(mic, FakeBackend(), this, admits = { _, _, _, _ -> Admission.KEEP }, whose = { asked++; "You" })
+        controller.start(RouteSelection.Default)
+        mic.speakOnce()
+        advanceUntilIdle()
+        assertEquals(0, asked)
+        controller.stop()
+    }
+
+    @Test
     fun `the name heard by the phone travels with the words`() = runTest {
         val mic = FakeMic()
         val window = RollingTranscript()

@@ -50,7 +50,15 @@ import com.operator.app.tools.ReminderAlarm
 import com.operator.app.tools.Reminders
 import com.operator.app.transcription.ListenController
 import com.operator.app.wake.OnDeviceNameSpotter
+import com.operator.app.voice.KeystoreSeal
+import com.operator.app.voice.OnDeviceVoiceEmbedder
+import com.operator.app.voice.VoiceStore
+import com.operator.core.audio.PcmClip
+import com.operator.core.voice.VoiceEmbedder
+import com.operator.core.voice.VoicePrints
+import com.operator.core.voice.VoiceTeacher
 import com.operator.core.wake.Admission
+import java.io.File
 import com.operator.core.wake.NameGate
 import com.operator.core.wake.NameSpotter
 import com.operator.core.audio.AudioLoopbackController
@@ -405,7 +413,33 @@ class OperatorContainer(app: Application) {
 
     /** Milestone 8: open microphone, gated by voice-activity detection before anything is sent. */
     private val continuousMicrophone = ContinuousMicrophone(app, audioRouteMonitor, communicationLink)
-    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, ignoring = { cues.sounding }, admits = nameGate::admit, follows = { rate -> nameSpotter()?.follow(rate) }, onName = { attend(true) }, onNameAlone = ::acknowledgeName, admitOn = Dispatchers.Default, onFailed = { failure, admission ->
+
+    /** Tells voices apart without sending anything (R-60). Loaded when first needed; null when this phone cannot. */
+    private val voiceEmbedder: VoiceEmbedder? by lazy { OnDeviceVoiceEmbedder.load(app.assets) }
+
+    /** The voices the owner has taught: on this phone, locked to it, and nowhere else. */
+    private val voiceStore = VoiceStore(File(app.noBackupFilesDir, "voices"), KeystoreSeal())
+    private val voicePrints = VoicePrints(model = OnDeviceVoiceEmbedder.MODEL).apply { voiceStore.read()?.let(::decode) }
+    private val _voices = MutableStateFlow(voicePrints.names())
+
+    /** The names only. */
+    val voices: StateFlow<List<String>> = _voices.asStateFlow()
+    val voiceTeacher = VoiceTeacher({ voiceEmbedder }, voicePrints, changed = ::keepVoices)
+
+    private fun keepVoices() {
+        val names = voicePrints.names()
+        _voices.value = names
+        if (!voiceStore.write(if (names.isEmpty()) null else voicePrints.encode())) Log.w("Operator", "Could not keep the voices")
+    }
+
+    /** Whose voice this is, if one that was taught. Nobody's while none has been, and the model is then never loaded. */
+    private fun whose(clip: PcmClip): String? = if (_voices.value.isEmpty()) null else voiceEmbedder?.embed(clip)?.let(voicePrints::match)?.name
+
+    /** What is said during a lesson is for the lesson, and stays on the phone. */
+    private fun admit(clip: PcmClip, from: Long, to: Long, named: Boolean): Admission =
+        if (voiceTeacher.take(clip)) Admission.KEEP else nameGate.admit(clip, from, to, named)
+
+    val listen = ListenController(continuousMicrophone, backendClient, appScope, transcript, whose = ::whose, ignoring = { cues.sounding }, admits = ::admit, follows = { rate -> nameSpotter()?.follow(rate) }, onName = { attend(true) }, onNameAlone = ::acknowledgeName, admitOn = Dispatchers.Default, onFailed = { failure, admission ->
         if (failure.spent && admission == Admission.OVERHEARD) nameGate.roomRefused(System.currentTimeMillis())
         unheard.report(failure, admission)
     }, spares = { clip, at -> nameGate.expecting(at) || loadingSpotter.isCompleted && nameGate.spares(clip, at) }, reselect = { audioSelection() }, taken = { calls.micTaken.value })

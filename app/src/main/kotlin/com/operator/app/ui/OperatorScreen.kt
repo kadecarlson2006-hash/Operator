@@ -422,6 +422,7 @@ private fun ListenPanel(state: OperatorUiState, actions: OperatorActions) {
         if (listen.nameHeard > 0) KeyValueRow("NAME HEARD BY PHONE", listen.nameHeard.toString())
         if (listen.failed > 0) KeyValueRow("NOT WRITTEN DOWN", listen.failed.toString(), valueColor = OperatorColors.Alert)
         if (listen.keptOnPhone > 0) KeyValueRow("KEPT ON PHONE", listen.keptOnPhone.toString())
+        if (listen.voicesKnown > 0) KeyValueRow("VOICES KNOWN", listen.voicesKnown.toString())
         if (listen.discardedAsNoise > 0) KeyValueRow("IGNORED AS NOISE", listen.discardedAsNoise.toString())
         if (listen.dropped > 0) KeyValueRow("LOST, NETWORK TOO SLOW", listen.dropped.toString(), valueColor = OperatorColors.Alert)
 
@@ -522,7 +523,7 @@ private fun TranscriptPanel(state: OperatorUiState, actions: OperatorActions) {
             lines.forEach { entry ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        entry.speaker.label,
+                        entry.shownAs,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (entry.speaker == Speaker.OPERATOR) OperatorColors.Amber else OperatorColors.AmberDim,
                     )

@@ -30,6 +30,8 @@ import com.operator.core.glasses.GlassesAction
 import com.operator.core.model.OperatorMode
 import com.operator.core.model.WitLevel
 import com.operator.core.state.OperatorEvent
+import com.operator.core.voice.Teaching
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -190,6 +192,15 @@ class OperatorViewModel(private val container: OperatorContainer) : ViewModel() 
     }
 
     fun hearVoice() { container.glassesAudio.speak("This is how I sound.") }
+
+    /** Whose voices the phone knows, and a lesson in progress (R-60). */
+    val voices: StateFlow<List<String>> = container.voices
+    val teaching: StateFlow<Teaching> = container.voiceTeacher.state
+
+    // Off the screen's thread: the first lesson loads the model.
+    fun teachVoice() { viewModelScope.launch(Dispatchers.Default) { container.voiceTeacher.begin() } }
+    fun stopTeaching() = container.voiceTeacher.cancel()
+    fun forgetVoice(name: String) { container.voiceTeacher.cancel(); container.voiceTeacher.forget(name) }
 
     private val _memories = MutableStateFlow(MemoryList())
     val memories: StateFlow<MemoryList> = _memories.asStateFlow()

@@ -57,6 +57,8 @@ data class TranscriptLine(
     val latencyMillis: Long?,
     /** Measured on the phone: utterance ended to transcript rendered. */
     val roundTripMillis: Long?,
+    /** Whose voice the phone took it for, if one it was taught. */
+    val voice: String? = null,
 )
 
 data class ListenState(
@@ -75,6 +77,8 @@ data class ListenState(
     val nameHeard: Int = 0,
     /** Things said that were not for Operator, and so were never sent. */
     val keptOnPhone: Int = 0,
+    /** Lines written down whose voice was one the phone had been taught. */
+    val voicesKnown: Int = 0,
     val route: String? = null,
     /** Whether the microphone in use is a headset's, once Android says. */
     val throughHeadset: Boolean? = null,
@@ -130,6 +134,8 @@ class ListenController(
     private val reselect: (RouteSelection) -> RouteSelection = { it },
     /** Another app has the microphone, and what arrives is not the room being quiet. */
     private val taken: () -> Boolean = { false },
+    /** Whose voice a clip is, if it is one this phone was taught. Worked out on the phone; only asked of what is sent. */
+    private val whose: (PcmClip) -> String? = { null },
 ) : ListeningSession {
     private val _state = MutableStateFlow(ListenState())
     val state: StateFlow<ListenState> = _state.asStateFlow()
@@ -159,7 +165,7 @@ class ListenController(
         val startedAtMillis: Long get() = endedAtMillis - clip.samples.size * 1_000L / clip.sampleRateHz
     }
 
-    private class Sent(val utterance: Utterance, val admission: Admission, val result: Deferred<Result<TranscribeResponse>>)
+    private class Sent(val utterance: Utterance, val admission: Admission, val result: Deferred<Result<TranscribeResponse>>, val voice: Deferred<String?>)
 
     override val listening: Boolean get() = listenJob?.isActive == true
 
@@ -191,7 +197,7 @@ class ListenController(
             val inOrder = Channel<Sent>(capacity = MAX_UPLOADS_IN_FLIGHT)
             launch {
                 earlier.joinAll()
-                for (sent in inOrder) deliver(sent.utterance, sent.admission, sent.result.await())
+                for (sent in inOrder) deliver(sent.utterance, sent.admission, sent.result.await(), sent.voice.await())
             }
             for (utterance in channel) {
                 // One at a time and before anything is queued: whether this one may go can depend
@@ -203,7 +209,9 @@ class ListenController(
                 }
                 if (admitted == Admission.SEND_NAMED) _state.update { it.copy(nameHeard = it.nameHeard + 1) }
                 permits.acquire()
-                inOrder.send(Sent(utterance, admitted, async { try { upload(utterance, admitted) } finally { permits.release() } }))
+                // Alongside the upload, so that knowing the voice never makes an answer later.
+                val voice = async(admitOn) { try { whose(utterance.clip) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } }
+                inOrder.send(Sent(utterance, admitted, async { try { upload(utterance, admitted) } finally { permits.release() } }, voice))
             }
             inOrder.close()
         }
@@ -431,7 +439,7 @@ class ListenController(
     }
 
     /** The delivery half: strictly one at a time, in the order the utterances were spoken. */
-    private fun deliver(utterance: Utterance, admission: Admission, result: Result<TranscribeResponse>) {
+    private fun deliver(utterance: Utterance, admission: Admission, result: Result<TranscribeResponse>, voice: String? = null) {
         try {
             val response = result.getOrThrow()
             val line = TranscriptLine(
@@ -440,12 +448,14 @@ class ListenController(
                 audioSeconds = response.audioSeconds,
                 latencyMillis = response.latencyMillis,
                 roundTripMillis = clock() - utterance.endedAtMillis,
+                voice = voice,
             )
             // Joins the rolling window (Milestone 11). Speaker is UNKNOWN: the provider returns
             // text, not diarisation. Empty results are not turns and are not added.
-            if (!line.empty) transcript.add(response.text, Speaker.UNKNOWN, utterance.endedAtMillis, utterance.startedAtMillis, admission == Admission.SEND_NAMED)
+            if (!line.empty) transcript.add(response.text, Speaker.UNKNOWN, utterance.endedAtMillis, utterance.startedAtMillis, admission == Admission.SEND_NAMED, voice)
             _state.update {
                 it.copy(
+                    voicesKnown = it.voicesKnown + if (voice != null && !line.empty) 1 else 0,
                     transcripts = (it.transcripts + line).takeLast(maxTranscripts),
                     status = it.afterUpload(),
                     error = it.error.takeIf { _ -> it.status == ListenStatus.TAKEN },

@@ -15,6 +15,29 @@
 
 (This table is behind yours. Phases 4 and 7 to 9 stand as your round 27 table has them; I will bring it in line with the next fixes.)
 
+## Round 28: R-60, second stage (the owner's own voice)
+
+The owner was asked whether to build this before or after tonight's checks and answered "build it now". **It gives clips to the model**, so F-420 was done first. Not installed on the phone yet.
+
+**F-420**
+1. *The owner's print replaced:* `teachOwner` is the only way to "You"; `teach` refuses you, me, someone and operator, trimmed and in any case. Test: `nobody becomes You by being introduced`.
+2. *A name that forges a line:* `VoicePrints.nameOf`: letters with single spaces, hyphens and apostrophes inside, 30 at most, none of the taken words. Your six examples and eight more are in the test. The same rule is applied to what is read back from the store.
+3. *One voice under two names:* refused when the new print is within the bar less the margin (0.55) of another's, and the result says whose (`Taught.TooLike`).
+4. *Samples:* exactly three (`SAMPLES`), for the owner and for anyone.
+5. *People:* eight (`MAX_VOICES`). `VOICES.md` now says the table is per pair.
+6. *Model:* the store's first line names the model; another model's store reads as empty.
+7. Names are trimmed everywhere; a bad line costs only itself (test); UTF-8. "Within 0.05": not changed, say if you meant more than the float.
+- *Tests that pin the bar:* a stranger at 0.59 and 0.61; a lead of 0.045 and 0.068; the print is the middle of three and not the first; a 512-number round trip. 21 tests in `VoicePrintsTest`, 10 in `VoiceTeacherTest`.
+- *The numbers:* your caveats are in `VOICES.md` as written. The shortest clip judged is now three seconds, for the second of quiet.
+
+**Your requirements for this stage**
+- *Worked out before upload, a separate field:* `whose` runs beside the upload and lands in `TranscriptEntry.voice`. `named` is untouched: still `admission == SEND_NAMED`. Test: `a voice the phone was taught is shown beside the line, and is not what travels` (`render()` still says "Someone:").
+- *Screen only:* Diagnostics' transcript uses `shownAs`; both places that build what is sent use `speaker.label`, unchanged.
+- *The store:* `VoiceStore`: no-backup directory, AES-GCM under an Android keystore key, written over and removed when the last voice is forgotten. `KeystoreSeal` itself cannot run off a phone; the tests use a stand-in. **Unverified on hardware.**
+- *Only when asked:* a lesson starts from a button in Settings, ends at three clips, when the sheet closes or after two minutes; its clips are `Admission.KEEP`, so they are not uploaded. Nothing is judged until a voice is taught, and what stays on the phone is never judged (test).
+- **Not done:** saying aloud what it did (the screen says it); voice commands; other people, so the notice about recording others is not shown yet either; a test at the level of the whole app that nothing of a print is in a request. The print has no way into one: `transcribe` takes sound, rate, channels, session and a flag.
+- The README line about the extra 30 MB and the fetch: done.
+
 ## Round 27 (build agent on the owner's PC, 2027-01-01)
 
 - **First session on the phone:** `docs/PLUG_IN_RESULTS.md`. Your reading of it is mine: the chain runs, and no row that needs a number has one.

@@ -62,6 +62,9 @@ cp local.properties.example local.properties   # optional: tweak defaults, add s
 ./gradlew test
 ```
 
+The first build fetches two speech models from sherpa-onnx's GitHub releases, each checked against a pinned SHA-256: the name
+spotter, and the one that tells voices apart (`docs/VOICES.md`), which adds about 30 MB to the app.
+
 Install and launch on a connected device:
 
 ```bash

@@ -47,7 +47,10 @@ class OnDeviceVoiceEmbedder private constructor(private val engine: SpeakerEmbed
         private const val TAG = "OnDeviceVoiceEmbedder"
 
         /** The shortest clip a voice is judged on. Shorter ones stay "Someone". */
-        const val MIN_MILLIS = 2_000
+        const val MIN_MILLIS = 3_000
+
+        /** Which model makes the numbers. Voices kept under another are not read, and must be taught again. */
+        const val MODEL = "3dspeaker-campplus-en-voxceleb-16k"
 
         /** Null when this phone cannot run it: everybody stays "Someone", and nothing else changes. */
         fun load(assets: AssetManager): VoiceEmbedder? = try {

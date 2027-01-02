@@ -27,6 +27,9 @@ import com.operator.app.front.Now
 import com.operator.app.front.Talk
 import com.operator.app.ui.theme.OperatorColors
 import com.operator.app.ui.theme.OperatorTheme
+import com.operator.core.voice.Teaching
+import com.operator.core.voice.VoicePrints
+import com.operator.core.voice.VoiceTeacher
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -110,6 +113,10 @@ class ScreensTest {
     @Test fun settingsNotConnected() = settings("settings-not-connected", "Connection", SettingsState(connection = Connection(null, Reach.NOT_FOUND)))
     @Test fun settingsConnection() = settings("settings-connection", "Connection")
     @Test fun settingsLargeText() = settings("settings-large-text", "How talkative", fontScale = 2f)
+    @Test fun settingsVoices() = settings("settings-voices", "Voices")
+    @Test fun settingsVoicesLesson() = settings("settings-voices-lesson", "Voices", SettingsState(voices = VoicesState(teaching = Teaching.Hearing(VoicePrints.OWNER, 1, 3))))
+    @Test fun settingsVoicesKnown() = settings("settings-voices-known", "Voices", SettingsState(voices = VoicesState(known = listOf(VoicePrints.OWNER), teaching = Teaching.Learned(VoicePrints.OWNER))))
+    @Test fun settingsVoicesNotListening() = settings("settings-voices-not-listening", "Voices", SettingsState(voices = VoicesState(listening = false, teaching = Teaching.Failed(VoiceTeacher.NOT_ONE_VOICE))))
 
     @Test
     fun `a tap starts, asks, stops or unmutes, and a long press stops listening`() {
@@ -157,6 +164,29 @@ class ScreensTest {
         compose.onNodeWithText("nearby devices", substring = true).assertExists()
         compose.onNodeWithTag("allow-refused").performClick()
         assertEquals(true, opened)
+    }
+
+    @Test
+    fun `a voice is taught, a lesson stopped and a voice forgotten only when asked`() {
+        var taught = 0
+        var stopped = 0
+        var forgotten: String? = null
+        val actions = SettingsActions(onTeachVoice = { taught++ }, onStopTeaching = { stopped++ }, onForgetVoice = { forgotten = it })
+        val state = androidx.compose.runtime.mutableStateOf(SettingsState())
+        show { SettingsContent(state.value, actions, openFirst = "Voices") }
+        compose.onNodeWithTag("voice-forget").assertDoesNotExist()
+        compose.onNodeWithTag("voice-teach").performScrollTo().performClick()
+        assertEquals(1, taught)
+        state.value = SettingsState(voices = VoicesState(teaching = Teaching.Hearing(VoicePrints.OWNER, 0, 3)))
+        compose.onNodeWithText("Nothing you say now is sent.", substring = true).assertExists()
+        compose.onNodeWithTag("voice-teach").assertDoesNotExist()
+        compose.onNodeWithTag("voice-stop").performScrollTo().performClick()
+        assertEquals(1, stopped)
+        state.value = SettingsState(voices = VoicesState(known = listOf(VoicePrints.OWNER)))
+        compose.onNodeWithTag("voice-forget").performScrollTo().performClick()
+        assertEquals(VoicePrints.OWNER, forgotten)
+        state.value = SettingsState(voices = VoicesState(listening = false))
+        compose.onNodeWithTag("voice-teach").assertDoesNotExist()
     }
 
     @Test

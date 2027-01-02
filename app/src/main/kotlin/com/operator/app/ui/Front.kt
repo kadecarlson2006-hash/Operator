@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -93,6 +94,10 @@ internal fun Front(
         }
         val volunteers by viewModel.volunteers.collectAsStateWithLifecycle()
         val memories by viewModel.memories.collectAsStateWithLifecycle()
+        val voices by viewModel.voices.collectAsStateWithLifecycle()
+        val teaching by viewModel.teaching.collectAsStateWithLifecycle()
+        // A lesson ends with the sheet: what is said afterwards is not for it.
+        DisposableEffect(Unit) { onDispose { viewModel.stopTeaching() } }
         ModalBottomSheet(onDismissRequest = { settings = false }, containerColor = OperatorColors.Surface) {
             SettingsContent(
                 SettingsState(
@@ -111,11 +116,13 @@ internal fun Front(
                     refused = refused(notifications, !state.bluetoothPermissionIsRuntime || state.bluetoothPermissionGranted),
                     version = state.appVersion,
                     testing = BuildConfig.DEBUG,
+                    voices = VoicesState(voices, teaching, state.listen.listening),
                 ),
                 SettingsActions(
                     onTalk = viewModel::setTalk, onPersonality = viewModel::setPersonality, onHearVoice = viewModel::hearVoice, onLoadMemories = viewModel::loadMemories,
                     onForget = viewModel::forget, onSetAddress = actions.onSetAddress, onGlassesStep = actions.onGlassesAction, onDiagnostics = { settings = false; diagnostics = true },
                     onPhoneSettings = onPhoneSettings,
+                    onTeachVoice = viewModel::teachVoice, onStopTeaching = viewModel::stopTeaching, onForgetVoice = viewModel::forgetVoice,
                 ),
                 still,
             )

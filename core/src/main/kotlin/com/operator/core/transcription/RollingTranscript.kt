@@ -36,7 +36,15 @@ data class TranscriptEntry(
     val seq: Long = 0,
     /** The phone itself heard Operator's name in this, even if the transcript spells it as something else. */
     val named: Boolean = false,
+    /**
+     * Whose voice the phone took this for, when it is one it was taught (R-60). A guess, for the
+     * phone's own screen: [speaker] is what travels, and a voice never stands in for the name.
+     */
+    val voice: String? = null,
 ) {
+    /** What to show beside the line. */
+    val shownAs: String get() = voice ?: speaker.label
+
     override fun toString(): String = "TranscriptEntry($speaker, ${text.length} chars, at=$atMillis)"
 }
 
@@ -92,10 +100,10 @@ class RollingTranscript(
     val state: StateFlow<List<TranscriptEntry>> = _state.asStateFlow()
 
     /** Adds a heard line. Blank text is ignored: an empty transcript is not a turn. */
-    fun add(text: String, speaker: Speaker = Speaker.UNKNOWN, atMillis: Long = clock(), startedAtMillis: Long = atMillis, named: Boolean = false) {
+    fun add(text: String, speaker: Speaker = Speaker.UNKNOWN, atMillis: Long = clock(), startedAtMillis: Long = atMillis, named: Boolean = false, voice: String? = null) {
         if (text.isBlank()) return
         lock.withLock {
-            entries.addLast(TranscriptEntry(text.trim(), atMillis, speaker, startedAtMillis, ++lastSeq, named))
+            entries.addLast(TranscriptEntry(text.trim(), atMillis, speaker, startedAtMillis, ++lastSeq, named, voice))
             prune()
             publish()
         }

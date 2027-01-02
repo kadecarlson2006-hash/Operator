@@ -50,6 +50,9 @@ import com.operator.app.front.privacy
 import com.operator.app.front.privacyInBrief
 import com.operator.app.ui.theme.OperatorColors
 import com.operator.core.glasses.GlassesAction
+import com.operator.core.voice.Teaching
+import com.operator.core.voice.VoicePrints
+import com.operator.core.voice.VoiceTeacher
 
 /** What is remembered, as far as it is known. */
 data class MemoryList(val items: List<SavedMemory>? = null, val error: String? = null)
@@ -70,6 +73,15 @@ data class SettingsState(
     val version: String = "",
     /** A build for testing, where Diagnostics opens at a touch. */
     val testing: Boolean = true,
+    val voices: VoicesState = VoicesState(),
+)
+
+/** Whose voices the phone has been taught, and a lesson if one is going on. */
+data class VoicesState(
+    val known: List<String> = emptyList(),
+    val teaching: Teaching = Teaching.Idle,
+    /** Operator is listening, which a lesson needs. */
+    val listening: Boolean = true,
 )
 
 data class SettingsActions(
@@ -82,6 +94,9 @@ data class SettingsActions(
     val onGlassesStep: (GlassesAction) -> Unit = {},
     val onDiagnostics: () -> Unit = {},
     val onPhoneSettings: () -> Unit = {},
+    val onTeachVoice: () -> Unit = {},
+    val onStopTeaching: () -> Unit = {},
+    val onForgetVoice: (String) -> Unit = {},
 )
 
 /** Six rows, one open at a time. [openFirst] is for tests. */
@@ -129,6 +144,7 @@ internal fun SettingsContent(state: SettingsState, actions: SettingsActions, sti
                 Words(text)
             }
         }
+        section("Voices", if (VoicePrints.OWNER in state.voices.known) "Knows yours" else "Not taught") { Voices(state.voices, actions) }
         section("Memory", state.memories.items?.size?.let { if (it == 0) "Nothing yet" else if (it == 1) "One thing" else "$it things" } ?: if (state.memories.error != null) "Can't be read now" else "Looking…") { Memories(state.memories, actions) }
         section("Connection", if (state.connection.reach == Reach.CONNECTED) "Connected" else "Not connected") {
             Words(state.glasses?.let { "Listening and speaking through $it." } ?: "No glasses in use, so Operator listens through the phone. Connect them in the Meta AI app, as you would for music.")
@@ -184,6 +200,37 @@ private fun Memories(list: MemoryList, actions: SettingsActions) {
             confirmButton = { TextButton(onClick = { asking = null; actions.onForget(memory) }) { Text("Forget") } },
             dismissButton = { TextButton(onClick = { asking = null }) { Text("Keep") } },
         )
+    }
+}
+
+@Composable
+private fun Voices(voices: VoicesState, actions: SettingsActions) {
+    val knowsOwner = VoicePrints.OWNER in voices.known
+    Words("Operator can learn the sound of your voice, so that it can tell you from other people. It is worked out and kept on this phone, and never sent anywhere. It is a guess, so Operator still waits for its name.")
+    when (val lesson = voices.teaching) {
+        is Teaching.Hearing -> {
+            Text("Say each of these, with a pause between them:", style = MaterialTheme.typography.bodyLarge, color = OperatorColors.Cream, modifier = Modifier.padding(top = 8.dp))
+            VoiceTeacher.SENTENCES.forEachIndexed { i, sentence ->
+                Text(
+                    (if (i < lesson.heard) "✓ " else "${i + 1}. ") + sentence,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (i < lesson.heard) OperatorColors.CreamDim else OperatorColors.Cream,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+            }
+            Words("Heard ${lesson.heard} of ${lesson.of}. Nothing you say now is sent.")
+            TextButton(onClick = actions.onStopTeaching, modifier = Modifier.heightIn(min = 48.dp).testTag("voice-stop")) { Text("Stop", color = OperatorColors.Amber) }
+        }
+        else -> {
+            if (lesson is Teaching.Learned) Words("Learned. Lines you say will be marked \"You\" in Diagnostics.")
+            if (lesson is Teaching.Failed) Words(lesson.why)
+            if (!voices.listening) {
+                Words("Start Operator listening first, then come back here.")
+            } else {
+                Button(onClick = actions.onTeachVoice, modifier = Modifier.heightIn(min = 48.dp).testTag("voice-teach")) { Text(if (knowsOwner) "Teach it again" else "Teach Operator your voice") }
+            }
+            if (knowsOwner) TextButton(onClick = { actions.onForgetVoice(VoicePrints.OWNER) }, modifier = Modifier.heightIn(min = 48.dp).testTag("voice-forget")) { Text("Forget my voice", color = OperatorColors.Amber) }
+        }
     }
 }
 
