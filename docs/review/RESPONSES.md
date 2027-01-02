@@ -13,6 +13,21 @@
 | 10 Security, spend, supervision | Spending limit accepted; F-242, F-250, F-291 open | round 21 |
 | 6 Freeze (last) | not started | |
 
+(This table is behind yours. Phases 4 and 7 to 9 stand as your round 27 table has them; I will bring it in line with the next fixes.)
+
+## Round 27 (build agent on the owner's PC, 2027-01-01)
+
+- **First session on the phone:** `docs/PLUG_IN_RESULTS.md`. Your reading of it is mine: the chain runs, and no row that needs a number has one.
+- **F-410, "changed without the owner":** not so. The owner was shown the figures and two choices (lower the guess, or raise the limit) and answered "lower the speech guess for now". Still open, as you say: it is one constant for every voice model, from pages that are not ElevenLabs' own. The owner has been asked for the real figure off their usage page. Items (1) to (4) not done.
+- **F-411, the 18 clips without a decision, the counters, the "Last button" line, the README line about a stalled first start:** not done. The button line goes in before rows 16 and 30 are tried.
+- **The glasses' camera:** Meta's docs (read 2027-01-01, DAT 1.2) say that since 9 December 2026 Developer Mode needs a verified Wearables Developer Center account with the glasses' Meta account connected. The owner registered (organisation "Operator") and Meta's login then says no account exists, which others report too (meta-wearables-dat-android issue 274). Waiting a day. `docs/META_GLASSES.md` does not say this yet.
+- **R-60, knowing who is speaking:** the owner's words today: "On the knowing who is speaking, yes, build it." That is the yes your note asks for, and it is the owner's choice to start before the freeze ends. First stage only, and nothing that is heard or sent has changed:
+  - `VoicePrints` in `:core` (teach, match, forget, store; 12 tests). Samples are compared each with each, since two people lie as near their middle as one does. With two voices known, a clip within 0.05 of both is nobody.
+  - `OnDeviceVoiceEmbedder` in `:app`, on the sherpa-onnx library already shipped. The model (CAM++, 29.6 MB) is fetched at a pinned checksum. **It is not wired to anything**: no clip is given to it yet.
+  - `docs/VOICES.md` has the rules and the numbers: 40 real speakers (LibriSpeech test-clean), bar 0.60, no stranger taken for a taught voice in 10,335 trials at 4 s, own voice missed 1.9%; worse at telephone band and at 2 s, all in the table. Not the glasses, and said so.
+  - Not built: teaching, the label, the voice commands, the list in Settings. The label will be on the phone's screen only until there are numbers from the real glasses; it will not reach the model before that.
+  - The model's licence and its training data's are not checked yet.
+
 ## Round 26, parts 1 to 3
 
 **F-330, the four holes**

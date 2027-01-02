@@ -19,8 +19,8 @@ phone, then the fixes.
   review agent's acceptance makes a phase done. Its file is advice: it cannot approve spending, keys or deletions for the owner.
 - **State:** `f31aebf` answers round 26, CI green, not yet reviewed (F-330 is the one blocker, F-053 major). Round 27 needs no change to code.
   What is not done is listed under "Round 26" in `RESPONSES.md`.
-- **Version 1.0.0-rc1 is frozen: fixes only** until the phone has been tested. R-60 (knowing who is speaking) is for after that. It stores
-  other people's voiceprints, so hear it from the owner before building it.
+- **Version 1.0.0-rc1 is frozen: fixes only** until the phone has been tested. R-60 (knowing who is speaking) is the one exception: the
+  owner said "yes, build it" on 2027-01-01. First stage is in; what is built and what is not is in `docs/VOICES.md`.
 - **F-020, loud rooms:** do not tune on made-up noise. It was tried and lost questions. It needs recordings from the real glasses, and the
   owner's yes to make them.
 - **Tests:** `.\gradlew.bat :core:test :backend:test "-Poperator.skipAndroid=true"`, and `:app:testDebugUnitTest`. When what Operator does

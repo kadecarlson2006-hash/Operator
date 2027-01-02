@@ -155,8 +155,44 @@ val unpackWakeModel = tasks.register<UnpackWakeModel>("unpackWakeModel") {
     librarySha256.set("633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96")
 }
 
+// The model that tells one voice from another on the phone (R-60). 3D-Speaker's CAM++ trained on
+// VoxCeleb, as published by sherpa-onnx: fetched and checked in the same way, and never sent anywhere.
+val voiceModel = configurations.create("voiceModel")
+
+abstract class CopyVoiceModel @Inject constructor(private val files: FileSystemOperations) : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val model: ConfigurableFileCollection
+    @get:Input abstract val sha256: Property<String>
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val file = model.singleFile
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        check(actual == sha256.get()) { "${file.name} is not the file this project was tested with (sha256 $actual)" }
+        files.sync {
+            from(file) { rename { "speaker.onnx" } }
+            into(output.dir("voice"))
+        }
+    }
+}
+
+val copyVoiceModel = tasks.register<CopyVoiceModel>("copyVoiceModel") {
+    model.from(voiceModel)
+    sha256.set("98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5")
+}
+
 androidComponents.onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(unpackWakeModel, UnpackWakeModel::output)
+    variant.sources.assets?.addGeneratedSourceDirectory(copyVoiceModel, CopyVoiceModel::output)
 }
 
 dependencies {
@@ -164,6 +200,7 @@ dependencies {
     implementation("k2-fsa:sherpa-onnx:$wakeLibraryVersion@aar")
     wakeLibrary("k2-fsa:sherpa-onnx:$wakeLibraryVersion@aar")
     wakeModel("k2-fsa:sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01:kws-models@tar.bz2")
+    voiceModel("k2-fsa:3dspeaker_speech_campplus_sv_en_voxceleb_16k:speaker-recongition-models@onnx")
     if (metaSdkEnabled) {
         implementation(project(":glasses-meta"))
     }
