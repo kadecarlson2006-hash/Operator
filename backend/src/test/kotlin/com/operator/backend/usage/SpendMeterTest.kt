@@ -201,4 +201,14 @@ class SpendMeterTest {
         spend.heard()
         assertEquals(null, spend.warning())
     }
+
+    @Test
+    fun `speech is counted at the price that was set, and at the guess when none was`(): Unit = runBlocking {
+        // The owner's first session: 1,976 characters in twenty minutes.
+        val said = "x".repeat(1_976)
+        for ((perThousand, meter) in listOf(0.05 to SpendMeter(2.0, speechUsdPerCharacter = 0.05 / 1_000), 0.10 to SpendMeter(2.0))) {
+            ElevenLabsTTSProvider("k", answering("abcd"), spend = meter).open(TTSRequest(said, "voice", "model")).close()
+            near(1_976 * perThousand / 1_000, meter.report().byKind.getValue("SPEECH"))
+        }
+    }
 }

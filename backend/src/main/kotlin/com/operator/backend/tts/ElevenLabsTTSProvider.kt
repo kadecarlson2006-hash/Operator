@@ -79,7 +79,7 @@ class ElevenLabsTTSProvider(
             ?: throw IllegalStateException("ElevenLabs voice ID is not configured")
         val modelId = request.modelId?.takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("ElevenLabs model ID is not configured")
-        val expectedUsd = request.text.length * SpendMeter.SPEECH_USD_PER_CHARACTER
+        val expectedUsd = request.text.length * spend.speechUsdPerCharacter
         if (!spend.reserve(Paid.SPEECH, expectedUsd, Spender.ASKED)) throw TTSProviderException(SpendMeter.REACHED, status = 402, spent = true)
         val setAside = AtomicBoolean(true)
         fun free() { if (setAside.getAndSet(false)) spend.release(expectedUsd) }

@@ -54,6 +54,7 @@ data class BackendConfig(
         // nobody can confirm took effect, and both of these change what leaves this machine.
         "webSearch" to operator.webSearchEnabled.toString(),
         "dailySpendLimitUsd" to (operator.dailySpendLimitUsd?.toString() ?: "off"),
+        "speechUsdPer1000Characters" to operator.speechUsdPerThousandCharacters.toString() + if (operator.speechPriceIsGuess) " (a guess)" else "",
         "officialWeather" to (operator.officialWeather && operator.webSearchEnabled).toString(),
         "homeLocation" to operator.homeLocation.let { if (it == null) "not set" else if (runCatching { Places.town(it) }.getOrNull() == null) "not understood" else "set" },
         "searchQueryRewrite" to operator.searchQueryRewrite.toString(),

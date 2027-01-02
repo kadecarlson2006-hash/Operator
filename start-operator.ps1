@@ -69,6 +69,11 @@ if ($docker) {
 if ($dockerUp -and $settings["DATABASE_URL"]) { Ok "Memories are kept in the database" }
 else { Ok "Memories are kept in .operator-memory.json (no database running)" }
 
+# --- What speech is counted at ---
+$speech = $settings["OPERATOR_SPEECH_USD_PER_1000_CHARACTERS"]
+if ($speech) { Ok "Speech is counted at `$$speech per 1,000 characters (your figure in .env)" }
+else { Ok "Speech is counted at `$0.10 per 1,000 characters: a guess. Set OPERATOR_SPEECH_USD_PER_1000_CHARACTERS for your own." }
+
 # --- Where the phone should look ---
 if (-not (Test-Path ".operator-token")) {
     Warn "First start. When this is running, build and install the app from this folder to pair the phone."

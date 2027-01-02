@@ -21,6 +21,8 @@
 
 **F-053, the "Last button" line:** Diagnostics now has LAST BUTTON: the key and what came of it, e.g. `126 PLAY, MUTE ignored (muted)`, `79 HEADSETHOOK, PUSH_TO_TALK`, `... end only`, `... waiting for a second press`, or "none yet". It shows what reaches `RemoteControlCoordinator`; a press `HeadsetButton` hands to another app before that is still not shown. The two ways a stray key undoes a mute are not done.
 
+**F-410, item 1:** the speech price is a setting, `OPERATOR_SPEECH_USD_PER_1000_CHARACTERS`, documented in `.env.example` with how to work out one's own from the ElevenLabs usage page. Unset, the guess is 0.10 and is called a guess: in the start script's output and in the startup line (`speechUsdPer1000Characters=0.1 (a guess)`). Values that are not a price (0, negative, over 5) keep the guess. Test: 1,976 characters at the set price and at the guess. The owner has said ElevenLabs stays for now and has been asked for their figure; `.env` is not changed until they give it. Not done: (2) a default by voice model, (3) real and guessed money apart in the report, (4) the warning saying it is an estimate.
+
 **F-053, way 1:** a key-down older than five seconds is none (`MAX_PRESS_MILLIS`), so a beginning whose end was lost cannot make a long press of a later end, and a hold is capped at the same five seconds; `HeadsetButton.hold(false)` clears it. Tests: ten minutes and 5001 ms stay muted, 5000 ms is still a press. Way 2 (the same PLAY or PAUSE twice) waits for what LAST BUTTON shows the glasses send.
 
 **F-231:** while notifications or nearby devices are refused, the home screen's control reads "Settings · needs a permission", in amber. Picture `home-refused`, and a test that it goes when they are allowed.

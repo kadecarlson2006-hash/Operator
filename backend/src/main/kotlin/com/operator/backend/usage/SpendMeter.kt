@@ -66,6 +66,8 @@ class SpendMeter(
     private val clock: Clock = Clock.systemDefaultZone(),
     /** Kept so that restarting the backend does not start the day again. */
     private val file: File? = null,
+    /** What a character of speech is counted at: the owner's figure from `.env`, or the guess. */
+    val speechUsdPerCharacter: Double = SPEECH_USD_PER_CHARACTER,
 ) {
     @Serializable
     private data class Ledger(
@@ -200,9 +202,9 @@ class SpendMeter(
         const val MEMORY_USD = 0.0001
         const val VISION_USD = 0.01
         const val HEARING_USD_PER_SECOND = 0.0002
-        // Was 0.0003, which used a third of a $2 day in 20 minutes on the phone (2027-01-01). Prices seen
-        // for the Flash model are near 0.00005, so this is still about double.
-        const val SPEECH_USD_PER_CHARACTER = 0.0001
+        // The guess, when .env gives no price. Was 0.0003, which used a third of a $2 day in 20 minutes
+        // on the phone (2027-01-01). Prices seen for the Flash model are near 0.00005, so this is about double.
+        const val SPEECH_USD_PER_CHARACTER = com.operator.core.config.OperatorConfig.DEFAULT_SPEECH_USD_PER_THOUSAND / 1_000
 
         private const val WARN_AT = 0.8
         private const val EXTRAS_SHARE = 0.85

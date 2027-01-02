@@ -230,7 +230,10 @@ class BackendDependencies(
             }
             val feedback: FeedbackStore = (database as? PostgresGateway)?.let { PostgresFeedbackStore(it.dataSource) }
                 ?: InMemoryFeedbackStore()
-            val spend = SpendMeter(config.operator.dailySpendLimitUsd, file = File(BackendConfig.homeDirectory(), SpendMeter.FILE_NAME))
+            val spend = SpendMeter(
+                config.operator.dailySpendLimitUsd, file = File(BackendConfig.homeDirectory(), SpendMeter.FILE_NAME),
+                speechUsdPerCharacter = config.operator.speechUsdPerThousandCharacters / 1_000,
+            )
             if (config.operator.dailySpendLimitIgnored) {
                 log.warn("OPERATOR_DAILY_SPEND_LIMIT_USD was not understood or is under five cents, so the limit is \${}. Write an amount like 2.50, or off.", config.operator.dailySpendLimitUsd)
             }

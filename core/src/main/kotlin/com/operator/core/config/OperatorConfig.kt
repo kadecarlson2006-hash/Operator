@@ -82,6 +82,13 @@ data class OperatorConfig(
     val dailySpendLimitUsd: Double? = 2.0,
     /** What was written could not be understood, and the usual limit applies. Worth saying at startup. */
     val dailySpendLimitIgnored: Boolean = false,
+    /**
+     * What a thousand characters of speech are counted at, in dollars. The voice service does not
+     * say its price with each answer, so this is the owner's own figure, or a guess until they give one.
+     */
+    val speechUsdPerThousandCharacters: Double = DEFAULT_SPEECH_USD_PER_THOUSAND,
+    /** Nobody has set it: the figure above is the guess. */
+    val speechPriceIsGuess: Boolean = true,
     /** Ask the US National Weather Service directly instead of searching (ADR-058). */
     val officialWeather: Boolean = true,
     /** The place meant when none is named, such as "Salina, Kansas". */
@@ -161,6 +168,12 @@ data class OperatorConfig(
          */
 /** Less than this answers nothing at all, so it is taken for a slip. */
 private const val LEAST_LIMIT_USD = 0.05
+
+        /** A guess, about double the prices seen for the fast voice model. See `.env.example`. */
+        const val DEFAULT_SPEECH_USD_PER_THOUSAND = 0.10
+
+        /** More than this a thousand characters is a slip of the hand, not a price. */
+        const val MOST_SPEECH_USD_PER_THOUSAND = 5.0
 private val NO_LIMIT = setOf("off", "none", "no", "false", "unlimited")
         private val DECIMAL_COMMA = Regex(""",(\d{1,2})$""")
 
@@ -172,6 +185,8 @@ private val NO_LIMIT = setOf("off", "none", "no", "false", "unlimited")
             val spendLimit = str(Keys.DAILY_SPEND_LIMIT_USD)?.lowercase()?.removePrefix("$")
             // "2,50" is two and a half to much of the world. A typo keeps a limit: only saying so turns it off.
             val spendLimitUsd = spendLimit?.replace(DECIMAL_COMMA, ".$1")?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= LEAST_LIMIT_USD }
+            val speechPrice = str(Keys.SPEECH_USD_PER_1000_CHARACTERS)?.removePrefix("$")?.replace(DECIMAL_COMMA, ".$1")?.toDoubleOrNull()
+                ?.takeIf { it.isFinite() && it > 0 && it <= MOST_SPEECH_USD_PER_THOUSAND }
             return OperatorConfig(
                 defaultMode = str(Keys.DEFAULT_MODE)?.let { v -> OperatorMode.entries.firstOrNull { it.name.equals(v, ignoreCase = true) } } ?: defaults.defaultMode,
                 defaultWit = str(Keys.DEFAULT_WIT)?.let { v -> WitLevel.entries.firstOrNull { it.name.equals(v, ignoreCase = true) } } ?: defaults.defaultWit,
@@ -206,6 +221,8 @@ private val NO_LIMIT = setOf("off", "none", "no", "false", "unlimited")
                     ?: defaults.webSearchMaxResults,
                 dailySpendLimitUsd = if (spendLimit in NO_LIMIT) null else spendLimitUsd ?: defaults.dailySpendLimitUsd,
                 dailySpendLimitIgnored = spendLimit != null && spendLimit !in NO_LIMIT && spendLimitUsd == null,
+                speechUsdPerThousandCharacters = speechPrice ?: defaults.speechUsdPerThousandCharacters,
+                speechPriceIsGuess = speechPrice == null,
                 officialWeather = flag(Keys.OFFICIAL_WEATHER, str(Keys.OFFICIAL_WEATHER)) ?: defaults.officialWeather,
                 homeLocation = str(Keys.HOME_LOCATION),
                 zeroDataRetention = flag(Keys.ZERO_DATA_RETENTION, str(Keys.ZERO_DATA_RETENTION)) ?: defaults.zeroDataRetention,
@@ -248,6 +265,7 @@ private val NO_LIMIT = setOf("off", "none", "no", "false", "unlimited")
         const val ANSWER_DEADLINE_SECONDS = "OPERATOR_ANSWER_DEADLINE_SECONDS"
         const val WEB_SEARCH_MAX_RESULTS = "OPERATOR_WEB_SEARCH_MAX_RESULTS"
         const val DAILY_SPEND_LIMIT_USD = "OPERATOR_DAILY_SPEND_LIMIT_USD"
+        const val SPEECH_USD_PER_1000_CHARACTERS = "OPERATOR_SPEECH_USD_PER_1000_CHARACTERS"
         const val OFFICIAL_WEATHER = "OPERATOR_OFFICIAL_WEATHER"
         const val HOME_LOCATION = "OPERATOR_HOME_LOCATION"
         const val ZERO_DATA_RETENTION = "OPERATOR_ZERO_DATA_RETENTION"

@@ -116,6 +116,20 @@ class OperatorConfigTest {
     }
 
     @Test
+    fun `the price of speech is the owner's figure, or the guess and said to be one`() {
+        fun price(v: String?) = OperatorConfig.fromMap(mapOf(OperatorConfig.Keys.SPEECH_USD_PER_1000_CHARACTERS to v))
+        assertEquals(0.10, OperatorConfig().speechUsdPerThousandCharacters)
+        assertEquals(true, OperatorConfig().speechPriceIsGuess)
+        assertEquals(0.05, price("0.05").speechUsdPerThousandCharacters)
+        assertEquals(false, price("0.05").speechPriceIsGuess)
+        assertEquals(0.3, price("$0,30").speechUsdPerThousandCharacters)
+        listOf("", "cheap", "0", "-1", "NaN", "50").forEach {
+            assertEquals(0.10, price(it).speechUsdPerThousandCharacters, it)
+            assertEquals(true, price(it).speechPriceIsGuess, it)
+        }
+    }
+
+    @Test
     fun `a spending limit is only ever removed on purpose`() {
         fun limit(v: String?) = OperatorConfig.fromMap(mapOf(OperatorConfig.Keys.DAILY_SPEND_LIMIT_USD to v)).dailySpendLimitUsd
         assertEquals(2.0, OperatorConfig().dailySpendLimitUsd)
