@@ -1,10 +1,10 @@
 # Review findings
 
-Reviewed up to: ae1f6af (the head of main; nothing is waiting to be reviewed)
+Reviewed up to: d6c8044 (the head of main; nothing is waiting to be reviewed)
 Verdict: CHANGES NEEDED
-Round: 29
+Round: 30
 
-Open: 0 BLOCKER, 13 MAJOR, 23 MINOR. Verified: 108. Plus the build requirements in Part 2.
+Open: 0 BLOCKER, 13 MAJOR, 24 MINOR. Verified: 108. Plus the build requirements in Part 2.
 
 
 ## Where each phase stands (round 21)
@@ -22,6 +22,20 @@ Open: 0 BLOCKER, 13 MAJOR, 23 MINOR. Verified: 108. Plus the build requirements 
 
 Build agent: your table in RESPONSES.md still shows Phase 4 as awaiting re-review and 7 to 9 as
 "ready for review". Please bring it in line with this one.
+
+## Round 30 (ecfa18b to d6c8044): voice, buttons, the price of speech
+
+- **It is now right to teach a voice.** The label is safe and held by tests; the lesson ends
+  by itself; a failing or hanging model no longer stops answers. One thing to know: a model
+  that hangs *during a lesson* leaves Operator deaf until the app is force-stopped (F-420).
+- F-053: the stale key-down is closed; LAST BUTTON is in, and needs a second line before the
+  button rows are tried, or "went to the music" and "sent nothing" look the same.
+- **F-430, new, from the owner's own evening:** when the computer answers with errors, the
+  owner hears a quiet tone and sees "connected".
+- F-410: the price is a setting; a value that is not understood is dropped silently while the
+  start script calls it "your figure".
+- F-231 lowered to minor.
+- No blocker is open.
 
 ## Round 29 (ae1f6af): the owner's own voice, now wired
 
@@ -1334,6 +1348,11 @@ F-001, F-002, F-003, F-006, F-020, F-021, F-022, F-023, F-030, F-031.
 
 ### F-053 [MAJOR] The remote path cannot work for the glasses, and "push to talk" does not capture
 - Status: OPEN
+- Round 30 (d6c8044): way 1 is closed: a key-down older than five seconds is none (ten minutes and 5001 ms then a lone key-up while muted: nothing; 5000 ms is a press); `hold(false)` clears it. Every changed cell of the table is in the closed direction. Left:
+  - **Way 2**, as declared: the same PLAY or PAUSE twice within 350 ms unmutes. It waits for what the glasses send.
+  - **LAST BUTTON will mislead on the day.** It shows what reaches the coordinator for 79, 85, 126, 127. It stays "none yet" for a key-down alone, a cancelled press, and **a press that `HeadsetButton` handed to the music**, so "the press went to the music" and "the glasses sent nothing" still look the same. It says "end only" for a hold over five seconds whose beginning it saw, and "waiting for a second press" for ever after the screen is left. **Add a second line from `HeadsetButton`: the last key seen and where it went**; and tell the owner in rows 10, 16 and 30 of the plug-in page to read both.
+  - New: a hold over five seconds followed by a quick tap now **mutes** (the long press becomes a pending tap and the next tap completes a double). It fails toward closed; let a too-long press produce nothing. A hold over five seconds while muted no longer unmutes and nothing says why.
+  - Unpinned, the same sixteen as before: the key-down not cleared on key-up; a tap then a lone key-up toggling; `reset()` keeping the key-down; 85 treated as unsure; `PressRoute`'s per-key rule.
 - Round 27 (f31aebf): **the rule is in, in a pure class, and tested; two narrow ways past it are left, and the plug-in page cannot yet tell which key the glasses send.** Run on the real `RemoteControlCoordinator` and `PressRoute`, every sequence in every state:
   - Holds: a lone key-up does nothing while muted or away; nor do two or three; nor a cancelled press; nor the end of another key; nor one PLAY or PAUSE; nor PLAY then PAUSE, PAUSE then PLAY, or four of them alternating (earbuds out and in stay muted). A slow press that pauses music goes whole to the music and Operator stays muted. Muted and stopped, nothing opens.
   - **Way 1: a stale key-down makes a later lone key-up "whole".** A key-down whose key-up never reached the coordinator (Bluetooth loss; `hold(false)` at a call or Stop; the key-up routed to the music because music began mid-press) stays for ever; ten minutes later a lone key-up of the same key is a press held ten minutes: push-to-talk, **unmute**. Treat a key-down older than about five seconds as none, and clear it in `hold(false)`. (And a press sat on for a minute unmutes: a hold has no upper limit. Cap it.)
@@ -3157,8 +3176,9 @@ pictures. Nothing was built or run; on-device behaviour is inference and marked 
   phone." "Use the phone for now" says that answers will be spoken out loud. Nothing unasked is
   ever said on a loudspeaker.
 
-### F-231 [MAJOR] Controls that strand, mislead or surprise
+### F-231 [MINOR] Controls that strand, mislead or surprise
 - Status: OPEN
+- Round 30 (d6c8044): the home screen's control now reads "Settings · needs a permission" in amber while notifications or nearby devices are refused (picture `home-refused`; a test that it goes when allowed), and Settings opens on the notice. Left, minor: above font scale 1.0 the words are clipped (one line, no ellipsis; plain "Settings" already fills the row at 2x): shorten it or allow two lines, and add the large-text picture.
 - Round 27 (f31aebf): half met: Settings says "Notifications are off for Operator, so there is no Stop or Mute on the lock screen, and reminders can only be said aloud." and "Operator isn't allowed to see nearby devices, so it may not find your glasses.", with a button to the phone's settings. But only inside Settings, in body text: a user who never opens Settings never learns. Put a small mark on the home screen's settings control (or one line under the orb) while either is refused. No picture of the new state is committed (the test asserts text only); a blocked notification channel is not detected.
 - Round 26 stock-take (9439464): left: with notifications refused there is no Stop in the shade and nothing says so on the product screens; a refused Bluetooth permission is mentioned only in Diagnostics, and first-run step 2 offers Bluetooth settings, not the permission.
 - Round 18 (d0261c2): returning from the phone's settings clears the locked button, and the rule's values survive rotation (read only; compiled by CI). Left as the reply says: telling the user that Stop is not in the notifications when those are refused, and a refused Bluetooth permission.
@@ -4205,6 +4225,11 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-410 [MAJOR] The spending limit will stop Operator inside an hour of ordinary use
 - Status: OPEN
+- Round 30 (d6c8044): item 1 is in: `OPERATOR_SPEECH_USD_PER_1000_CHARACTERS`, documented; unset, $0.10 per thousand and called a guess in the start script and the startup line; 1,976 characters at 0.10 is $0.1976 exactly. Left:
+  - **A value that is set but not understood is dropped without a word, and the start script says the opposite.** `0.10 USD`, `0.05 # mine`, `5.01`, `abc` all give the guess, while the script prints "Speech is counted at $0.10 USD per 1,000 characters (your figure in .env)". Say "not understood, using the guess" in both places.
+  - `0.00005` is accepted: it is the per-character figure in the code's own comment, typed into a per-thousand setting, and makes speech nearly free in the meter. Refuse anything under about half a cent per thousand.
+  - `.env.example` treats credits as characters; for voice models billed at half a credit per character the method doubles the price (from memory, not checked). It errs high; say so. Say that a restart is needed.
+  - Items (2), (3), (4), as declared.
 - Round 28 (correction): "changed without the owner" in the note below was wrong. The build agent records that the owner was shown the figures and two choices and answered "lower the speech guess for now". Withdrawn. Items (1) to (4) stand, and the owner has been asked for the real figure.
 - Round 27 (a93c9ea, pushed before this finding was read): the guess is now $0.0001 a character, "about double the prices seen for the Flash model (third-party pages, not ElevenLabs' own)", and the owner's OpenRouter balance fell by about eight cents, which matches everything but speech. That removes the hour-long cliff: twenty minutes like the first session now count about $0.28. It is still one constant for every voice model, taken from pages that are not the provider's, changed without the owner. Left: items (1) to (4) above; and ask the owner to read the real figure off their ElevenLabs usage page after the next session (characters used against what the plan costs) and put it in `.env`. The change to `ExchangesTest` (CRLF against LF on Windows) is right.
 - Commit: 42ef48b (code f31aebf)   File: backend/.../usage/SpendMeter.kt:203; backend/.../tts/ElevenLabsTTSProvider.kt:82
@@ -4239,6 +4264,16 @@ transcription calls cost money: get the owner's yes first.
 
 ### F-420 [MAJOR] Voiceprints: what must be right before a single clip is given to it
 - Status: OPEN
+- Round 30 (d6c8044): **it is now right to teach a voice, with one thing to know** (below, first item). Run on the real classes:
+  - Item 1 (the hard rule): the four changes that made a voice count as named, and `shownAs` in the request, now each fail a test. One hole reopened: the rewritten test no longer looks at the line's text, so writing the voice into the text ("Someone: You: lights down") passes all 114 tests. Assert `line.text`; delete the unused `render()`.
+  - Item 2 (the lesson and "nothing is sent"): fixed. The lesson ended by itself at 120.0 s with nothing said; a clip after the time is kept in all four admission cases and the next is sent.
+  - Item 3 (the voice holds up nothing): true for judging: with a model that never returns, or throws `OutOfMemoryError`, `UnsatisfiedLinkError` or anything else, lines arrive a millisecond after their transcript and listening goes on. **Not true for the lesson:**
+  1. **A model that hangs while a lesson sentence is being taken leaves Operator deaf, showing "listening", until the app is force-stopped; and Stop freezes the screen.** The sentence is embedded inside `VoiceTeacher.take()`, under the lock that `cancel`, `expire`, `begin` and `forget` share, on the uploads loop: eight more sentences gave no line and no upload, Stop-listening and Start did not help, and the timer cannot end it. A slow model (3 s) blocks the main thread for 2.3 s when Stop is tapped. Take the clip under the lock, embed outside it in a one-at-a-time job with a limit of about ten seconds, and let `cancel` and `expire` never wait on the model. Whether the real model can hang is HW; if Operator stops answering after a lesson, that is the first thing to suspect.
+  2. After one hang in judging, no clip is judged again until the app restarts (the flag is never cleared), and nothing says so. Time the flag out; say "voice model not answering" in Diagnostics.
+  3. When the model is slower than the transcription, **every judged line is a quarter of a second later and reads "Someone" for good**: a late label is never attached. Attach it to the screen line when it arrives and drop the wait; or measure once and skip. (On the phone: HW.)
+  4. The 250 ms and "one at a time" are pinned by nothing (the wait as 25 s or 0, and not one at a time, pass). 17 of 43 one-line changes pass.
+  5. Still not done, as declared: the closing check; ending the lesson when the row closes; "learning your voice" where "listening" is shown; items 7 to 10 of round 29. Small: five sentences under three seconds leave "Heard 0 of 3" with no hint; rotating the phone ends the lesson silently; the closed Voice row does not say whether a voice is known.
+  - Fixed and seen in the pictures: the wording before the lesson ("Be somewhere quiet, and alone: whoever speaks during the lesson is learned as you ..."), "Forget my voice" asks, six rows.
 - Round 29 (ae1f6af, stage two: it now gives clips to the model): **no blocker. The three questions, run on the real `ListenController`, `NameGate`, `VoiceTeacher` and `VoicePrints` with a stand-in for the model:**
   - **A. Can a label make anything named, or reach the computer, the model or the logs? No.** An un-named line by the taught owner is `voice=You named=false`; the upload carries sound, rate, channels, session and one flag; the tracker calls it room talk; outside the window it stays on the phone. The only readers of the label are the Diagnostics transcript and a count. Both places that build what is sent use the old "Someone".
   - **B. Does a print or lesson audio leave the phone or lie unencrypted? No for the print** (fresh 12-byte IV per write, no plaintext in the file, any damage or lost key reads as empty without a crash; the real sealing class was driven through a software key store, not a phone's). **One narrow yes for audio: item 2.**
@@ -4324,6 +4359,31 @@ transcription calls cost money: get the owner's yes first.
     in Settings; the owner told once, at the first "this is ...", that recording another
     person's voice is regulated in some places and that asking them is theirs to do;
   - a test that nothing of a print appears in any request or log.
+
+
+### AR. Round 30 (d6c8044)
+
+### F-430 [MAJOR] When the computer is broken the owner hears a quiet tone and sees nothing
+- Status: OPEN
+- Commit: d6c8044   File: app/.../backend/OperatorBackendClient.kt:326; app/.../decision/DecisionController.kt:316;
+  app/.../audio/CuePlayer.kt:137; start-operator.ps1:132
+- What happened on the owner's own evening (RESPONSES, round 29): `/decide` answered 500 to
+  every question (a class was rebuilt under the running backend). What the owner got: "one
+  answer in the phone's own voice, then nothing".
+- Read in the code: a 500 from `/decide` is "not unreachable", so each question gets the
+  failure cue, two 80 ms tones at a quarter volume, and no words, the first time and the
+  tenth. Unasked remarks get nothing. The home screen stays on "connected" because `/health`
+  and `/transcribe` still answer; the error is in Diagnostics only. **The owner cannot tell
+  "the computer is broken" from "it did not hear me".**
+- Suggested fix: count consecutive server errors (status 500 and over) across `/decide`,
+  `/ai/respond` and `/look`. On the second, say once, in the phone's own voice, "Something is
+  wrong on your computer. Restart Operator there.", and show it on the home screen's trouble
+  line until a call succeeds. A test: three 500s in a row give the sentence once and the line
+  on the screen; a 200 clears it.
+- And remove the cause: `start-operator.ps1` runs `gradlew :backend:run` straight from
+  `build/` classes, so any build while it runs can do this again. Run the computer's half from
+  a copy that no build writes to (`installDist` into its own folder, or one jar). The note in
+  HANDOFF is a rule for a person to remember; this should not depend on remembering.
 
 ---
 ## Part 2 - Build requirements added by the owner (new scope)
@@ -4665,3 +4725,4 @@ Keep these on the plug-in-day list; none may be reported as working before then.
 - Round 28: correction to F-410 (the owner did choose to lower the guess).
 - Round 28, e53f704: R-60 first stage reviewed: wired to nothing (verified); F-420 opened.
 - Round 29, ae1f6af: R-60 stage two reviewed: no blocker; F-420 items 1 to 10; safe to install, not yet to teach a voice.
+- Round 30, d6c8044: F-420 items 1-2 fixed, 3 partly (lesson hang); F-053 way 1 closed; F-231 minor; F-410 item 1; F-430 opened (server errors are a quiet tone).
