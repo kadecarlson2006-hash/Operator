@@ -113,10 +113,9 @@ class ScreensTest {
     @Test fun settingsNotConnected() = settings("settings-not-connected", "Connection", SettingsState(connection = Connection(null, Reach.NOT_FOUND)))
     @Test fun settingsConnection() = settings("settings-connection", "Connection")
     @Test fun settingsLargeText() = settings("settings-large-text", "How talkative", fontScale = 2f)
-    @Test fun settingsVoices() = settings("settings-voices", "Voices")
-    @Test fun settingsVoicesLesson() = settings("settings-voices-lesson", "Voices", SettingsState(voices = VoicesState(teaching = Teaching.Hearing(VoicePrints.OWNER, 1, 3))))
-    @Test fun settingsVoicesKnown() = settings("settings-voices-known", "Voices", SettingsState(voices = VoicesState(known = listOf(VoicePrints.OWNER), teaching = Teaching.Learned(VoicePrints.OWNER))))
-    @Test fun settingsVoicesNotListening() = settings("settings-voices-not-listening", "Voices", SettingsState(voices = VoicesState(listening = false, teaching = Teaching.Failed(VoiceTeacher.NOT_ONE_VOICE))))
+    @Test fun settingsVoicesLesson() = settings("settings-voices-lesson", "Voice", SettingsState(voices = VoicesState(teaching = Teaching.Hearing(VoicePrints.OWNER, 1, 3))))
+    @Test fun settingsVoicesKnown() = settings("settings-voices-known", "Voice", SettingsState(voices = VoicesState(known = listOf(VoicePrints.OWNER), teaching = Teaching.Learned(VoicePrints.OWNER))))
+    @Test fun settingsVoicesNotListening() = settings("settings-voices-not-listening", "Voice", SettingsState(voices = VoicesState(listening = false, teaching = Teaching.Failed(VoiceTeacher.NOT_ONE_VOICE))))
 
     @Test
     fun `a tap starts, asks, stops or unmutes, and a long press stops listening`() {
@@ -156,6 +155,23 @@ class ScreensTest {
         compose.onNodeWithTag("stop").assertExists()
     }
 
+    @Test fun homeRefused() {
+        show { HomeScreen(on, { 0f }, DecisionState(), still = true, actions = HomeActions(), refused = true) }
+        picture("home-refused")
+    }
+
+    @Test
+    fun `the home screen says when the phone has refused something, and only then`() {
+        var opened = 0
+        val refused = androidx.compose.runtime.mutableStateOf(true)
+        show { HomeScreen(on, { 0f }, DecisionState(), still = true, actions = HomeActions(onOpenSettings = { opened++ }), refused = refused.value) }
+        compose.onNodeWithText("Settings · needs a permission").performClick()
+        assertEquals(1, opened)
+        refused.value = false
+        compose.onNodeWithText("Settings").assertExists()
+        compose.onNodeWithText("needs a permission", substring = true).assertDoesNotExist()
+    }
+
     @Test
     fun `what the phone refused is said, with the way to allow it`() {
         var opened = false
@@ -173,17 +189,19 @@ class ScreensTest {
         var forgotten: String? = null
         val actions = SettingsActions(onTeachVoice = { taught++ }, onStopTeaching = { stopped++ }, onForgetVoice = { forgotten = it })
         val state = androidx.compose.runtime.mutableStateOf(SettingsState())
-        show { SettingsContent(state.value, actions, openFirst = "Voices") }
+        show { SettingsContent(state.value, actions, openFirst = "Voice") }
         compose.onNodeWithTag("voice-forget").assertDoesNotExist()
         compose.onNodeWithTag("voice-teach").performScrollTo().performClick()
         assertEquals(1, taught)
         state.value = SettingsState(voices = VoicesState(teaching = Teaching.Hearing(VoicePrints.OWNER, 0, 3)))
-        compose.onNodeWithText("Nothing you say now is sent.", substring = true).assertExists()
+        compose.onNodeWithText("Nothing you say now is sent", substring = true).assertExists()
         compose.onNodeWithTag("voice-teach").assertDoesNotExist()
         compose.onNodeWithTag("voice-stop").performScrollTo().performClick()
         assertEquals(1, stopped)
         state.value = SettingsState(voices = VoicesState(known = listOf(VoicePrints.OWNER)))
         compose.onNodeWithTag("voice-forget").performScrollTo().performClick()
+        assertEquals("not before being asked twice", null, forgotten)
+        compose.onNodeWithTag("voice-forget-yes").performClick()
         assertEquals(VoicePrints.OWNER, forgotten)
         state.value = SettingsState(voices = VoicesState(listening = false))
         compose.onNodeWithTag("voice-teach").assertDoesNotExist()

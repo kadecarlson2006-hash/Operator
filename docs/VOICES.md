@@ -18,7 +18,7 @@ Asked for by the owner, and confirmed by them on 2027-01-01 ("On the knowing who
 |---|---|---|
 | Matching: teach, match, forget, store | `core/.../voice/VoicePrints.kt` | Built, tested |
 | The model on the phone | `app/.../voice/OnDeviceVoiceEmbedder.kt`; fetched by the build at a pinned checksum | Built, **never run on a phone** |
-| Teaching the owner's voice | Settings, Voices: three sentences read aloud while Operator is listening (`VoiceTeacher`) | Built, never tried on a phone |
+| Teaching the owner's voice | Settings, Voice: three sentences read aloud while Operator is listening (`VoiceTeacher`) | Built, never tried on a phone |
 | "You" beside a line | Diagnostics only (the transcript, and a VOICES KNOWN count) | Built |
 | Where voices are kept | `app/.../voice/VoiceStore.kt`: the no-backup directory, AES-GCM under a key in the phone's keystore | Built; the keystore half cannot be run off a phone |
 | "Operator, this is Dana", "forget Dana's voice", more than the owner in Settings, saying aloud what was done | | Not built |

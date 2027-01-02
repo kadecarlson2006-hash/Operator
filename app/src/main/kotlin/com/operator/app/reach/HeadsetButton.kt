@@ -77,6 +77,8 @@ class HeadsetButton(
     fun hold(on: Boolean) {
         if (on == wanted) return
         wanted = on
+        // The end of a press begun before this will not come here, so its beginning must not wait for one.
+        if (!on) onCancelled()
         if (on) show(speaking())
         session.isActive = on
     }

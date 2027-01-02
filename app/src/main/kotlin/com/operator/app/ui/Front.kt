@@ -84,14 +84,15 @@ internal fun Front(
         DiagnosticsScreen(state.copy(listen = state.listen.copy(level = level)), actions, onBack = { diagnostics = false })
         return
     }
-    HomeScreen(now, { level }, state.decision, still, home)
+    // Looked at again on coming back from the phone's settings.
+    var notifications by remember { mutableStateOf(true) }
+    LifecycleResumeEffect(Unit) {
+        notifications = context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() != false
+        onPauseOrDispose { }
+    }
+    val refusals = refused(notifications, !state.bluetoothPermissionIsRuntime || state.bluetoothPermissionGranted)
+    HomeScreen(now, { level }, state.decision, still, home, refused = refusals.isNotEmpty())
     if (settings) {
-        // Looked at again on coming back from the phone's settings.
-        var notifications by remember { mutableStateOf(true) }
-        LifecycleResumeEffect(Unit) {
-            notifications = context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() != false
-            onPauseOrDispose { }
-        }
         val volunteers by viewModel.volunteers.collectAsStateWithLifecycle()
         val memories by viewModel.memories.collectAsStateWithLifecycle()
         val voices by viewModel.voices.collectAsStateWithLifecycle()
@@ -113,7 +114,7 @@ internal fun Front(
                         now.glasses == null -> "Put your glasses on to hear it. Otherwise it would be said out loud."
                         else -> null
                     },
-                    refused = refused(notifications, !state.bluetoothPermissionIsRuntime || state.bluetoothPermissionGranted),
+                    refused = refusals,
                     version = state.appVersion,
                     testing = BuildConfig.DEBUG,
                     voices = VoicesState(voices, teaching, state.listen.listening),

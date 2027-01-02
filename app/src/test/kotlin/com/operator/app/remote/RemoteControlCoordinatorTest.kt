@@ -52,6 +52,29 @@ class RemoteControlCoordinatorTest {
     }
 
     @Test
+    fun `a beginning whose end was lost does not make a long press of a later end`() = runTest {
+        for (gap in listOf(600_000L, RemoteControlCoordinator.MAX_PRESS_MILLIS + 1)) {
+            val clock = Clock()
+            val actions = mutableListOf<RemoteAction>()
+            val c = RemoteControlCoordinator(this, silenced = { true }, onAction = { actions += it }, clock = clock)
+            c.onKeyDown(79)
+            clock.now += gap
+            c.onKeyUp(79)
+            advanceUntilIdle()
+            assertTrue("muted stays muted after $gap ms: $actions", actions.isEmpty())
+            assertTrue(c.state.value.lastButton, c.state.value.lastButton!!.startsWith("79 HEADSETHOOK, end only"))
+        }
+        val clock = Clock()
+        val actions = mutableListOf<RemoteAction>()
+        val c = RemoteControlCoordinator(this, silenced = { true }, onAction = { actions += it }, clock = clock)
+        c.onKeyDown(79)
+        clock.now += RemoteControlCoordinator.MAX_PRESS_MILLIS
+        c.onKeyUp(79)
+        advanceUntilIdle()
+        assertEquals("a press of five seconds is still a press", 1, actions.size)
+    }
+
+    @Test
     fun `a press refused while muted is shown as refused, not as no press`() = runTest {
         val clock = Clock()
         val actions = mutableListOf<RemoteAction>()

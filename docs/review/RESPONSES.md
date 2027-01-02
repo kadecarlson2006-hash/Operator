@@ -21,6 +21,12 @@
 
 **F-053, the "Last button" line:** Diagnostics now has LAST BUTTON: the key and what came of it, e.g. `126 PLAY, MUTE ignored (muted)`, `79 HEADSETHOOK, PUSH_TO_TALK`, `... end only`, `... waiting for a second press`, or "none yet". It shows what reaches `RemoteControlCoordinator`; a press `HeadsetButton` hands to another app before that is still not shown. The two ways a stray key undoes a mute are not done.
 
+**F-053, way 1:** a key-down older than five seconds is none (`MAX_PRESS_MILLIS`), so a beginning whose end was lost cannot make a long press of a later end, and a hold is capped at the same five seconds; `HeadsetButton.hold(false)` clears it. Tests: ten minutes and 5001 ms stay muted, 5000 ms is still a press. Way 2 (the same PLAY or PAUSE twice) waits for what LAST BUTTON shows the glasses send.
+
+**F-231:** while notifications or nearby devices are refused, the home screen's control reads "Settings · needs a permission", in amber. Picture `home-refused`, and a test that it goes when they are allowed.
+
+**F-420, items 4 to 6:** before the lesson: "Be somewhere quiet, and alone: whoever speaks during the lesson is learned as you. Operator listens through (the glasses' name or the phone) for up to two minutes, and won't answer meanwhile." "Forget my voice" asks first. The lesson is under Voice, so Settings has six rows again. Not done: the closing check ("say something: I heard you"), ending the lesson when the row closes (it ends when the sheet does), and "learning your voice" on the home screen.
+
 **F-420**
 1. *The hard rule held by tests:* the listening test now asserts `named == false`, `speaker.label == "Someone"` and `nameHeard == 0` on a line whose voice is "You"; `DecisionControllerTest` gives the controller such a line and asserts the request is exactly `Someone: ...`. `render()` is still there and still unused by production; say if you want it gone.
 2. *The lesson and "nothing is sent":* the view model ends the lesson on a timer (`VoiceTeacher.expire`), and a clip that arrives after the time while the lesson is still shown is kept, not sent. Tests in `VoiceTeacherTest`.

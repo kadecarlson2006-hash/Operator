@@ -83,7 +83,7 @@ internal fun HomeActions.tap(now: Now) = when (now.tap) {
 
 /** The one screen: the orb, one line of words, and what was last said. */
 @Composable
-internal fun HomeScreen(now: Now, level: () -> Float, last: DecisionState, still: Boolean, actions: HomeActions) {
+internal fun HomeScreen(now: Now, level: () -> Float, last: DecisionState, still: Boolean, actions: HomeActions, refused: Boolean = false) {
     BoxWithConstraints(Modifier.fillMaxSize().background(OperatorColors.Background).safeDrawingPadding()) {
         val tall = maxHeight
         val orb = minOf(maxWidth * 0.72f, maxHeight * 0.42f, 300.dp)
@@ -113,7 +113,8 @@ internal fun HomeScreen(now: Now, level: () -> Float, last: DecisionState, still
         }
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(min = BOTTOM), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             if (now.inSession) Quiet("Stop listening", "stop", actions.onStopListening)
-            Quiet("Settings", "settings", actions.onOpenSettings)
+            // Somebody who never opens Settings would otherwise never learn that the phone refused something.
+            Quiet(if (refused) "Settings · needs a permission" else "Settings", "settings", actions.onOpenSettings, marked = refused)
         }
     }
 }
@@ -122,8 +123,8 @@ private val BOTTOM = 64.dp
 private const val LARGE_TEXT = 1.5f
 
 @Composable
-private fun Quiet(label: String, tag: String, onClick: () -> Unit) = TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp).testTag(tag)) {
-    Text(label, style = MaterialTheme.typography.bodyLarge, color = OperatorColors.CreamDim, maxLines = 1)
+private fun Quiet(label: String, tag: String, onClick: () -> Unit, marked: Boolean = false) = TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp).testTag(tag)) {
+    Text(label, style = MaterialTheme.typography.bodyLarge, color = if (marked) OperatorColors.Amber else OperatorColors.CreamDim, maxLines = 1)
 }
 
 /** The one line under the orb. It changes with the orb, on the same curve. */

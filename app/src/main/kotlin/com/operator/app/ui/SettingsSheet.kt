@@ -137,6 +137,8 @@ internal fun SettingsContent(state: SettingsState, actions: SettingsActions, sti
         section("Voice", "Set on your computer") {
             Words("Operator speaks in the voice that was set up on your computer. It can't be changed from the phone.")
             state.whyNoVoice?.let { Words(it) } ?: Button(onClick = actions.onHearVoice, modifier = Modifier.heightIn(min = 48.dp)) { Text("Hear it") }
+            Text("Your voice", style = MaterialTheme.typography.bodyLarge, color = OperatorColors.Cream, modifier = Modifier.padding(top = 20.dp))
+            Voices(state.voices, state.glasses, actions)
         }
         section("Privacy", privacyInBrief(state.talk, state.spotsName)) {
             privacy(state.talk, state.spotsName).forEach { (title, text) ->
@@ -144,7 +146,6 @@ internal fun SettingsContent(state: SettingsState, actions: SettingsActions, sti
                 Words(text)
             }
         }
-        section("Voices", if (VoicePrints.OWNER in state.voices.known) "Knows yours" else "Not taught") { Voices(state.voices, actions) }
         section("Memory", state.memories.items?.size?.let { if (it == 0) "Nothing yet" else if (it == 1) "One thing" else "$it things" } ?: if (state.memories.error != null) "Can't be read now" else "Looking…") { Memories(state.memories, actions) }
         section("Connection", if (state.connection.reach == Reach.CONNECTED) "Connected" else "Not connected") {
             Words(state.glasses?.let { "Listening and speaking through $it." } ?: "No glasses in use, so Operator listens through the phone. Connect them in the Meta AI app, as you would for music.")
@@ -204,8 +205,9 @@ private fun Memories(list: MemoryList, actions: SettingsActions) {
 }
 
 @Composable
-private fun Voices(voices: VoicesState, actions: SettingsActions) {
+private fun Voices(voices: VoicesState, glasses: String?, actions: SettingsActions) {
     val knowsOwner = VoicePrints.OWNER in voices.known
+    var asking by remember { mutableStateOf(false) }
     Words("Operator can learn the sound of your voice, so that it can tell you from other people. It is worked out and kept on this phone, and never sent anywhere. It is a guess, so Operator still waits for its name.")
     when (val lesson = voices.teaching) {
         is Teaching.Hearing -> {
@@ -218,7 +220,7 @@ private fun Voices(voices: VoicesState, actions: SettingsActions) {
                     modifier = Modifier.padding(vertical = 6.dp),
                 )
             }
-            Words("Heard ${lesson.heard} of ${lesson.of}. Nothing you say now is sent.")
+            Words("Heard ${lesson.heard} of ${lesson.of}. Nothing you say now is sent, and Operator won't answer until this is done.")
             TextButton(onClick = actions.onStopTeaching, modifier = Modifier.heightIn(min = 48.dp).testTag("voice-stop")) { Text("Stop", color = OperatorColors.Amber) }
         }
         else -> {
@@ -227,10 +229,20 @@ private fun Voices(voices: VoicesState, actions: SettingsActions) {
             if (!voices.listening) {
                 Words("Start Operator listening first, then come back here.")
             } else {
+                Words("Be somewhere quiet, and alone: whoever speaks during the lesson is learned as you. Operator listens through ${glasses ?: "the phone"} for up to two minutes, and won't answer meanwhile.")
                 Button(onClick = actions.onTeachVoice, modifier = Modifier.heightIn(min = 48.dp).testTag("voice-teach")) { Text(if (knowsOwner) "Teach it again" else "Teach Operator your voice") }
             }
-            if (knowsOwner) TextButton(onClick = { actions.onForgetVoice(VoicePrints.OWNER) }, modifier = Modifier.heightIn(min = 48.dp).testTag("voice-forget")) { Text("Forget my voice", color = OperatorColors.Amber) }
+            if (knowsOwner) TextButton(onClick = { asking = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("voice-forget")) { Text("Forget my voice", color = OperatorColors.Amber) }
         }
+    }
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text("Forget your voice?") },
+            text = { Text("Operator will stop telling you from other people until you teach it again.") },
+            confirmButton = { TextButton(onClick = { asking = false; actions.onForgetVoice(VoicePrints.OWNER) }, modifier = Modifier.testTag("voice-forget-yes")) { Text("Forget") } },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text("Keep") } },
+        )
     }
 }
 

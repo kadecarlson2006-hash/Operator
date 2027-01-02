@@ -88,7 +88,9 @@ class RemoteControlCoordinator(
     /** Call when the button comes back up. Returns true when the event was consumed. */
     fun onKeyUp(keyCode: Int): Boolean {
         // Bluetooth remotes lose events, so an end alone still asks something. It opens nothing.
-        val whole = downAtMillis.takeIf { downKey == keyCode }
+        // A beginning whose end was lost stays for ever, and the next end of that key, minutes later,
+        // would be a press held all that time: enough to unmute. Nobody holds a button that long.
+        val whole = downAtMillis?.takeIf { downKey == keyCode && clock() - it <= MAX_PRESS_MILLIS }
         val down = whole ?: clock()
         val both = pressed && whole != null
         pressed = whole != null
@@ -140,7 +142,10 @@ class RemoteControlCoordinator(
         onAction(action)
     }
 
-    private companion object {
+    internal companion object {
         const val TAG = "RemoteControl"
+
+        /** The longest a press can be. Past it, its beginning is taken as lost and its end as an end alone. */
+        const val MAX_PRESS_MILLIS = 5_000L
     }
 }
